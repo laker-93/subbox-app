@@ -31,8 +31,9 @@ export const editClockOf = (
         ...(cuedata?.memory ?? []).map((m) => m.origin),
     ];
     for (const origin of origins) {
-        // `edit` names no app of its own here: only an import, a file, or a row's app.
-        const app = origin && origin !== 'edit' ? appOf(origin) : null;
+        // `edit` and `analysis` name no app of their own here: only an import, a file,
+        // or a row's app (pymix's cuedata_origin.app_of).
+        const app = origin && origin !== 'edit' && origin !== 'analysis' ? appOf(origin) : null;
         if (app) return app;
     }
     return 'rekordbox';

@@ -784,7 +784,14 @@ const djCuedata = z
     .object({
         beatgrid: z.array(djGridAnchor).nullish(),
         beatgrid_meta: z
-            .object({ locked: z.boolean().nullish(), origin: djOrigin })
+            .object({
+                // A grid the analysis worker wrote (pymix#286): `reviewed` false until the
+                // user edits it; `bar1_unsure` when its beats are trusted but bar 1 isn't.
+                bar1_unsure: z.boolean().nullish(),
+                locked: z.boolean().nullish(),
+                origin: djOrigin,
+                reviewed: z.boolean().nullish(),
+            })
             .passthrough()
             .nullish(),
         bpm: z.number().nullish(),
