@@ -83,13 +83,14 @@ export const appOf = (
 ): DjApp | null => {
     // An edit made in subbox is in the track's own app's time (#241, pymix#291): the
     // `edit_clock` its first edit fixed. One written before that has none, and pymix
-    // would have picked Rekordbox for it.
-    if (origin === 'edit') return editClock ?? 'rekordbox';
+    // would have picked Rekordbox for it. A grid the analysis worker made from the audio
+    // (pymix#286) is stored the same way: moved from decode time into the track's clock.
+    if (origin === 'edit' || origin === 'analysis') return editClock ?? 'rekordbox';
     const app = origin || sourceApp;
     if (app === 'import:rekordbox' || app === 'rekordbox') return 'rekordbox';
     if (app === 'import:serato' || app === 'serato' || app === 'file') return 'serato';
-    // TODO(track B): `analysis` and `recipe:` have no DJ app behind them yet; their
-    // convention comes with the analyser. Nothing writes them, and they read as decode time.
+    // TODO(track B): `recipe:` has no DJ app behind it yet; nothing writes it, and it
+    // reads as decode time.
     return null;
 };
 
