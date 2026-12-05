@@ -14,14 +14,25 @@ function unpacked(p: string) {
 
 export function resolveAssets() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ffmpeg = unpacked(require('ffmpeg-static') as string);
+    const fromPkg = require('ffmpeg-static') as null | string;
+    // ffmpeg-static answers null on win32-arm64 (no build); the x64 binary ships there and runs under emulation
+    const ffmpeg = unpacked(
+        fromPkg ?? path.join(path.dirname(require.resolve('ffmpeg-static')), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'),
+    );
     const model = app.isPackaged
         ? path.join(process.resourcesPath, 'models', 'beat-this-final0.onnx')
         : path.join(app.getAppPath(), 'models', 'beat-this-final0.onnx');
     return { ffmpeg, model };
 }
 
-export async function runBeatsSpike() {
+export function runBeatsSpike() {
+    run().catch((err) => {
+        fs.writeFileSync(process.env.SUBBOX_BEATS_OUT || path.join(app.getPath('temp'), 'subbox-beats-spike.json'), JSON.stringify([{ fatal: `spike: ${String(err)}` }]));
+        app.exit(1);
+    });
+}
+
+async function run() {
     const job = JSON.parse(fs.readFileSync(process.env.SUBBOX_BEATS_SPIKE as string, 'utf8'));
     const out = process.env.SUBBOX_BEATS_OUT || path.join(app.getPath('temp'), 'subbox-beats-spike.json');
     const { ffmpeg, model } = resolveAssets();
