@@ -1,0 +1,71 @@
+# SPIKE (subbox-workspace#119): package the app for Windows and run client-side Beat This! headless. Not for merge.
+name: Spike client beats (Windows)
+
+on:
+    push:
+        branches: [spike/client-beats]
+    workflow_dispatch:
+
+jobs:
+    model:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+            - name: Export Beat This! final0 to ONNX
+              run: |
+                  pip install --quiet torch==2.14.1 torchaudio --index-url https://download.pytorch.org/whl/cpu
+                  pip install --quiet numpy scipy soundfile einops==0.8.2 rotary-embedding-torch==0.9.1 soxr==1.1.0 onnx onnxruntime \
+                      "beat-this @ git+https://github.com/CPJKU/beat_this.git@b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c"
+                  python scripts/spike-beats/onnx_export.py beat-this-final0.onnx
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: model
+                  path: beat-this-final0.onnx
+
+    windows:
+        needs: model
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { os: windows-latest, arch: x64, out: win-unpacked }
+                    - { os: windows-11-arm, arch: arm64, out: win-arm64-unpacked }
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@v6
+            - uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - run: pnpm install
+            - uses: actions/download-artifact@v4
+              with:
+                  name: model
+                  path: models
+            - name: Package (dir only)
+              run: pnpm run build:electron && pnpm exec electron-builder --win --${{ matrix.arch }} --dir --publish never
+            - name: Sizes
+              shell: bash
+              run: |
+                  du -sh dist/${{ matrix.out }} dist/${{ matrix.out }}/resources/* || true
+                  find dist/${{ matrix.out }}/resources/app.asar.unpacked -type f -size +1M -exec ls -la {} \;
+                  node -e "console.log('backends', JSON.stringify(require('onnxruntime-node').listSupportedBackends()))"
+            - name: Fetch the CC test tracks (prod demo library, Jamendo)
+              shell: bash
+              run: |
+                  mkdir -p cc
+                  for id in 1561332 1044140 1048593 474232 1208381 601050; do
+                    curl -sSL --retry 3 -o "cc/jamendo-$id.mp3" "https://prod-1.storage.jamendo.com/?trackid=$id&format=mp31"
+                  done
+            - name: Run the beats spike (cpu, dml, webgpu)
+              run: node scripts/spike-beats/run.mjs "dist/${{ matrix.out }}/Subbox.exe" cc spike-out cpu dml webgpu
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: spike-out-${{ matrix.arch }}
+                  path: spike-out
