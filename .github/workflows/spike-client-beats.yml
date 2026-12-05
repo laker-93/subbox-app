@@ -42,7 +42,16 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
-            - run: pnpm install
+            - name: Install (arm64 - ffmpeg-static has no win32-arm64 binary; the x64 one runs under emulation)
+              if: matrix.arch == 'arm64'
+              shell: bash
+              run: |
+                  node -e "const f='package.json',p=require('./'+f);p.pnpm.onlyBuiltDependencies=p.pnpm.onlyBuiltDependencies.filter(d=>d!=='ffmpeg-static');require('fs').writeFileSync(f,JSON.stringify(p,null,4))"
+                  pnpm install --no-frozen-lockfile
+                  cd node_modules/ffmpeg-static && npm_config_arch=x64 node install.js && file ffmpeg.exe || ls -la
+            - name: Install
+              if: matrix.arch != 'arm64'
+              run: pnpm install
             - uses: actions/download-artifact@v4
               with:
                   name: model
