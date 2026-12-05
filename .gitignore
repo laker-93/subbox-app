@@ -12,3 +12,6 @@ release
 .env.*.local
 !.env.development.local.example
 .ui-snapshots
+
+# SPIKE (#119): the Beat This! model is generated, not committed (subbox-workspace trials/2026-12-03-perf/onnx_export.py)
+models/*.onnx

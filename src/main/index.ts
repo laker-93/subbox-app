@@ -41,6 +41,7 @@ import {
     isWindows,
 } from './utils';
 import './features';
+import { beatsSpikeRequested, runBeatsSpike } from './features/core/beats';
 
 import { PlayerType, TitleTheme } from '/@/shared/types/types';
 
@@ -930,6 +931,10 @@ if (!singleInstance) {
 
     app.whenReady()
         .then(() => {
+            if (beatsSpikeRequested()) {
+                runBeatsSpike();
+                return;
+            }
             protocol.handle('subbox', async (request) => {
                 const filePath = `file:${request.url.slice('subbox:'.length)}`;
                 const response = await net.fetch(filePath);

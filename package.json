@@ -149,6 +149,7 @@
         "electron-updater": "^6.6.2",
         "fast-average-color": "^9.5.0",
         "fast-xml-parser": "^5.3.6",
+        "ffmpeg-static": "5.2.0",
         "format-duration": "^3.0.2",
         "fuse.js": "^7.1.0",
         "i18next": "^25.6.2",
@@ -165,6 +166,7 @@
         "node-mpv": "github:jeffvli/Node-MPV#32b4d64395289ad710c41d481d2707a7acfc228f",
         "node-taglib-sharp": "^6.0.3",
         "nuqs": "^2.7.1",
+        "onnxruntime-node": "1.31.1",
         "overlayscrollbars": "^2.11.1",
         "overlayscrollbars-react": "^0.5.6",
         "qs": "^6.14.2",
@@ -242,7 +244,8 @@
             "abstract-socket",
             "electron",
             "electron-winstaller",
-            "esbuild"
+            "esbuild",
+            "ffmpeg-static"
         ]
     },
     "productName": "subbox"
