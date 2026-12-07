@@ -42,6 +42,7 @@ import {
 } from './utils';
 import './features';
 import { beatsSpikeRequested, runBeatsSpike } from './features/core/beats';
+import { beatsLoadRequested, runBeatsLoad } from './features/core/beats/load';
 
 import { PlayerType, TitleTheme } from '/@/shared/types/types';
 
@@ -933,6 +934,10 @@ if (!singleInstance) {
         .then(() => {
             if (beatsSpikeRequested()) {
                 runBeatsSpike();
+                return;
+            }
+            if (beatsLoadRequested()) {
+                runBeatsLoad();
                 return;
             }
             protocol.handle('subbox', async (request) => {
