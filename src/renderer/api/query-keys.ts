@@ -289,6 +289,9 @@ export const queryKeys: Record<
         },
         root: (serverId: string) => [serverId, 'genres'] as const,
     },
+    gridCorrections: {
+        root: (serverId: string) => [serverId, 'grid-corrections'] as const,
+    },
     musicFolders: {
         list: (serverId: string) => [serverId, 'musicFolders', 'list'] as const,
     },

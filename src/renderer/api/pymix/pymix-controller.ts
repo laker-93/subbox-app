@@ -6,6 +6,7 @@ import {
     DjPatch,
     DjSummary,
     DjTrack,
+    GridCorrections,
     PlaylistTree,
     pymixType,
     UpdatePlaylistNodeBody,
@@ -327,6 +328,19 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // The restorable batches, newest first (#150; the Trash screen is #152).
+    // What the grid analysis did to the user's grids (subbox-workspace#119), or null from a
+    // pymix without the route (404).
+    getGridCorrections: async (args: PymixClientArgs): Promise<GridCorrections | null> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getGridCorrections();
+        if (res.status === 404) return null;
+        if (res.status !== 200) {
+            throw new Error('Failed to get the grid corrections');
+        }
+        return res.body.data;
+    },
+
     getLibrarySize: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getLibrarySize();
@@ -390,7 +404,6 @@ export const PymixController = {
         return res.body.data;
     },
 
-    // The restorable batches, newest first (#150; the Trash screen is #152).
     getTrash: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getTrash();
@@ -417,6 +430,22 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    gridCorrectionsAction: async (
+        args: PymixClientArgs & { action: 'keep' | 'revert'; subboxIds: string[] },
+    ): Promise<Record<string, string>> => {
+        const { action, baseUrl, signal, subboxIds, token } = args;
+        const client = pymixApiClient({ baseUrl, signal, token });
+        const body = { subbox_ids: subboxIds };
+        const res =
+            action === 'keep'
+                ? await client.keepGridCorrections({ body })
+                : await client.revertGridCorrections({ body });
+        if (res.status !== 200) {
+            throw new Error(`Failed to ${action} the grid corrections`);
+        }
+        return res.body.data.results;
     },
 
     import: async (args: ImportArgs & PymixClientArgs) => {

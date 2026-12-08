@@ -894,6 +894,58 @@ const djSummary = z.object({
 
 const djSummaryParameters = z.object({ subbox_ids: z.array(z.string()) });
 
+// Grid corrections (subbox-workspace#119, pymix#371+): what the analysis did to the
+// user's grids. `corrected` is an imported grid it changed, `added` one it made for a
+// track with none. Anchors are in `clock`, a DJ app's time.
+const gridCorrection = z.object({
+    after: z.array(djGridAnchor).nullish(),
+    artist: z.string().nullish(),
+    at: z.number().nullish(),
+    beats_source: z.string().nullish(),
+    before: z.array(djGridAnchor).nullish(),
+    change: z
+        .object({
+            bar1_beats: z.number().nullish(),
+            bar1_share: z.number().nullish(),
+            beats_moved: z.number().nullish(),
+            bpm_after: z.number().nullish(),
+            bpm_before: z.number().nullish(),
+            shift_ms: z.object({ max: z.number(), median: z.number() }).nullish(),
+        })
+        .nullish(),
+    clock: z.string().nullish(),
+    kind: z.enum(['added', 'corrected']),
+    moved: z.array(z.string()),
+    name: z.string().nullish(),
+    needs_check: z.boolean(),
+    // pending: waiting for the user; kept; reverted; replaced (an import or edit since).
+    state: z.enum(['kept', 'pending', 'replaced', 'reverted']),
+    subbox_id: z.string(),
+    verdict: z.string().nullish(),
+    version: z.number().nullish(),
+});
+
+const gridCorrections = z.object({
+    summary: z.object({
+        added: z.number(),
+        checked: z.number(),
+        corrected: z.number(),
+        left: z.number(),
+        needs_check: z.number(),
+        not_analysed: z.number(),
+        refused: z.number(),
+        skipped: z.number(),
+        unchanged: z.number(),
+        // Tracks the analysis hasn't reached yet.
+        waiting: z.number(),
+    }),
+    tracks: z.array(gridCorrection),
+});
+
+const gridCorrectionsActionParameters = z.object({ subbox_ids: z.array(z.string()) });
+
+const gridCorrectionsAction = z.object({ results: z.record(z.string(), z.string()) });
+
 export type DjCue = z.infer<typeof djCue>;
 export type DjCuedata = z.infer<typeof djCuedata>;
 export type DjGridAnchor = z.infer<typeof djGridAnchor>;
@@ -905,6 +957,8 @@ export type DjPatch = z.infer<typeof djPatchParameters>;
 export type DjSummary = z.infer<typeof djSummary>;
 export type DjTrack = z.infer<typeof djTrack>;
 export type DjTrackSummary = z.infer<typeof djTrackSummary>;
+export type GridCorrection = z.infer<typeof gridCorrection>;
+export type GridCorrections = z.infer<typeof gridCorrections>;
 
 // --- The user's own settings (subbox-app#236, pymix#268) ---
 
@@ -940,6 +994,7 @@ export const pymixType = {
         djSummary: djSummaryParameters,
         download: downloadParameters,
         exportJob: rbExportParameters,
+        gridCorrectionsAction: gridCorrectionsActionParameters,
         import: importParameters,
         importProgress: importProgressParameters,
         inviteRequest: inviteRequestParameters,
@@ -976,6 +1031,8 @@ export const pymixType = {
         download,
         error,
         exportJob,
+        gridCorrections,
+        gridCorrectionsAction,
         importJob,
         inviteRequest,
         isValidToken,

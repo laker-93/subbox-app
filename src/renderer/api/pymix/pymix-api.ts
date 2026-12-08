@@ -103,6 +103,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    getGridCorrections: {
+        method: 'GET',
+        path: 'analysis/corrections',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrections),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     getLibrarySize: {
         method: 'GET',
         path: 'user/library_size',
@@ -184,6 +193,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    keepGridCorrections: {
+        body: pymixType._parameters.gridCorrectionsAction,
+        method: 'POST',
+        path: 'analysis/corrections/keep',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrectionsAction),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     login: {
         body: pymixType._parameters.login,
         method: 'POST',
@@ -245,6 +263,15 @@ export const contract = c.router({
         path: 'trash/:id/restore',
         responses: {
             200: resultWithHeaders(pymixType._response.trashRestored),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    revertGridCorrections: {
+        body: pymixType._parameters.gridCorrectionsAction,
+        method: 'POST',
+        path: 'analysis/corrections/revert',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrectionsAction),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
