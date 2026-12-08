@@ -2,7 +2,6 @@ import isElectron from 'is-electron';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { DjModeImportOffer } from '/@/renderer/features/dj/components/dj-mode-offer';
 import { GridFixesNote } from '/@/renderer/features/dj/corrections/components/grid-fixes-note';
 import { InviteLockedPanel } from '/@/renderer/features/invite/components/invite-locked-panel';
 import {
@@ -804,8 +803,6 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
                     )}
                 </Stack>
             )}
-            {/* Offered once, after a first DJ-app import (#236). */}
-            <DjModeImportOffer />
             <GridFixesNote />
         </SyncResult>
     );
