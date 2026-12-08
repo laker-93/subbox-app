@@ -9,6 +9,8 @@ import { pipeline } from 'stream/promises';
 import * as unzipper from 'unzipper';
 
 import { appConfig } from '/@/main/config/app-config';
+import { startUploadBeats } from '/@/main/features/core/beats';
+import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
 import {
     alreadyDownloaded,
@@ -66,6 +68,7 @@ import {
     sanitizePathSegment,
     stagingFileName,
 } from '/@/main/features/core/sync/rekordbox-xml';
+import { identifyCrateTrack } from '/@/main/features/core/sync/serato-identity';
 import { getOrCreateSubboxId, readSubboxId } from '/@/main/features/core/sync/subbox-id-tags';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
 import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
@@ -579,6 +582,8 @@ handleKeepingAwake(
         // land here instead of aborting the whole batch — see the worker loop below.
         const failedTracks: Array<{ reason: string; stagingPath: string; trackName: string }> = [];
         const originalTrackMetaData: TrackMetaToMap[] = [];
+        // What the app analyses for beats while the upload runs (subbox-workspace#119).
+        const beatsTracks: BeatsTrack[] = [];
         // Which local file each staging path was given to.
         const stagingPathOwners = new Map<string, string>();
 
@@ -643,7 +648,15 @@ handleKeepingAwake(
             stagingPathOwners.set(stagingPath, track.location);
             uploadableTracks.push({ stagingPath, track, trackName });
 
+            // The track's id, made here as the Serato upload makes it: the file's own SUBBOX_ID,
+            // or one from the username and the path, written nowhere. pymix tags the staged copy
+            // with it, and the app keys the track's beats on it before the upload ends
+            // (subbox-workspace#119). Null when TagLib can't open the file: pymix makes the id.
+            const identity = identifyCrateTrack(track.location, username);
+            if (identity) beatsTracks.push({ path: track.location, subboxId: identity.subboxId });
+
             originalTrackMetaData.push({
+                ...(identity ? { clientSubboxId: identity.subboxId } : {}),
                 originalAlbum: track.album,
                 originalArtist: track.artist,
                 originalName: track.name,
@@ -653,6 +666,10 @@ handleKeepingAwake(
                 ...withRootRelativePath(libraryRoot, track.location),
             });
         }
+
+        // In the background: it never holds up or fails the upload. Tracks it doesn't finish
+        // are analysed on the server, as before.
+        void startUploadBeats({ pymixAuth, pymixUrl, tracks: beatsTracks });
 
         if (uploadableTracks.length > 0) {
             // Skip what an earlier attempt already uploaded whole, so a retry after a

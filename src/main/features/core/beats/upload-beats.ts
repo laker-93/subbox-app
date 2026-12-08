@@ -1,0 +1,122 @@
+// Beats for an upload's tracks, sent to pymix as they're found (subbox-workspace#119).
+//
+//   1. POST /analysis/beats/intent with every track's subbox_id: pymix holds those tracks' grid
+//      tasks for the beats instead of running Beat This! itself.
+//   2. Analyse the tracks in upload order, a few at a time, in the beats pool.
+//   3. POST /analysis/beats every BATCH tracks. Each batch also tells pymix the client is still
+//      at it, so the tracks it hasn't sent yet keep waiting.
+//
+// Nothing here can fail an upload. A pymix from before this answers 404 and the run stops; a
+// track that can't be decoded, or a batch that can't be sent, is analysed on the server once its
+// deadline passes, as every track was before.
+//
+// Kept free of electron imports (the pool and the HTTP call are injected) so
+// scripts/check-upload-beats.ts can drive it.
+import type { BeatsOutcome } from './pool';
+
+export interface Analyser {
+    ep: null | string;
+    ffmpeg: string;
+    frontend: string;
+    model: string;
+    model_sha256: string;
+}
+
+export interface BeatsTrack {
+    path: string;
+    subboxId: string;
+}
+
+/** Throws on failure; an HTTP error carries `status` (or axios's `response.status`). */
+export type Post = (path: string, body: unknown) => Promise<any>;
+
+export interface UploadBeatsSummary {
+    analysed: number;
+    failed: number;
+    /** Why it stopped early, if it did. */
+    stopped?: 'not_accepted' | 'server_too_old' | 'unreachable';
+    stored: number;
+}
+
+const BATCH = 25;
+const INTENT_CHUNK = 2000;
+
+const statusOf = (err: any): number | undefined => err?.status ?? err?.response?.status;
+
+export async function runUploadBeats(args: {
+    analyser: () => Analyser;
+    inFlight?: number;
+    pool: { analyse(path: string): Promise<BeatsOutcome> };
+    post: Post;
+    tracks: BeatsTrack[];
+}): Promise<UploadBeatsSummary> {
+    const { analyser, pool, post, tracks } = args;
+    const summary: UploadBeatsSummary = { analysed: 0, failed: 0, stored: 0 };
+    if (!tracks.length) return summary;
+
+    const stop = (why: UploadBeatsSummary['stopped'], err?: unknown) => {
+        summary.stopped ??= why;
+        if (err) console.warn(`[beats] stopped (${why}):`, String(err).slice(0, 300));
+    };
+    const call = async (path: string, body: unknown) => {
+        try {
+            return await post(path, body);
+        } catch (err) {
+            stop(statusOf(err) === 404 ? 'server_too_old' : 'unreachable', err);
+            return null;
+        }
+    };
+
+    for (let i = 0; i < tracks.length && !summary.stopped; i += INTENT_CHUNK) {
+        const res = await call('/analysis/beats/intent', {
+            analyser: analyser(),
+            subbox_ids: tracks.slice(i, i + INTENT_CHUNK).map((t) => t.subboxId),
+        });
+        if (res && res.accepted === false) stop('not_accepted');
+    }
+    if (summary.stopped) return summary;
+
+    let batch: Array<{ beats: number[]; downs: number[]; duration_s: number; subbox_id: string }> =
+        [];
+    let sending: Promise<void> = Promise.resolve();
+    const send = () => {
+        if (!batch.length || summary.stopped) return;
+        const tracksOut = batch;
+        batch = [];
+        // In order, one at a time: the next batch waits for this one.
+        sending = sending.then(async () => {
+            if (summary.stopped) return;
+            const res = await call('/analysis/beats', { analyser: analyser(), tracks: tracksOut });
+            if (res?.accepted === false) stop('not_accepted');
+            else if (res) {
+                summary.stored += res.stored ?? 0;
+                if (res.rejected?.length) console.warn('[beats] pymix rejected', res.rejected);
+            }
+        });
+    };
+
+    let next = 0;
+    const lane = async () => {
+        while (next < tracks.length && !summary.stopped) {
+            const t = tracks[next++];
+            const r = await pool.analyse(t.path);
+            if (!r.ok) {
+                summary.failed++;
+                console.warn(`[beats] ${t.path}: ${r.error}`);
+                continue;
+            }
+            summary.analysed++;
+            batch.push({
+                beats: r.beats,
+                downs: r.downs,
+                duration_s: r.duration_s,
+                subbox_id: t.subboxId,
+            });
+            if (batch.length >= BATCH) send();
+        }
+    };
+    await Promise.all([...Array(args.inFlight ?? 4)].map(lane));
+    send();
+    await sending;
+    return summary;
+}

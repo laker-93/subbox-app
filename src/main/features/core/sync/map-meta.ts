@@ -13,6 +13,10 @@ import { httpsAgent, PymixAuth, withPymixAuth } from '/@/main/features/core/sync
  * uploaded to under `uploads/`, and where it came from on this machine.
  */
 export interface TrackMetaToMap {
+    // The id the app made for the file (serato-identity.ts identifyCrateTrack). pymix tags the
+    // staged copy with it when the file has none; a pymix from before subbox-workspace#119
+    // ignores the field and makes its own, and the app's beats for the track go unused.
+    clientSubboxId?: string;
     originalAlbum: null | string;
     originalArtist: null | string;
     originalName: null | string;
