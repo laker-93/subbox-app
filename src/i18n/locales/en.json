@@ -623,6 +623,7 @@
             "gridNone": "No grid",
             "history": "History",
             "historyCurrent": "Now",
+            "historyAnalysis": "Grid made by subbox from the audio",
             "historyEdit": "Edited in subbox",
             "historyEmpty": "No changes yet",
             "historyImport": "From {{app}}",
