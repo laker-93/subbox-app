@@ -6,6 +6,7 @@ import { api } from '/@/renderer/api';
 import { fbResourceExists, fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { expectGridChecks } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
 import {
     type DroppedFile,
     type SkippedFile,
@@ -403,6 +404,7 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         }
 
         invalidateTrackLists(queryClient, serverId);
+        if (imported.length) expectGridChecks(serverId);
         const notImported = Array.from(pending, (f) => f.relativePath);
         patch({ imported, notImported, phase: notImported.length ? 'error' : 'done' });
         if (notImported.length) {

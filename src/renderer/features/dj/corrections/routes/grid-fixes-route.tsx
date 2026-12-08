@@ -73,6 +73,8 @@ const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrecti
     const action = useGridCorrectionsAction();
     const [open, setOpen] = useState(false);
     const pending = item.state === 'pending';
+    // A reverted or since-changed grid has nothing left to compare.
+    const comparable = Boolean(item.after?.length || item.before?.length);
     const stateLabel = {
         kept: t('page.gridFixes.stateKept'),
         pending: null,
@@ -122,11 +124,13 @@ const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrecti
                     </Text>
                 </Stack>
                 <Group gap="xs" wrap="nowrap">
-                    <Button onClick={() => setOpen(!open)} size="compact-md" variant="subtle">
-                        {open
-                            ? t('page.gridFixes.hideCompare', { postProcess: 'sentenceCase' })
-                            : t('page.gridFixes.compare', { postProcess: 'sentenceCase' })}
-                    </Button>
+                    {comparable && (
+                        <Button onClick={() => setOpen(!open)} size="compact-md" variant="subtle">
+                            {open
+                                ? t('page.gridFixes.hideCompare', { postProcess: 'sentenceCase' })
+                                : t('page.gridFixes.compare', { postProcess: 'sentenceCase' })}
+                        </Button>
+                    )}
                     {pending && canEdit && (
                         <>
                             <Button
@@ -149,7 +153,7 @@ const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrecti
                     )}
                 </Group>
             </Group>
-            {open && <GridCompare item={item} />}
+            {open && comparable && <GridCompare item={item} />}
         </Stack>
     );
 };

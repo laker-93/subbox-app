@@ -3,6 +3,7 @@ import { createWithEqualityFn } from 'zustand/traditional';
 
 import { isUploadForbidden, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { expectGridChecks } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
 import { refreshPlaylistsAfterImport } from '/@/renderer/features/playlist-tree/hooks/use-playlist-tree';
 import {
     describeJobWork,
@@ -355,6 +356,7 @@ const runImport = async (
         if (!prog.in_progress) {
             // The import made playlists (and tree nodes), even if it failed part way.
             refreshPlaylistsAfterImport(queryClient, serverId);
+            expectGridChecks(serverId);
             if (prog.result) {
                 update(token, { step: 'done' });
                 toast.success({ message: successMessage(prog) });
