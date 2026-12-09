@@ -15,6 +15,7 @@ import {
     handleKeepingAwake,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
+import { chunked, fetchPresentIds } from '/@/main/features/core/sync/presence';
 import {
     createFbAuth,
     createPymixAuth,
@@ -74,9 +75,6 @@ import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
 //
 // It only ever reads the user's files (#221): see ./serato-identity.ts.
 
-/** pymix's /tracks/presence rejects a batch larger than this. */
-const PRESENCE_CHUNK_SIZE = 1000;
-
 /** How often the identify pass reports its count: often enough to move, not one IPC a file. */
 const PROGRESS_EVERY_MS = 250;
 
@@ -110,12 +108,6 @@ export interface SeratoUploadResult {
     /** On the server but not tagged there, so the import leaves them out (#310). */
     untagged: Array<{ reason: string; trackName: string }>;
     uploaded: number;
-}
-
-function* chunked<T>(items: T[]): Generator<T[]> {
-    for (let i = 0; i < items.length; i += PRESENCE_CHUNK_SIZE) {
-        yield items.slice(i, i + PRESENCE_CHUNK_SIZE);
-    }
 }
 
 /** Best name for a track we can only refer to by its path — its filename. */
@@ -424,21 +416,7 @@ handleKeepingAwake(
             uploaded: 0,
         });
 
-        const present = new Set<string>();
-        for (const chunk of chunked(Array.from(pathById.keys()))) {
-            const res = await withPymixAuth<{ presence: Record<string, boolean> }>(
-                pymixAuth,
-                (cookie) =>
-                    axios.post(
-                        `${pymixUrl}/tracks/presence`,
-                        { subbox_ids: chunk },
-                        { headers: { Cookie: cookie }, httpsAgent },
-                    ),
-            );
-            for (const [id, isPresent] of Object.entries(res.data.presence)) {
-                if (isPresent) present.add(id);
-            }
-        }
+        const present = await fetchPresentIds(pymixAuth, pymixUrl, Array.from(pathById.keys()));
 
         // Step 3b: an id the library doesn't know may still be a file it has. A
         // Rekordbox upload tags only the server's copy, and this import tags no
