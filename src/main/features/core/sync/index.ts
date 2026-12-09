@@ -44,6 +44,7 @@ import {
     handleKeepingAwake,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
+import { fetchPresentIds } from '/@/main/features/core/sync/presence';
 import {
     createFbAuth,
     createPymixAuth,
@@ -2164,21 +2165,18 @@ ipcMain.handle(
                 if (uncheckedFiles.length > 0) {
                     // The cookie is routinely absent here — this poller outlives any
                     // given renderer login — so withPymixAuth logs in on the 401.
-                    const presenceRes = await withPymixAuth<{
-                        presence: Record<string, boolean>;
-                    }>(pymixAuth, (cookie) =>
-                        axios.post(
-                            `${pymixUrl}/tracks/presence`,
-                            { subbox_ids: uncheckedFiles.map((f) => fileIdMap.get(f)!) },
-                            { headers: { Cookie: cookie }, httpsAgent },
-                        ),
+                    // Batched: pymix rejects more than 1000 ids at once, and a single
+                    // call left a watch folder of over 1000 files never uploading
+                    // anything (#355). Each batch's present ids are cached as it
+                    // returns, so future polls skip them.
+                    await fetchPresentIds(
+                        pymixAuth,
+                        pymixUrl,
+                        uncheckedFiles.map((f) => fileIdMap.get(f)!),
+                        (presentIds) => {
+                            for (const id of presentIds) knownPresentIds.add(id);
+                        },
                     );
-                    const presence: Record<string, boolean> = presenceRes.data.presence;
-
-                    // Cache IDs confirmed present so we skip them on future polls
-                    for (const [id, isPresent] of Object.entries(presence)) {
-                        if (isPresent) knownPresentIds.add(id);
-                    }
                 }
 
                 const missingFiles = validFiles.filter((f) => !isAccountedFor(f));
