@@ -991,7 +991,7 @@
         "gridFixes": {
             "title": "grid fixes",
             "sidebar": "grid fixes",
-            "explainer": "Subbox checks every beat grid your DJ apps gave it against the music, and fixes what's wrong: lines that sit early or late, the wrong tempo, a grid on the off-beat. Tracks with no grid get one. Every change is listed here; a bar-1 move waits for you to check it.",
+            "explainer": "Subbox checks every beat grid your DJ apps gave it against the music, and fixes what's wrong: lines that sit early or late, the wrong tempo, a grid on the off-beat. Tracks with no grid get one. Every change is listed here; a bar-1 move waits for you to check it. Review opens a track to hear the old and new grid.",
             "summaryChecked": "Checked {{checked}} grids from your DJ apps: {{unchanged}} were right, {{corrected}} fixed, {{left}} left as they were.",
             "summaryAdded": "Added grids to {{added}} tracks that had none.",
             "summaryCheck_one": "{{count}} bar-1 change to check.",
@@ -1010,12 +1010,9 @@
             "revertAll": "revert all",
             "confirmRevertAll_one": "Put back the grid your DJ app had on {{count}} track?",
             "confirmRevertAll_other": "Put back the grids your DJ app had on {{count}} tracks? Grids subbox added are cleared.",
-            "compare": "compare",
-            "hideCompare": "hide",
             "listenBefore": "Before",
             "listenAfter": "After",
             "clicks": "Clicks on the grid",
-            "trackMissing": "This track isn't in your library on the server yet.",
             "stateKept": "Kept",
             "stateReverted": "Reverted",
             "stateReplaced": "Changed since",
@@ -1039,7 +1036,12 @@
             "reverted_one": "Put back {{count}} grid",
             "reverted_other": "Put back {{count}} grids",
             "uploadNote": "Subbox is checking the grids of these tracks. See what it fixes in Grid fixes.",
-            "clicksOff": "Off"
+            "clicksOff": "Off",
+            "review": "review",
+            "reviewFixed": "Subbox fixed this grid",
+            "reviewAdded": "Subbox added a grid: this track had none",
+            "reviewLegend": "Amber lines: the grid before. Play with clicks on Before or After to hear which sits on the music.",
+            "clicksOn": "On"
         }
     },
     "player": {

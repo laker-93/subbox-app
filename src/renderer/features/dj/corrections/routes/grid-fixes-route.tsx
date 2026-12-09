@@ -1,15 +1,16 @@
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useIsDemoSession } from '/@/renderer/config/demo-config';
-import { GridCompare } from '/@/renderer/features/dj/corrections/components/grid-compare';
 import {
     useGridCorrections,
     useGridCorrectionsAction,
 } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
 import { describeCorrection } from '/@/renderer/features/dj/corrections/utils/describe-correction';
+import { PrepListEntry, prepPath } from '/@/renderer/features/dj/prep/prep-list';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
@@ -27,10 +28,11 @@ import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 
 // Subbox-only: Grid fixes (subbox-workspace#119, design-dj-ui §5.4/§5.6). Every grid the
-// analysis changed or added, in words and numbers, with an A/B of the old and new grid as
-// clicks over the waveform, and Keep or Revert, one at a time or all at once. Bar-1 moves
-// are the one kind the user is asked to check: every loss against Rekordbox in testing
-// was a bar-1 call.
+// analysis changed or added, in words and numbers, with Keep or Revert, one at a time or
+// all at once. It's the queue: Review opens the track in the prep view, which shows the old
+// and new grid with clicks on either, and walks the list shown here. Bar-1 moves are the
+// one kind the user is asked to check: every loss against Rekordbox in testing was a
+// bar-1 call.
 
 type Filter = 'added' | 'all' | 'check' | 'fixed';
 
@@ -68,13 +70,18 @@ const Summary = ({ data }: { data: GridCorrections }) => {
     );
 };
 
-const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrection }) => {
+const CorrectionRow = ({
+    canEdit,
+    item,
+    onReview,
+}: {
+    canEdit: boolean;
+    item: GridCorrection;
+    onReview: () => void;
+}) => {
     const { t } = useTranslation();
     const action = useGridCorrectionsAction();
-    const [open, setOpen] = useState(false);
     const pending = item.state === 'pending';
-    // A reverted or since-changed grid has nothing left to compare.
-    const comparable = Boolean(item.after?.length || item.before?.length);
     const stateLabel = {
         kept: t('page.gridFixes.stateKept'),
         pending: null,
@@ -124,13 +131,9 @@ const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrecti
                     </Text>
                 </Stack>
                 <Group gap="xs" wrap="nowrap">
-                    {comparable && (
-                        <Button onClick={() => setOpen(!open)} size="compact-md" variant="subtle">
-                            {open
-                                ? t('page.gridFixes.hideCompare', { postProcess: 'sentenceCase' })
-                                : t('page.gridFixes.compare', { postProcess: 'sentenceCase' })}
-                        </Button>
-                    )}
+                    <Button onClick={onReview} size="compact-md" variant="subtle">
+                        {t('page.gridFixes.review', { postProcess: 'sentenceCase' })}
+                    </Button>
                     {pending && canEdit && (
                         <>
                             <Button
@@ -153,13 +156,13 @@ const CorrectionRow = ({ canEdit, item }: { canEdit: boolean; item: GridCorrecti
                     )}
                 </Group>
             </Group>
-            {open && comparable && <GridCompare item={item} />}
         </Stack>
     );
 };
 
 const GridFixesRoute = () => {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const canEdit = !useIsDemoSession();
     const corrections = useGridCorrections();
     const action = useGridCorrectionsAction();
@@ -172,6 +175,11 @@ const GridFixesRoute = () => {
         return all.filter(FILTERS[effective]);
     }, [data?.tracks, filter]);
     const pendingIds = items.filter((i) => i.state === 'pending').map((i) => i.subbox_id);
+    // The prep view walks the list as shown, so ↑/↓ there is the next track to review.
+    const review = (item: GridCorrection) => {
+        const prepList: PrepListEntry[] = items.map((i) => ({ subboxId: i.subbox_id }));
+        navigate(prepPath({ subboxId: item.subbox_id }), { state: { prepList } });
+    };
 
     const bulk = (what: 'keep' | 'revert') => {
         const run = () =>
@@ -271,7 +279,12 @@ const GridFixesRoute = () => {
                     )}
                     <Stack gap={0}>
                         {items.map((item) => (
-                            <CorrectionRow canEdit={canEdit} item={item} key={item.subbox_id} />
+                            <CorrectionRow
+                                canEdit={canEdit}
+                                item={item}
+                                key={item.subbox_id}
+                                onReview={() => review(item)}
+                            />
                         ))}
                     </Stack>
                 </Stack>

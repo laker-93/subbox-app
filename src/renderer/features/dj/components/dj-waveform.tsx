@@ -5,10 +5,11 @@ import styles from './dj-waveform.module.css';
 
 import { useWaveformColors } from '/@/renderer/features/dj/hooks/use-waveform-colors';
 import { DjPeaks } from '/@/renderer/features/dj/peaks/peaks-source';
-import { DjMarks, djMarks, EMPTY_MARKS } from '/@/renderer/features/dj/utils/dj-marks';
+import { BeatMark, DjMarks, djMarks, EMPTY_MARKS } from '/@/renderer/features/dj/utils/dj-marks';
 import { TrackOffsetContext } from '/@/renderer/features/dj/utils/dj-offset';
 import {
     drawCues,
+    drawGhostGrid,
     drawGrid,
     drawLoops,
     drawPeaks,
@@ -122,6 +123,8 @@ export interface DjWaveformProps {
     durationSeconds: number;
     editing?: DjWaveformEditing | null;
     error?: null | string;
+    /** Another grid drawn faintly under this one, to compare with (decode seconds). */
+    ghostBeats?: BeatMark[] | null;
     isPlaying: boolean;
     /** How this track's stored times convert to decode time (dj-offset). */
     offset: TrackOffsetContext;
@@ -144,6 +147,7 @@ export const DjWaveform = ({
     durationSeconds,
     editing,
     error,
+    ghostBeats,
     isPlaying,
     offset,
     onSeek,
@@ -351,10 +355,11 @@ export const DjWaveform = ({
         const drawn = shown();
         // Over the peaks: the fill is translucent, and under them it would be hidden.
         drawLoops(ctx, view, drawn, true);
+        if (ghostBeats?.length) drawGhostGrid(ctx, view, ghostBeats);
         drawGrid(ctx, view, drawn);
         drawCues(ctx, view, drawn, true);
         drawPlayhead(ctx, view, t);
-    }, [colors, detail.width, detailHeight, duration, now, peaks, shown, zoomSeconds]);
+    }, [colors, detail.width, detailHeight, duration, ghostBeats, now, peaks, shown, zoomSeconds]);
 
     // Redraw on every frame while playing or dragging; otherwise when something changes.
     useEffect(() => {

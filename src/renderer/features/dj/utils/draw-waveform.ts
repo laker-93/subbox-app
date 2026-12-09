@@ -1,5 +1,5 @@
 import { DjPeaks } from '/@/renderer/features/dj/peaks/peaks-source';
-import { DjMarks } from '/@/renderer/features/dj/utils/dj-marks';
+import { BeatMark, DjMarks } from '/@/renderer/features/dj/utils/dj-marks';
 
 // Subbox-only: drawing the DJ waveform onto a canvas (subbox-app#237, design-dj-ui
 // §4.1). Pure functions of the canvas, the peaks and the marks, all in decode seconds.
@@ -30,6 +30,8 @@ const LOOP_FILL = 'rgba(46, 204, 113, 0.22)';
 const LOOP_EDGE = 'rgba(46, 204, 113, 0.9)';
 const PLAYHEAD = '#ffffff';
 const ANCHOR = '#ff3b3b';
+// The grid being compared with: amber, so it reads apart from the white grid and red anchors.
+const GHOST = 'rgba(255, 176, 32, 0.8)';
 
 export interface View {
     /** CSS pixels. */
@@ -242,6 +244,27 @@ export const drawGrid = (ctx: CanvasRenderingContext2D, view: View, marks: DjMar
             ctx.textBaseline = 'top';
             ctx.fillText(`${anchor.bpmLabel} BPM`, x + 5, 14);
         }
+    }
+};
+
+/**
+ * Another grid to compare with (the grid a correction replaced, subbox-workspace#119):
+ * amber lines in the lower half, under the track's own grid, downbeats taller.
+ */
+export const drawGhostGrid = (ctx: CanvasRenderingContext2D, view: View, beats: BeatMark[]) => {
+    if (!beats.length) return;
+    const downbeats = beats.filter((b) => b.isDownbeat);
+    const barPx =
+        downbeats.length >= 2
+            ? (downbeats[1].seconds - downbeats[0].seconds) / view.secondsPerPx
+            : Infinity;
+    const beatPx = barPx / 4;
+    ctx.fillStyle = GHOST;
+    for (const beat of beats) {
+        const x = snappedX(view, beat.seconds);
+        if (x < -2 || x > view.width) continue;
+        if (beat.isDownbeat) ctx.fillRect(x, view.height * 0.45, 2, view.height * 0.55);
+        else if (beatPx >= 6) ctx.fillRect(x, view.height * 0.7, 1, view.height * 0.3);
     }
 };
 

@@ -10,7 +10,8 @@ import { Song } from '/@/shared/types/domain-types';
 // nothing maps a subbox_id back to it.
 
 export interface PrepListEntry {
-    songId: string;
+    /** The Navidrome song; without it the prep view looks the song up by subbox_id. */
+    songId?: string;
     subboxId: string;
 }
 
@@ -19,8 +20,10 @@ export interface PrepLocationState {
     prepList?: PrepListEntry[];
 }
 
-export const prepPath = ({ songId, subboxId }: PrepListEntry) =>
-    `${generatePath(AppRoute.DJ_PREP, { subboxId })}?song=${encodeURIComponent(songId)}`;
+export const prepPath = ({ songId, subboxId }: PrepListEntry) => {
+    const path = generatePath(AppRoute.DJ_PREP, { subboxId });
+    return songId ? `${path}?song=${encodeURIComponent(songId)}` : path;
+};
 
 export const prepEntryOf = (song: null | Song | undefined): null | PrepListEntry => {
     const subboxId = subboxIdOf(song);
