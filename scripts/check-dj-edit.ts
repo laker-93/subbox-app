@@ -57,11 +57,7 @@ for (const clock of ['rekordbox', 'serato'] as const) {
         `${clock}: an edit draws where it was put`,
     );
 }
-near(
-    toStoredMs(1, track, 'rekordbox') - toStoredMs(1, track, 'serato'),
-    27.5,
-    'FLAC: 27.5 ms apart',
-);
+near(toStoredMs(1, track, 'rekordbox') - toStoredMs(1, track, 'serato'), 2.5, 'FLAC: 2.5 ms apart');
 
 // --- snapping ---
 const beats: BeatMark[] = [0, 0.5, 1, 1.5, 2, 2.5].map((seconds, i) => ({

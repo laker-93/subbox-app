@@ -816,6 +816,9 @@ const djCuedata = z
 const djGridState = z.enum(['none', 'app', 'edited', 'locked']);
 
 const djTrack = z.object({
+    // {app: ms} this file's Rekordbox/Serato clock sits after its decode, measured by
+    // pymix's grid analysis (#119); null when unmeasured. dj-offset prefers it.
+    clock_offsets_ms: z.record(z.string(), z.number()).nullish(),
     cuedata: djCuedata,
     // Typed by the On export panel (#243).
     export_preview: z.unknown(),

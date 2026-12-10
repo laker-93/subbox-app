@@ -24,6 +24,12 @@ import { Mp3Tag, webkitMp3LagSamples } from '/@/renderer/features/dj/utils/mp3-t
 // - WebKit adds a term on MP3 only, set by the file's LAME tag (mp3-tag.ts).
 // - The app is per mark, not per track: a track can hold a Rekordbox grid and a Serato
 //   cue, so each mark converts through its own `origin` (markContext).
+// - The app's offset is per file, not per codec: an MP3 sits at ffprobe's start_time, or
+//   one frame after it with a LAME tag, so a LAME-less 44.1 kHz MP3 is 25 ms, not 50
+//   (subbox-workspace#119, pymix's analysis/grid/offsets.py, measured on 933 files from
+//   Rekordbox's own waveforms). pymix's grid analysis measures it for each file and the
+//   DJ read carries it (`clock_offsets_ms`): that wins, and the table below is only for
+//   a track the analysis hasn't measured.
 
 export type AudioCodec = 'aac' | 'aiff' | 'flac' | 'mp3' | 'other' | 'wav';
 
@@ -38,6 +44,8 @@ export interface OffsetContext extends Omit<TrackOffsetContext, 'sourceApp'> {
 
 /** One track's side of the offset: everything but which app placed the mark. */
 export interface TrackOffsetContext {
+    /** pymix's per-file measurement (`clock_offsets_ms`): wins over the table. */
+    clockOffsetsMs?: null | Partial<Record<string, number>>;
     codec: AudioCodec;
     /** The track's `cuedata.edit_clock`: the app an `edit` mark's time is in (#241). */
     editClock?: DjApp | null;
@@ -101,15 +109,24 @@ export const markContext = (
 ): OffsetContext => ({ ...track, app: appOf(origin, sourceApp, editClock) });
 
 /**
- * Milliseconds each DJ app places a moment after ffmpeg's decode does (B0.3). FLAC
- * doesn't vary with the rate; MP3 does, by the app.
+ * Milliseconds each DJ app places a moment after ffmpeg's decode does (B0.3), for a file
+ * pymix hasn't measured. FLAC doesn't vary with the rate; MP3 does, by the app.
+ * Rekordbox FLAC is 0: B0.3 had 25, and Rekordbox's own waveforms of 94 FLACs put every
+ * one at 0 (pymix analysis/grid/offsets.py).
  */
 const APP_OFFSET_MS: Record<DjApp, { flac: number; mp3: Record<44_100 | 48_000, number> }> = {
-    rekordbox: { flac: 25.0, mp3: { 44_100: 50.0, 48_000: 48.0 } },
+    rekordbox: { flac: 0, mp3: { 44_100: 50.0, 48_000: 48.0 } },
     serato: { flac: -2.5, mp3: { 44_100: 45.5, 48_000: 41.4 } },
 };
 
-const appOffsetMs = (app: DjApp, codec: AudioCodec, sampleRate: null | number | undefined) => {
+const appOffsetMs = (
+    app: DjApp,
+    codec: AudioCodec,
+    sampleRate: null | number | undefined,
+    clockOffsetsMs?: null | Partial<Record<string, number>>,
+) => {
+    const perFile = clockOffsetsMs?.[app];
+    if (typeof perFile === 'number' && Number.isFinite(perFile)) return perFile;
     const measured = APP_OFFSET_MS[app];
     switch (codec) {
         case 'aac':
@@ -148,7 +165,9 @@ const engineLagMs = ({ codec, engine, mp3Tag }: OffsetContext) => {
 
 /** Milliseconds the mark's DJ app runs ahead of this engine's decode. */
 export const djOffsetMs = (context: OffsetContext): number => {
-    const app = context.app ? appOffsetMs(context.app, context.codec, context.sampleRate) : 0;
+    const app = context.app
+        ? appOffsetMs(context.app, context.codec, context.sampleRate, context.clockOffsetsMs)
+        : 0;
     return app - engineLagMs(context);
 };
 

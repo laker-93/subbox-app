@@ -171,6 +171,7 @@ const DjPrepRoute = () => {
     const mp3Tag = peaks.peaks?.mp3Tag;
     const context: TrackOffsetContext = useMemo(
         () => ({
+            clockOffsetsMs: dj?.clock_offsets_ms,
             codec: codecOf(song?.container),
             editClock: dj?.cuedata.edit_clock,
             engine: currentEngine(),
@@ -178,7 +179,14 @@ const DjPrepRoute = () => {
             sampleRate: song?.sampleRate,
             sourceApp: dj?.source_app,
         }),
-        [dj?.cuedata.edit_clock, dj?.source_app, mp3Tag, song?.container, song?.sampleRate],
+        [
+            dj?.clock_offsets_ms,
+            dj?.cuedata.edit_clock,
+            dj?.source_app,
+            mp3Tag,
+            song?.container,
+            song?.sampleRate,
+        ],
     );
     const durationMs = (peaks.peaks?.durationSeconds ?? 0) * 1000 || song?.duration || 0;
 

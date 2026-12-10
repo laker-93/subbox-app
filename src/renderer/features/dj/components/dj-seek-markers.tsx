@@ -33,7 +33,9 @@ export const DjSeekMarkers = () => {
         () =>
             dj && duration
                 ? djMarks(dj.cuedata, duration, {
+                      clockOffsetsMs: dj.clock_offsets_ms,
                       codec: codecOf(song?.container),
+                      editClock: dj.cuedata.edit_clock,
                       engine: currentEngine(),
                       sampleRate: song?.sampleRate,
                       sourceApp: dj.source_app,
