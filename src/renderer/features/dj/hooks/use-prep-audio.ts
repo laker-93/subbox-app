@@ -90,16 +90,24 @@ export const wavOf = (buffer: AudioBuffer): Blob => {
     return new Blob([header.buffer, pcm.buffer], { type: 'audio/wav' });
 };
 
-// The browser's decode of an MP3 as a WAV. Decoded at the file's own rate, so nothing is
-// resampled until playback.
-const exactSource = async (src: string, signal: AbortSignal): Promise<Blob> => {
+// The browser's decode of an MP3 as a WAV, at `rate` when the element plays into a Web Audio
+// graph (the graph's rate), else at the file's own. A 48 kHz file played into the app's
+// 44.1 kHz graph was resampled on the way in, and Chromium's resampler there delays it:
+// grid clicks measured a constant -1.8 to -2.0 ms on every 48 kHz MP3 (2026-12-10), 0.0 on
+// every 44.1 kHz one. decodeAudioData's resampling keeps time (the peaks are decoded the
+// same way, client-decode-peaks.ts), so a WAV already at the graph's rate goes in as it is.
+const exactSource = async (
+    src: string,
+    signal: AbortSignal,
+    rate: null | number,
+): Promise<Blob> => {
     const response = await fetch(src, { signal });
     if (!response.ok) throw new Error(`Couldn't fetch the track (${response.status})`);
     const encoded = await response.arrayBuffer();
     signal.throwIfAborted();
     // Before decoding: decodeAudioData detaches the buffer.
-    const rate = sniffMp3Tag(encoded)?.sampleRate ?? 44_100;
-    const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(encoded);
+    const decodeRate = rate ?? sniffMp3Tag(encoded)?.sampleRate ?? 44_100;
+    const decoded = await new OfflineAudioContext(1, 1, decodeRate).decodeAudioData(encoded);
     signal.throwIfAborted();
     return wavOf(decoded);
 };
@@ -170,7 +178,7 @@ export const usePrepAudio = (src: null | string, codec?: null | string): PrepAud
         const exact = new AbortController();
         let exactUrl: null | string = null;
         if (codec === 'mp3') {
-            exactSource(src, exact.signal)
+            exactSource(src, exact.signal, source ? source.context.sampleRate : null)
                 .then((wav) => {
                     if (exact.signal.aborted) return;
                     exactUrl = URL.createObjectURL(wav);

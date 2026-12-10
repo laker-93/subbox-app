@@ -356,7 +356,7 @@ const runImport = async (
         if (!prog.in_progress) {
             // The import made playlists (and tree nodes), even if it failed part way.
             refreshPlaylistsAfterImport(queryClient, serverId);
-            expectGridChecks(serverId);
+            expectGridChecks(serverId, prog.n_tracks_processed);
             if (prog.result) {
                 update(token, { step: 'done' });
                 toast.success({ message: successMessage(prog) });

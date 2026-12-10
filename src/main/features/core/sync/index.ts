@@ -2210,6 +2210,21 @@ ipcMain.handle(
                     return;
                 }
 
+                // The app finds these files' beats while they upload, as for a Rekordbox upload
+                // (subbox-workspace#119). Each file carries its SUBBOX_ID (step 2), which pymix
+                // keeps when it stages it; the intent also names its path under watch/, as a
+                // drop's does. Waits for the intent (not the analysis), so a grid task made for
+                // these tracks holds for the beats rather than running Beat This! itself.
+                await sendWatchBeatsIntent({
+                    pymixAuth,
+                    pymixUrl,
+                    tracks: missingFiles.map((f) => ({
+                        fileName: path.basename(f),
+                        path: f,
+                        subboxId: fileIdMap.get(f)!,
+                    })),
+                });
+
                 // Step 4: Upload missing files
                 let uploaded = 0;
                 for (const filePath of missingFiles) {
@@ -2527,6 +2542,29 @@ ipcMain.handle(
 // finds those tracks' beats itself, as before.
 
 const DROP_INTENT_TIMEOUT_MS = 30_000;
+
+// ── Beats for a watch-folder upload (subbox-workspace#119) ─────────────────
+
+const sendWatchBeatsIntent = (args: {
+    pymixAuth: PymixAuth;
+    pymixUrl: string;
+    tracks: Array<{ fileName: string; path: string; subboxId: string }>;
+}): Promise<void> => {
+    if (!args.tracks.length || !beatsSupported()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, DROP_INTENT_TIMEOUT_MS);
+        void startUploadBeats({
+            onIntent: () => {
+                clearTimeout(timer);
+                resolve();
+            },
+            pymixAuth: args.pymixAuth,
+            pymixUrl: args.pymixUrl,
+            tracks: args.tracks.map(({ path: p, subboxId }) => ({ path: p, subboxId })),
+            watchPaths: Object.fromEntries(args.tracks.map((t) => [t.subboxId, t.fileName])),
+        });
+    });
+};
 
 ipcMain.handle(
     'sync:drop-beats',

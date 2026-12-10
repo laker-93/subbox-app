@@ -1,10 +1,12 @@
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RiRulerLine } from 'react-icons/ri';
 import { useNavigate } from 'react-router';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useIsDemoSession } from '/@/renderer/config/demo-config';
+import { GridProgress } from '/@/renderer/features/dj/corrections/components/grid-progress';
 import {
     useGridCorrections,
     useGridCorrectionsAction,
@@ -19,7 +21,9 @@ import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
 import { closeAllModals, ConfirmModal, openModal } from '/@/shared/components/modal/modal';
+import { Paper } from '/@/shared/components/paper/paper';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Spinner } from '/@/shared/components/spinner/spinner';
@@ -48,8 +52,8 @@ const Summary = ({ data }: { data: GridCorrections }) => {
     const s = data.summary;
     const lines = [
         s.checked > 0 && t('page.gridFixes.summaryChecked', s),
+        s.left > 0 && t('page.gridFixes.summaryLeft', { count: s.left }),
         s.added > 0 && t('page.gridFixes.summaryAdded', s),
-        s.needs_check > 0 && t('page.gridFixes.summaryCheck', { count: s.needs_check }),
     ].filter(Boolean) as string[];
     return (
         <Stack gap={2}>
@@ -58,17 +62,40 @@ const Summary = ({ data }: { data: GridCorrections }) => {
                     {line}
                 </Text>
             ))}
-            {s.waiting > 0 && (
-                <Group gap="xs">
-                    <Spinner size={12} />
-                    <Text isMuted size="sm">
-                        {t('page.gridFixes.waiting', { count: s.waiting })}
-                    </Text>
-                </Group>
-            )}
         </Stack>
     );
 };
+
+// The tracks only the user can settle: where bar 1 is. What to listen for, once, above them.
+const CheckCallout = ({ count }: { count: number }) => {
+    const { t } = useTranslation();
+    return (
+        <Paper
+            data-testid="grid-fixes-check-callout"
+            p="sm"
+            style={{ borderLeft: '3px solid var(--mantine-color-orange-6)' }}
+            withBorder
+        >
+            <Stack gap={4}>
+                <Group gap="xs" wrap="nowrap">
+                    <Icon color="warn" icon="volumeMax" size="sm" />
+                    <Text fw={600} size="sm">
+                        {t('page.gridFixes.checkTitle', { count })}
+                    </Text>
+                </Group>
+                <Text isMuted size="sm">
+                    {t('page.gridFixes.checkHow')}
+                </Text>
+            </Stack>
+        </Paper>
+    );
+};
+
+const CenteredState = ({ children }: { children: ReactNode }) => (
+    <Stack align="center" gap="xs" py="xl">
+        {children}
+    </Stack>
+);
 
 const CorrectionRow = ({
     canEdit,
@@ -254,11 +281,38 @@ const GridFixesRoute = () => {
                     <Text isMuted size="sm">
                         {t('page.gridFixes.explainer')}
                     </Text>
-                    {corrections.isPending && <Spinner container />}
-                    {(corrections.isError || (corrections.isSuccess && data === null)) && (
-                        <Text isMuted>{t('page.gridFixes.unavailable')}</Text>
+                    {corrections.isPending && (
+                        <CenteredState>
+                            <Spinner />
+                            <Text isMuted size="sm">
+                                {t('page.gridFixes.loading')}
+                            </Text>
+                        </CenteredState>
+                    )}
+                    {corrections.isError && !data && (
+                        <CenteredState>
+                            <Icon color="error" icon="error" size="lg" />
+                            <Text>{t('page.gridFixes.loadFailed')}</Text>
+                            <Button
+                                loading={corrections.isFetching}
+                                onClick={() => corrections.refetch()}
+                                size="xs"
+                                variant="outline"
+                            >
+                                {t('page.gridFixes.retry', { postProcess: 'sentenceCase' })}
+                            </Button>
+                        </CenteredState>
+                    )}
+                    {corrections.isSuccess && data === null && (
+                        <CenteredState>
+                            <Text isMuted>{t('page.gridFixes.unavailable')}</Text>
+                        </CenteredState>
                     )}
                     {data && <Summary data={data} />}
+                    {data && <GridProgress inGridFixes />}
+                    {data && data.summary.needs_check > 0 && (
+                        <CheckCallout count={data.summary.needs_check} />
+                    )}
                     {data && data.tracks.length > 0 && (
                         <SegmentedControl
                             data={[
@@ -272,9 +326,29 @@ const GridFixesRoute = () => {
                             value={filter}
                         />
                     )}
-                    {data && data.tracks.length === 0 && data.summary.waiting === 0 && (
-                        <Text isMuted ta="center">
-                            {t('page.gridFixes.nothing')}
+                    {data &&
+                        data.tracks.length === 0 &&
+                        data.summary.waiting === 0 &&
+                        (data.summary.checked > 0 ? (
+                            <CenteredState>
+                                <Icon color="success" icon="check" size="lg" />
+                                <Text isMuted>{t('page.gridFixes.allRight')}</Text>
+                            </CenteredState>
+                        ) : (
+                            <CenteredState>
+                                <RiRulerLine
+                                    size={32}
+                                    style={{ color: 'var(--theme-colors-foreground-muted)' }}
+                                />
+                                <Text fw={500}>{t('page.gridFixes.nothing')}</Text>
+                                <Text isMuted maw={420} size="sm" ta="center">
+                                    {t('page.gridFixes.nothingDetail')}
+                                </Text>
+                            </CenteredState>
+                        ))}
+                    {data && data.tracks.length > 0 && items.length === 0 && (
+                        <Text isMuted size="sm">
+                            {t('page.gridFixes.filterEmpty')}
                         </Text>
                     )}
                     <Stack gap={0}>

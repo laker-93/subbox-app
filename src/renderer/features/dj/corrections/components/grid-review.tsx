@@ -50,6 +50,11 @@ export const GridReview = ({ canEdit, item }: { canEdit: boolean; item: GridCorr
                         {line}
                     </Text>
                 ))}
+                {item.needs_check && (
+                    <Text data-testid="grid-review-check-how" size="sm">
+                        {t('page.gridFixes.checkHowShort')}
+                    </Text>
+                )}
                 {item.before?.length ? (
                     <Text isMuted size="xs">
                         {t('page.gridFixes.reviewLegend')}

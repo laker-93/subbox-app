@@ -19,6 +19,7 @@ import path from 'path';
 
 import { FRONTEND, MODEL, MODEL_SHA256 } from './frontend';
 import { BeatsPool, Fork } from './pool';
+import { trackBeatsRun } from './progress';
 import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from './upload-beats';
 
 import { withNetworkRetry } from '/@/main/features/core/sync/network-retry';
@@ -83,6 +84,7 @@ export function startUploadBeats(args: {
     }
     const { pymixAuth, pymixUrl } = args;
     const t0 = Date.now();
+    const onProgress = trackBeatsRun(args.tracks.length);
     return runUploadBeats({
         analyser: () => ({
             ep: p.ep,
@@ -92,6 +94,7 @@ export function startUploadBeats(args: {
             model_sha256: MODEL_SHA256,
         }),
         onIntent: args.onIntent,
+        onProgress,
         pool: p,
         post: async (route, body) =>
             (
@@ -117,6 +120,7 @@ export function startUploadBeats(args: {
         })
         .catch((err) => {
             console.warn('[beats] run failed:', err);
+            onProgress({ done: 0, finished: true, total: args.tracks.length });
             args.onIntent?.(false);
             return null;
         });

@@ -110,6 +110,8 @@ export interface DropRun {
     phase: DropPhase;
     /** Not uploaded: wrong type, hidden folder, unreadable. */
     skipped: SkippedFile[];
+    /** When the upload finished and the wait for pymix to pick it up began. */
+    stagingSince?: number;
     storageInfo: null | { currentUsageBytes: number; maxStorageBytes: number };
     total: number;
     uploaded: number;
@@ -173,16 +175,36 @@ const stemOf = (name: string) => name.replace(/\.[^.]+$/, '');
  * What the track may be called once it is in the library: its title tag, or, if it
  * has none, its file name, which is what beets and Navidrome fall back to.
  */
-const namesFor = async (file: File): Promise<Set<string>> => {
+const namesFor = async (file: File): Promise<{ names: Set<string>; query: string }> => {
     const names = new Set([normalise(stemOf(file.name))]);
+    let query = stemOf(file.name);
     try {
         const meta = await parseBlob(file, { duration: false, skipCovers: true });
-        if (meta.common.title) names.add(normalise(meta.common.title));
+        if (meta.common.title) {
+            names.add(normalise(meta.common.title));
+            query = meta.common.title;
+        }
     } catch {
         // An unreadable tag still uploads; matching falls back to the file name.
     }
     names.delete('');
-    return names;
+    return { names, query };
+};
+
+/**
+ * A drop this small also looks each track up by name, so a track whose old library entry
+ * comes back (same path as an earlier copy: Navidrome revives the row, with its old date) is
+ * still found, though it never shows among the recently added.
+ */
+const SEARCH_FALLBACK_MAX = 50;
+const SEARCH_FALLBACK_AFTER_MS = 20_000;
+
+const searchSongs = async (serverId: string, query: string): Promise<Song[]> => {
+    const res = await api.controller.search({
+        apiClientProps: { serverId },
+        query: { albumArtistLimit: 0, albumLimit: 0, query, songLimit: 20 },
+    });
+    return res?.songs ?? [];
 };
 
 const recentSongs = async (serverId: string, limit: number): Promise<Song[]> => {
@@ -282,8 +304,11 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         // ── What each track will be called in the library, and what the library
         //    looks like before it arrives.
         const names = new Map<DroppedFile, Set<string>>();
+        const queries = new Map<DroppedFile, string>();
         await pool(files, 4, async (f) => {
-            names.set(f, await namesFor(f.file));
+            const found = await namesFor(f.file);
+            names.set(f, found.names);
+            queries.set(f, found.query);
         });
         const listLimit = files.length + 50;
         let before: Set<string>;
@@ -295,6 +320,19 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
                 phase: 'error',
             });
             return;
+        }
+        // What a search by each name finds now, so a match later is a new (or revived) entry.
+        let foundBefore: null | Set<string> = null;
+        if (files.length <= SEARCH_FALLBACK_MAX) {
+            try {
+                const ids = new Set<string>();
+                await pool(files, 4, async (f) => {
+                    for (const s of await searchSongs(serverId, queries.get(f)!)) ids.add(s.id);
+                });
+                foundBefore = ids;
+            } catch {
+                // Without it, only the recently-added list counts, as before.
+            }
         }
 
         // ── Upload into a folder of its own, so this drop's files can't collide
@@ -370,7 +408,7 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         }
 
         // ── Wait for pymix to stage the batch out of watch/.
-        patch({ activeFiles: [], phase: 'staging' });
+        patch({ activeFiles: [], phase: 'staging', stagingSince: Date.now() });
         const stagingDeadline = Date.now() + STAGING_TIMEOUT_MS;
         for (;;) {
             let present = true;
@@ -404,6 +442,9 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         const imported: string[] = [];
         let lastProgress = Date.now();
         const quietMs = importQuietMs(uploadedFiles.length);
+        const importStart = Date.now();
+        const claimedBySearch = new Set<string>();
+        let polls = 0;
         for (;;) {
             let newSongs: Song[] = [];
             try {
@@ -431,13 +472,44 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
                 imported.push(...Array.from(pending, (f) => f.relativePath));
                 pending.clear();
             }
+            // Every third poll, look up what is still missing by name.
+            if (
+                foundBefore &&
+                pending.size &&
+                Date.now() - importStart > SEARCH_FALLBACK_AFTER_MS &&
+                polls % 3 === 0
+            ) {
+                for (const f of Array.from(pending)) {
+                    let hits: Song[] = [];
+                    try {
+                        hits = await searchSongs(serverId, queries.get(f)!);
+                    } catch {
+                        continue;
+                    }
+                    const match = hits.find(
+                        (s) =>
+                            !foundBefore!.has(s.id) &&
+                            !before.has(s.id) &&
+                            !claimed.has(s.id) &&
+                            !claimedBySearch.has(s.id) &&
+                            names.get(f)?.has(normalise(s.name)),
+                    );
+                    if (match) {
+                        claimedBySearch.add(match.id);
+                        pending.delete(f);
+                        imported.push(f.relativePath);
+                        lastProgress = Date.now();
+                    }
+                }
+            }
+            polls++;
             patch({ imported: [...imported] });
             if (pending.size === 0 || Date.now() - lastProgress > quietMs) break;
             await sleep(POLL_MS);
         }
 
         invalidateTrackLists(queryClient, serverId);
-        if (imported.length) expectGridChecks(serverId);
+        if (imported.length) expectGridChecks(serverId, imported.length);
         const notImported = Array.from(pending, (f) => f.relativePath);
         patch({ imported, notImported, phase: notImported.length ? 'error' : 'done' });
         if (notImported.length) {

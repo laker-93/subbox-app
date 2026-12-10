@@ -1,5 +1,6 @@
-import { type DragEvent, useCallback, useRef, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
 
+import { GridFixesNote } from '/@/renderer/features/dj/corrections/components/grid-fixes-note';
 import { formatBytes, SyncStorageExceeded } from '/@/renderer/features/sync/components/shared';
 import {
     cancelDropRun,
@@ -26,6 +27,20 @@ const ACCEPT = DROP_AUDIO_EXTENSIONS.map((ext) => `.${ext}`).join(',');
 const SHOWN_NAMES = 8;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** pymix waits for the watch folder to be quiet, then for each file to be stable (~20 s). */
+const STAGING_USUAL_S = 45;
+
+/** Seconds since `since`, ticking while it's set. */
+const useSecondsSince = (since: null | number | undefined) => {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!since) return undefined;
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [since]);
+    return since ? Math.max(0, Math.floor((now - since) / 1000)) : 0;
+};
 
 /** A list of files with what went wrong for each, cut short past a few. */
 const FileList = ({ files }: { files: SkippedFile[] | string[] }) => {
@@ -59,6 +74,7 @@ const FileList = ({ files }: { files: SkippedFile[] | string[] }) => {
 export const SyncDropzone = () => {
     const run = useDropRun();
     const active = isDropRunActive(run);
+    const stagingFor = useSecondsSince(run?.phase === 'staging' ? run.stagingSince : null);
     const [dragging, setDragging] = useState(false);
     const [collecting, setCollecting] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -215,8 +231,10 @@ export const SyncDropzone = () => {
                         <Group gap="xs">
                             <Spinner size={14} />
                             <Text size="sm">
-                                Uploaded {plural(run.uploaded, 'file')}. Waiting for Sub-box to
-                                start importing…
+                                Uploaded {plural(run.uploaded, 'file')}.{' '}
+                                {stagingFor < STAGING_USUAL_S
+                                    ? 'Sub-box starts importing once they’ve settled, usually within 30 seconds…'
+                                    : 'Still waiting for Sub-box to start importing…'}
                             </Text>
                         </Group>
                     )}
@@ -235,6 +253,10 @@ export const SyncDropzone = () => {
                                 ? `${plural(run.imported.length, 'track')} added to your library.`
                                 : 'Nothing to upload.'}
                         </Text>
+                    )}
+                    {/* Their grids are checked next (DJ mode only). */}
+                    {(run.phase === 'done' || run.phase === 'error') && run.imported.length > 0 && (
+                        <GridFixesNote align="start" />
                     )}
                     {run.phase === 'cancelled' && (
                         <Text size="sm">

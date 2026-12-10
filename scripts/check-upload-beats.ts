@@ -5,7 +5,8 @@ import type { BeatsOutcome } from '../src/main/features/core/beats/pool';
 import { runUploadBeats } from '../src/main/features/core/beats/upload-beats';
 
 // An upload's beats run (subbox-workspace#119) against a fake pool and a fake pymix: the intent
-// goes first, results go in batches of 25, and an old pymix (404) or one that doesn't accept this
+// goes first, each result goes as soon as no call is out (batched up to 25 while one is), and an
+// old pymix (404) or one that doesn't accept this
 // model stops the run without failing anything.
 //
 // Usage: pnpm run check:upload-beats
@@ -46,7 +47,7 @@ const http = (status: number) =>
     Object.assign(new Error(`HTTP ${status}`), { response: { status } });
 
 async function main(): Promise<void> {
-    // ── intent, then every result in batches of 25 ───
+    // ── intent, then every result as it's found ───
     {
         const server = pymix((route, body) =>
             route.endsWith('/intent')
@@ -54,26 +55,33 @@ async function main(): Promise<void> {
                 : { accepted: true, rejected: [], stored: body.tracks.length },
         );
         const pool = okPool(new Set(['/m/3.mp3']));
+        const seen: Array<{ done: number; finished: boolean; total: number }> = [];
         const s = await runUploadBeats({
             analyser: () => ANALYSER,
+            onProgress: (p) => seen.push(p),
             pool,
             post: server.post,
             tracks: tracks(60),
         });
         assert.deepEqual(s, { analysed: 59, failed: 1, stored: 59 });
+        // Progress: 0 after the intent, one step per track (the failed one too), then finished.
+        assert.deepEqual(seen[0], { done: 0, finished: false, total: 60 });
+        assert.equal(seen.length, 62);
+        assert.ok(seen.slice(1, -1).every((p, i) => p.done === i + 1 && !p.finished));
+        assert.deepEqual(seen.at(-1), { done: 60, finished: true, total: 60 });
         assert.equal(server.calls[0].route, '/analysis/beats/intent');
         assert.equal(server.calls[0].body.subbox_ids.length, 60);
         const batches = server.calls.slice(1);
-        assert.deepEqual(
-            batches.map((c) => c.body.tracks.length),
-            [25, 25, 9],
-        );
+        // The first result doesn't wait for others.
+        assert.equal(batches[0].body.tracks.length, 1);
+        assert.ok(batches.every((c) => c.body.tracks.length <= 25));
         assert.ok(
             batches.every(
                 (c) => c.route === '/analysis/beats' && c.body.analyser.model === ANALYSER.model,
             ),
         );
         const sent = batches.flatMap((c) => c.body.tracks);
+        assert.equal(sent.length, 59);
         assert.equal(new Set(sent.map((t: any) => t.subbox_id)).size, 59);
         assert.ok(!sent.some((t: any) => t.subbox_id === 'id-3'));
         assert.deepEqual(Object.keys(sent[0]).sort(), [
@@ -82,6 +90,37 @@ async function main(): Promise<void> {
             'duration_s',
             'subbox_id',
         ]);
+    }
+
+    // ── a slow pymix: results found while a call is out go together, 25 at most, one call at a time ───
+    {
+        let out = 0;
+        let maxOut = 0;
+        const server = pymix(async (route, body) => {
+            if (route.endsWith('/intent')) return { accepted: true, pending: 80 };
+            maxOut = Math.max(maxOut, ++out);
+            await new Promise((r) => setTimeout(r, 40));
+            out--;
+            return { accepted: true, rejected: [], stored: body.tracks.length };
+        });
+        const s = await runUploadBeats({
+            analyser: () => ANALYSER,
+            pool: okPool(),
+            post: server.post,
+            tracks: tracks(80),
+        });
+        assert.equal(s.stored, 80);
+        const sizes = server.calls.slice(1).map((c) => c.body.tracks.length);
+        assert.equal(sizes[0], 1);
+        assert.ok(
+            sizes.some((n) => n > 1),
+            `sizes ${sizes}`,
+        );
+        assert.ok(
+            sizes.every((n) => n <= 25),
+            `sizes ${sizes}`,
+        );
+        assert.equal(maxOut, 1);
     }
 
     // ── a drop upload: the intent names each id's file under watch/, then says so ───
@@ -114,14 +153,18 @@ async function main(): Promise<void> {
             throw http(404);
         });
         const pool = okPool();
+        const seen: Array<{ done: number; finished: boolean; total: number }> = [];
         const s = await runUploadBeats({
             analyser: () => ANALYSER,
+            onProgress: (p) => seen.push(p),
             pool,
             post: server.post,
             tracks: tracks(10),
         });
         assert.equal(s.stopped, 'server_too_old');
         assert.equal(pool.analysed.length, 0);
+        // The count still ends, so nothing on screen waits for it.
+        assert.deepEqual(seen, [{ done: 0, finished: true, total: 10 }]);
     }
 
     // ── a pymix that doesn't take this model: nothing analysed ───

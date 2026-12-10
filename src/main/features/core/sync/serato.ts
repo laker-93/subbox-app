@@ -5,6 +5,8 @@ import { parseFile } from 'music-metadata';
 import * as os from 'os';
 import * as path from 'path';
 
+import { startUploadBeats } from '/@/main/features/core/beats';
+import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { cachedPathsBySubboxId, getLibraryRoot, getMusicPath } from '/@/main/features/core/sync';
 import { withRootRelativePath } from '/@/main/features/core/sync/library-root';
 import { findWhollyStaged, runMapMeta } from '/@/main/features/core/sync/map-meta';
@@ -485,9 +487,13 @@ handleKeepingAwake(
             trackName: string;
         }> = [];
         const takenStagingPaths = new Set<string>();
+        // What the app analyses for beats while the upload runs, as the Rekordbox upload does
+        // (subbox-workspace#119): the id is the one the staged copy is tagged with.
+        const beatsTracks: BeatsTrack[] = [];
 
         for (const subboxId of missingIds) {
             const filePath = pathById.get(subboxId)!;
+            beatsTracks.push({ path: filePath, subboxId });
             const ext = path.extname(filePath);
             let artist: string | undefined;
             let album: string | undefined;
@@ -594,6 +600,10 @@ handleKeepingAwake(
                     );
                 }
             }
+
+            // In the background, once the upload is going ahead: it never holds up or fails
+            // it. Tracks it doesn't finish are analysed on the server, as before.
+            void startUploadBeats({ pymixAuth, pymixUrl, tracks: beatsTracks });
 
             // Step 6: upload, at the same bounded concurrency as the Rekordbox flow.
             const run = new UploadRun({ flow: 'serato', pymixAuth, pymixUrl });

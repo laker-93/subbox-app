@@ -3,8 +3,11 @@
 //   1. POST /analysis/beats/intent with every track's subbox_id: pymix holds those tracks' grid
 //      tasks for the beats instead of running Beat This! itself.
 //   2. Analyse the tracks in upload order, a few at a time, in the beats pool.
-//   3. POST /analysis/beats every BATCH tracks. Each batch also tells pymix the client is still
-//      at it, so the tracks it hasn't sent yet keep waiting.
+//   3. POST /analysis/beats as results come in: the first track on its own, then whatever
+//      finished while the previous call was out (at most BATCH a call). pymix releases a grid
+//      task as soon as its beats arrive, so the server starts on the first tracks while the
+//      rest are still being analysed. Each call also tells pymix the client is still at it,
+//      so the tracks it hasn't sent yet keep waiting.
 //
 // Nothing here can fail an upload. A pymix from before this answers 404 and the run stops; a
 // track that can't be decoded, or a batch that can't be sent, is analysed on the server once its
@@ -48,6 +51,11 @@ export async function runUploadBeats(args: {
     inFlight?: number;
     /** Told once the intent is sent: true if pymix will wait for these beats. */
     onIntent?: (accepted: boolean) => void;
+    /**
+     * Told after each track (analysed or failed), and once at the end with `finished`. What the
+     * app shows as "Finding beats: X of N" while the upload's done screen is up.
+     */
+    onProgress?: (p: { done: number; finished: boolean; total: number }) => void;
     pool: { analyse(path: string): Promise<BeatsOutcome> };
     post: Post;
     tracks: BeatsTrack[];
@@ -59,6 +67,12 @@ export async function runUploadBeats(args: {
 }): Promise<UploadBeatsSummary> {
     const { analyser, pool, post, tracks, watchPaths } = args;
     const summary: UploadBeatsSummary = { analysed: 0, failed: 0, stored: 0 };
+    const progress = (finished: boolean) =>
+        args.onProgress?.({
+            done: summary.analysed + summary.failed,
+            finished,
+            total: tracks.length,
+        });
     if (!tracks.length) {
         args.onIntent?.(false);
         return summary;
@@ -91,25 +105,46 @@ export async function runUploadBeats(args: {
         if (res && res.accepted === false) stop('not_accepted');
     }
     args.onIntent?.(!summary.stopped);
-    if (summary.stopped) return summary;
+    if (summary.stopped) {
+        progress(true);
+        return summary;
+    }
+    progress(false);
 
-    let batch: Array<{ beats: number[]; downs: number[]; duration_s: number; subbox_id: string }> =
-        [];
-    let sending: Promise<void> = Promise.resolve();
-    const send = () => {
-        if (!batch.length || summary.stopped) return;
-        const tracksOut = batch;
-        batch = [];
-        // In order, one at a time: the next batch waits for this one.
-        sending = sending.then(async () => {
-            if (summary.stopped) return;
-            const res = await call('/analysis/beats', { analyser: analyser(), tracks: tracksOut });
-            if (res?.accepted === false) stop('not_accepted');
-            else if (res) {
-                summary.stored += res.stored ?? 0;
-                if (res.rejected?.length) console.warn('[beats] pymix rejected', res.rejected);
+    const batch: Array<{
+        beats: number[];
+        downs: number[];
+        duration_s: number;
+        subbox_id: string;
+    }> = [];
+    // One call at a time, in order; results that finish meanwhile wait for the next call. So a
+    // fast server gets each track as it's found, and a slow one gets bigger batches.
+    let busy = false;
+    let pumping: Promise<void> = Promise.resolve();
+    const pump = async () => {
+        busy = true;
+        try {
+            while (batch.length && !summary.stopped) {
+                const tracksOut = batch.splice(0, BATCH);
+                const res = await call('/analysis/beats', {
+                    analyser: analyser(),
+                    tracks: tracksOut,
+                });
+                if (res?.accepted === false) stop('not_accepted');
+                else if (res) {
+                    summary.stored += res.stored ?? 0;
+                    if (res.rejected?.length) console.warn('[beats] pymix rejected', res.rejected);
+                }
             }
-        });
+        } finally {
+            // Set in the same tick the loop sees an empty batch, so a result pushed after this
+            // starts a call of its own.
+            busy = false;
+        }
+    };
+    const send = () => {
+        if (busy || !batch.length || summary.stopped) return;
+        pumping = pump();
     };
 
     let next = 0;
@@ -119,21 +154,24 @@ export async function runUploadBeats(args: {
             const r = await pool.analyse(t.path);
             if (!r.ok) {
                 summary.failed++;
+                progress(false);
                 console.warn(`[beats] ${t.path}: ${r.error}`);
                 continue;
             }
             summary.analysed++;
+            progress(false);
             batch.push({
                 beats: r.beats,
                 downs: r.downs,
                 duration_s: r.duration_s,
                 subbox_id: t.subboxId,
             });
-            if (batch.length >= BATCH) send();
+            send();
         }
     };
     await Promise.all([...Array(args.inFlight ?? 4)].map(lane));
     send();
-    await sending;
+    await pumping;
+    progress(true);
     return summary;
 }
