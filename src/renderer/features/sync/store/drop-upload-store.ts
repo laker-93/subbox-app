@@ -38,6 +38,37 @@ import { Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
  */
 
 const ipcless = !isElectron();
+const ipc = isElectron() ? window.api.ipc : null;
+const webUtils = isElectron() ? window.electron.webUtils : null;
+
+/**
+ * Desktop only: the app finds the dropped tracks' beats, as it does for a Rekordbox upload
+ * (subbox-workspace#119). It names each file's subbox_id before the upload and tells pymix
+ * which file under watch/ it is for, so the beats land on the right track. Never fails the
+ * drop: without it the server finds the beats itself.
+ */
+const startDropBeats = async (files: DroppedFile[], batch: string) => {
+    const server = useAuthStore.getState().currentServer;
+    if (!ipc || !webUtils || !server) return;
+    try {
+        const local = files
+            .map((f) => ({
+                path: webUtils.getPathForFile(f.file),
+                watchPath: `${batch}/${f.relativePath}`,
+            }))
+            .filter((f) => f.path);
+        if (!local.length) return;
+        const res = await ipc.invoke('sync:drop-beats', {
+            files: local,
+            pymixUrl: urlConfig.pymix,
+            serverId: server.id,
+            username: server.username,
+        });
+        console.log('[drop-upload] beats:', res ?? 'left to the server');
+    } catch (err) {
+        console.warn('[drop-upload] beats not started; the server will find them', err);
+    }
+};
 
 /** Files uploading at once. Enough to fill the pipe; few enough that a retry is cheap. */
 const UPLOAD_CONCURRENCY = 3;
@@ -270,6 +301,8 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         //    with a same-named file still waiting in watch/ and the run can tell
         //    when pymix has picked them up. No leading "." — beets skips those.
         const batch = `subbox-drop-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        // Before the upload, so pymix knows the ids before it stages the files.
+        await startDropBeats(files, batch);
         patch({ phase: 'uploading' });
         const loaded = new Map<DroppedFile, number>();
         const uploadedFiles: DroppedFile[] = [];

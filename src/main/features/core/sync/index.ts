@@ -1,5 +1,5 @@
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { app, ipcMain, shell } from 'electron';
 import Store from 'electron-store';
 import * as fs from 'fs';
@@ -9,7 +9,7 @@ import { pipeline } from 'stream/promises';
 import * as unzipper from 'unzipper';
 
 import { appConfig } from '/@/main/config/app-config';
-import { startUploadBeats } from '/@/main/features/core/beats';
+import { beatsSupported, startUploadBeats } from '/@/main/features/core/beats';
 import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
 import {
@@ -2513,5 +2513,67 @@ ipcMain.handle(
     'sync:scan-external-drive',
     async (_event, dirPath: string): Promise<DriveTrack[]> => {
         return scanDirectoryTracks(dirPath);
+    },
+);
+
+// ── Beats for a drag-and-drop upload (subbox-workspace#119) ────────────────
+//
+// A drop goes through the user's watch/ folder, and pymix gives each file its subbox_id when it
+// stages it, after the upload: too late for the app to key the file's beats on it. So the app
+// names the id first: the file's own SUBBOX_ID, or a new one. The intent tells pymix which file
+// under watch/ each id is for, and staging tags the file with it. Resolves once pymix has the
+// intent (or it can't be sent), so the renderer uploads only after; the analysis carries on in
+// the background. Null where the app can't analyse, or pymix turned the intent away: the server
+// finds those tracks' beats itself, as before.
+
+const DROP_INTENT_TIMEOUT_MS = 30_000;
+
+ipcMain.handle(
+    'sync:drop-beats',
+    async (
+        _event,
+        args: {
+            files: Array<{ path: string; watchPath: string }>;
+            pymixUrl: string;
+            serverId?: string;
+            username: string;
+        },
+    ): Promise<null | { named: number }> => {
+        const { files, pymixUrl, serverId, username } = args;
+        if (!files.length || !beatsSupported()) return null;
+        const tracks: BeatsTrack[] = [];
+        const watchPaths: Record<string, string> = {};
+        const seen = new Set<string>();
+        for (const f of files) {
+            let subboxId: null | string = null;
+            try {
+                subboxId = readSubboxId(f.path);
+            } catch {
+                // Unreadable tags: pymix will say the same when it stages it.
+            }
+            // Two dropped copies of one tagged file: the second gets an id of its own on the
+            // server, so it isn't analysed here.
+            if (subboxId && seen.has(subboxId)) continue;
+            subboxId ??= randomUUID();
+            seen.add(subboxId);
+            tracks.push({ path: f.path, subboxId });
+            watchPaths[subboxId] = f.watchPath;
+        }
+        let accepted = false;
+        await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, DROP_INTENT_TIMEOUT_MS);
+            void startUploadBeats({
+                onIntent: (ok) => {
+                    accepted = ok;
+                    clearTimeout(timer);
+                    resolve();
+                },
+                pymixAuth: createPymixAuth({ pymixUrl, serverId, username }),
+                pymixUrl,
+                tracks,
+                watchPaths,
+            });
+        });
+        return accepted ? { named: tracks.length } : null;
     },
 );

@@ -84,6 +84,30 @@ async function main(): Promise<void> {
         ]);
     }
 
+    // ── a drop upload: the intent names each id's file under watch/, then says so ───
+    {
+        const server = pymix((route, body) =>
+            route.endsWith('/intent')
+                ? { accepted: true, pending: body.subbox_ids.length }
+                : { accepted: true, rejected: [], stored: body.tracks.length },
+        );
+        const told: boolean[] = [];
+        const s = await runUploadBeats({
+            analyser: () => ANALYSER,
+            onIntent: (ok) => told.push(ok),
+            pool: okPool(),
+            post: server.post,
+            tracks: tracks(3),
+            watchPaths: { 'id-0': 'drop/a.mp3', 'id-2': 'drop/c.mp3' },
+        });
+        assert.equal(s.stored, 3);
+        assert.deepEqual(server.calls[0].body.watch_paths, {
+            'id-0': 'drop/a.mp3',
+            'id-2': 'drop/c.mp3',
+        });
+        assert.deepEqual(told, [true]);
+    }
+
     // ── a pymix from before this: nothing analysed ───
     {
         const server = pymix(() => {
@@ -104,14 +128,17 @@ async function main(): Promise<void> {
     {
         const server = pymix(() => ({ accepted: false, pending: 0 }));
         const pool = okPool();
+        const told: boolean[] = [];
         const s = await runUploadBeats({
             analyser: () => ANALYSER,
+            onIntent: (ok) => told.push(ok),
             pool,
             post: server.post,
             tracks: tracks(10),
         });
         assert.equal(s.stopped, 'not_accepted');
         assert.equal(pool.analysed.length, 0);
+        assert.deepEqual(told, [false]);
     }
 
     // ── pymix unreachable mid-run: analysis stops, the server does the rest ───

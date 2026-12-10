@@ -64,17 +64,21 @@ export function resolveAssets(): null | { ffmpeg: string; model: string } {
  * never holds up the upload: the promise is for logging.
  */
 export function startUploadBeats(args: {
+    onIntent?: (accepted: boolean) => void;
     pymixAuth: PymixAuth;
     pymixUrl: string;
     tracks: BeatsTrack[];
+    watchPaths?: Record<string, string>;
 }): Promise<null | UploadBeatsSummary> {
     if (!args.tracks.length) {
         console.log('[beats] no tracks to analyse');
+        args.onIntent?.(false);
         return Promise.resolve(null);
     }
     const p = getPool();
     if (!p) {
         console.log(`[beats] not analysing ${args.tracks.length} track(s): ${unsupportedReason()}`);
+        args.onIntent?.(false);
         return Promise.resolve(null);
     }
     const { pymixAuth, pymixUrl } = args;
@@ -87,6 +91,7 @@ export function startUploadBeats(args: {
             model: MODEL,
             model_sha256: MODEL_SHA256,
         }),
+        onIntent: args.onIntent,
         pool: p,
         post: async (route, body) =>
             (
@@ -101,6 +106,7 @@ export function startUploadBeats(args: {
                 )
             ).data,
         tracks: args.tracks,
+        watchPaths: args.watchPaths,
     })
         .then((s) => {
             console.log(
@@ -111,6 +117,7 @@ export function startUploadBeats(args: {
         })
         .catch((err) => {
             console.warn('[beats] run failed:', err);
+            args.onIntent?.(false);
             return null;
         });
 }

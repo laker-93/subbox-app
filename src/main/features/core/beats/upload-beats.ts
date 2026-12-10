@@ -46,13 +46,23 @@ const statusOf = (err: any): number | undefined => err?.status ?? err?.response?
 export async function runUploadBeats(args: {
     analyser: () => Analyser;
     inFlight?: number;
+    /** Told once the intent is sent: true if pymix will wait for these beats. */
+    onIntent?: (accepted: boolean) => void;
     pool: { analyse(path: string): Promise<BeatsOutcome> };
     post: Post;
     tracks: BeatsTrack[];
+    /**
+     * A drop upload: {subbox_id: the file's path under watch/}. pymix gives each file there
+     * the id named for it when it stages it, so the beats sent here find their track.
+     */
+    watchPaths?: Record<string, string>;
 }): Promise<UploadBeatsSummary> {
-    const { analyser, pool, post, tracks } = args;
+    const { analyser, pool, post, tracks, watchPaths } = args;
     const summary: UploadBeatsSummary = { analysed: 0, failed: 0, stored: 0 };
-    if (!tracks.length) return summary;
+    if (!tracks.length) {
+        args.onIntent?.(false);
+        return summary;
+    }
 
     const stop = (why: UploadBeatsSummary['stopped'], err?: unknown) => {
         summary.stopped ??= why;
@@ -68,12 +78,19 @@ export async function runUploadBeats(args: {
     };
 
     for (let i = 0; i < tracks.length && !summary.stopped; i += INTENT_CHUNK) {
+        const ids = tracks.slice(i, i + INTENT_CHUNK).map((t) => t.subboxId);
         const res = await call('/analysis/beats/intent', {
             analyser: analyser(),
-            subbox_ids: tracks.slice(i, i + INTENT_CHUNK).map((t) => t.subboxId),
+            subbox_ids: ids,
+            ...(watchPaths && {
+                watch_paths: Object.fromEntries(
+                    ids.filter((id) => watchPaths[id]).map((id) => [id, watchPaths[id]]),
+                ),
+            }),
         });
         if (res && res.accepted === false) stop('not_accepted');
     }
+    args.onIntent?.(!summary.stopped);
     if (summary.stopped) return summary;
 
     let batch: Array<{ beats: number[]; downs: number[]; duration_s: number; subbox_id: string }> =
