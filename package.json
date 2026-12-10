@@ -73,6 +73,7 @@
         "check:dj-edit": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-edit.ts",
         "check:dj-offset": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-offset.ts",
         "check:musical-key": "tsx scripts/check-musical-key.ts",
+        "check:beats-features": "tsx scripts/check-beats-features.ts",
         "check:beats-pool": "tsx scripts/check-beats-pool.ts",
         "check:upload-beats": "tsx scripts/check-upload-beats.ts",
         "beats:fetch-model": "node scripts/beats/fetch-model.mjs",

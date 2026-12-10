@@ -7,7 +7,8 @@
 //      finished while the previous call was out (at most BATCH a call). pymix releases a grid
 //      task as soon as its beats arrive, so the server starts on the first tracks while the
 //      rest are still being analysed. Each call also tells pymix the client is still at it,
-//      so the tracks it hasn't sent yet keep waiting.
+//      so the tracks it hasn't sent yet keep waiting. Each track carries its grid features
+//      too (features.ts), when they were found, so pymix decodes nothing for it.
 //
 // Nothing here can fail an upload. A pymix from before this answers 404 and the run stops; a
 // track that can't be decoded, or a batch that can't be sent, is analysed on the server once its
@@ -15,6 +16,7 @@
 //
 // Kept free of electron imports (the pool and the HTTP call are injected) so
 // scripts/check-upload-beats.ts can drive it.
+import type { Features } from './features';
 import type { BeatsOutcome } from './pool';
 
 export interface Analyser {
@@ -41,7 +43,8 @@ export interface UploadBeatsSummary {
     stored: number;
 }
 
-const BATCH = 25;
+// Features are ~0.5 MB a track, so a call carries at most this many (~10 MB).
+const BATCH = 20;
 const INTENT_CHUNK = 2000;
 
 const statusOf = (err: any): number | undefined => err?.status ?? err?.response?.status;
@@ -115,6 +118,7 @@ export async function runUploadBeats(args: {
         beats: number[];
         downs: number[];
         duration_s: number;
+        features?: Features;
         subbox_id: string;
     }> = [];
     // One call at a time, in order; results that finish meanwhile wait for the next call. So a
@@ -164,6 +168,7 @@ export async function runUploadBeats(args: {
                 beats: r.beats,
                 downs: r.downs,
                 duration_s: r.duration_s,
+                ...(r.features && { features: r.features }),
                 subbox_id: t.subboxId,
             });
             send();

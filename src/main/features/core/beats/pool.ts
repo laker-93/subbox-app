@@ -149,6 +149,7 @@ export class BeatsPool {
                               cpu_s: m.cpu_s,
                               downs: m.downs,
                               duration_s: m.duration_s,
+                              ...(m.features && { features: m.features }),
                               ok: true,
                               wall_s: m.wall_s,
                           }

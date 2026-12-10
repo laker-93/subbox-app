@@ -10,6 +10,8 @@
 import { spawn } from 'child_process';
 import * as ort from 'onnxruntime-node';
 
+import { decodeAt, type Features, featuresInterleaved, LOW_SR } from './features';
+
 export const FRONTEND = 'subbox-js-logmel-1';
 export const MODEL = 'beat_this-final0';
 // sha256 of models/beat-this-final0.onnx (scripts/beats/fetch-model.mjs checks it).
@@ -23,6 +25,8 @@ export interface BeatsResult {
     downs: number[];
     /** The length of this decode: pymix uses the beats only if its own decode matches. */
     duration_s: number;
+    /** The grid's audio features from the same decode (features.ts); absent if they failed. */
+    features?: Features;
     wall_s: number;
 }
 
@@ -146,6 +150,18 @@ const WIN = Float64Array.from(
     (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT),
 );
 const FB = melFbank();
+// Each filter's nonzero span: summing only there adds the same terms in the same order (the
+// zeros add exactly nothing), so the log-mel is bit-identical, at ~1/60 of the multiplies.
+const FB_HI = new Int32Array(N_MELS),
+    FB_LO = new Int32Array(N_MELS);
+for (let m = 0; m < N_MELS; m++) {
+    let a = 0,
+        b = NB;
+    while (a < NB && FB[m * NB + a] === 0) a++;
+    while (b > a && FB[m * NB + b - 1] === 0) b--;
+    FB_LO[m] = a;
+    FB_HI[m] = b;
+}
 
 export async function analyse(
     sess: ort.InferenceSession,
@@ -154,9 +170,24 @@ export async function analyse(
 ): Promise<BeatsResult> {
     const c0 = process.cpuUsage(),
         t0 = performance.now();
+    // The 11025 Hz decode for the features runs beside the beats' own.
+    const y11 = decodeAt(path, ffmpeg, LOW_SR, MAX_DECODE_S).catch((err) => {
+        console.warn(`[beats] ${path}: no features: ${String(err).slice(0, 200)}`);
+        return null;
+    });
     const y = await decode(path, ffmpeg);
     const spec = logMel(y);
-    const { beat, down } = await logits(sess, spec);
+    const low = await y11;
+    // The features take their turns between the model's chunks (featuresInterleaved).
+    const [{ beat, down }, feats] = await Promise.all([
+        logits(sess, spec),
+        low
+            ? featuresInterleaved(y, low).catch((err) => {
+                  console.warn(`[beats] ${path}: no features: ${String(err).slice(0, 200)}`);
+                  return undefined;
+              })
+            : Promise.resolve(undefined),
+    ]);
     const bt = peaks(beat);
     let dt = peaks(down);
     if (bt.length && dt.length) {
@@ -181,6 +212,7 @@ export async function analyse(
         cpu_s: (c.user + c.system) / 1e6,
         downs: dt,
         duration_s: y.length / SR,
+        features: feats,
         wall_s: (performance.now() - t0) / 1000,
     };
 }
@@ -206,7 +238,7 @@ export function logMel(y: Float32Array) {
         for (let m = 0; m < N_MELS; m++) {
             let s = 0;
             const o = m * NB;
-            for (let k = 0; k < NB; k++) s += FB[o + k] * mag[k];
+            for (let e = FB_HI[m], k = FB_LO[m]; k < e; k++) s += FB[o + k] * mag[k];
             data[f * N_MELS + m] = Math.log1p(1000 * s);
         }
     }
