@@ -166,7 +166,7 @@ const DjPrepRoute = () => {
     const peaksRequest = useMemo(() => (song ? { song, subboxId } : null), [song, subboxId]);
     const peaks = useDjPeaks(active ? peaksRequest : null);
     const src = useMemo(() => (active && song ? rawStreamUrl(song) : null), [active, song]);
-    const audio = usePrepAudio(src);
+    const audio = usePrepAudio(src, codecOf(song?.container));
 
     const mp3Tag = peaks.peaks?.mp3Tag;
     const context: TrackOffsetContext = useMemo(
