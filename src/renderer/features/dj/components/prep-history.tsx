@@ -51,6 +51,7 @@ export const PrepHistory = ({ dj, editor }: { dj: DjTrack; editor: DjEditor }) =
     const who = (changeType?: null | string, sourceApp?: null | string) => {
         if (changeType === 'revert') return t('page.djPrep.historyRevert');
         if (changeType === 'edit') return t('page.djPrep.historyEdit');
+        if (changeType === 'analysis') return t('page.djPrep.historyAnalysis');
         return t('page.djPrep.historyImport', { app: appName(sourceApp) ?? sourceApp ?? '' });
     };
 

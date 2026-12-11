@@ -83,6 +83,10 @@ const WishlistRoute = lazy(() => import('/@/renderer/features/wishlist/routes/wi
 const TrashRoute = lazy(() => import('/@/renderer/features/trash/routes/trash-route'));
 
 const DjPrepRoute = lazy(() => import('/@/renderer/features/dj/routes/dj-prep-route'));
+// Subbox: grid fixes, what the analysis did to the user's grids (subbox-workspace#119).
+const GridFixesRoute = lazy(
+    () => import('/@/renderer/features/dj/corrections/routes/grid-fixes-route'),
+);
 
 const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
 
@@ -223,6 +227,10 @@ export const AppRouter = () => {
                                         />
                                         <Route element={<TrashRoute />} path={AppRoute.TRASH} />
                                         <Route element={<DjPrepRoute />} path={AppRoute.DJ_PREP} />
+                                        <Route
+                                            element={<GridFixesRoute />}
+                                            path={AppRoute.DJ_GRID_FIXES}
+                                        />
                                         <Route
                                             element={<SettingsRoute />}
                                             path={AppRoute.SETTINGS}

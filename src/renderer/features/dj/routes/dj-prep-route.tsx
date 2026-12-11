@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -17,6 +17,9 @@ import {
     PrepMemoryCues,
     PrepPads,
 } from '/@/renderer/features/dj/components/prep-panels';
+import { GridReview } from '/@/renderer/features/dj/corrections/components/grid-review';
+import { useGridClicks } from '/@/renderer/features/dj/corrections/hooks/use-grid-clicks';
+import { pendingCorrection } from '/@/renderer/features/dj/corrections/utils/pending-correction';
 import { useDjEdit } from '/@/renderer/features/dj/hooks/use-dj-edit';
 import { useDjMode } from '/@/renderer/features/dj/hooks/use-dj-mode';
 import { useDjPeaks } from '/@/renderer/features/dj/hooks/use-dj-peaks';
@@ -53,7 +56,9 @@ import { rawStreamUrl } from '/@/renderer/features/dj/utils/raw-stream';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useCurrentServerId, usePlayerStoreBase, useTimestampStoreBase } from '/@/renderer/store';
+import { DjCuedata } from '/@/shared/api/pymix/pymix-types';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
@@ -65,6 +70,7 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
+import { SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
 
 // Subbox-only: one track's prep view (subbox-app#239, design-dj-ui §5.2). The waveform
@@ -76,9 +82,21 @@ import { PlayerStatus } from '/@/shared/types/types';
 // Prep is production-line work, so prev/next walk the list the user came from, one key
 // away: ↑/↓ for the track, space to play. The page takes those keys before the app's
 // own hotkeys do (space would otherwise start the app's player).
+//
+// A grid the analysis fixed or added and the user hasn't reviewed shows here too
+// (subbox-workspace#119): what changed, the grid it replaced in amber on the waveform,
+// clicks on either, and Keep or Revert. Grid fixes is the queue that walks them.
 
+type Clicks = 'before' | 'grid' | 'off';
+
+// A segmented control is a set of radio inputs: its arrow keys would change the choice,
+// so the page's keys (↑/↓, space) win over it, as they do over a button.
 const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
+    !(
+        target instanceof HTMLInputElement &&
+        (target.type === 'radio' || target.type === 'checkbox')
+    ) &&
     (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName));
 
 const formatLength = (ms: number) => {
@@ -108,9 +126,25 @@ const DjPrepRoute = () => {
     const location = useLocation();
     const { subboxId = '' } = useParams() as { subboxId?: string };
     const [searchParams] = useSearchParams();
-    const songId = searchParams.get('song');
+    const songParam = searchParams.get('song');
     const serverId = useCurrentServerId();
     const djMode = useDjMode();
+    // Grid fixes knows its tracks only by subbox_id: find the song that carries it.
+    const bySubboxId = useQuery({
+        ...songsQueries.list({
+            query: {
+                _custom: { subboxid: subboxId },
+                limit: 1,
+                sortBy: SongListSort.NAME,
+                sortOrder: SortOrder.ASC,
+                startIndex: 0,
+            },
+            serverId: serverId ?? '',
+        }),
+        enabled: djMode.enabled && !songParam && Boolean(subboxId) && Boolean(serverId),
+    });
+    const songId = songParam ?? bySubboxId.data?.items[0]?.id ?? null;
+    const findingSong = !songParam && bySubboxId.isPending;
     const active = djMode.enabled && Boolean(songId);
 
     const songQuery = useQuery({
@@ -132,11 +166,12 @@ const DjPrepRoute = () => {
     const peaksRequest = useMemo(() => (song ? { song, subboxId } : null), [song, subboxId]);
     const peaks = useDjPeaks(active ? peaksRequest : null);
     const src = useMemo(() => (active && song ? rawStreamUrl(song) : null), [active, song]);
-    const audio = usePrepAudio(src);
+    const audio = usePrepAudio(src, codecOf(song?.container));
 
     const mp3Tag = peaks.peaks?.mp3Tag;
     const context: TrackOffsetContext = useMemo(
         () => ({
+            clockOffsetsMs: dj?.clock_offsets_ms,
             codec: codecOf(song?.container),
             editClock: dj?.cuedata.edit_clock,
             engine: currentEngine(),
@@ -144,7 +179,14 @@ const DjPrepRoute = () => {
             sampleRate: song?.sampleRate,
             sourceApp: dj?.source_app,
         }),
-        [dj?.cuedata.edit_clock, dj?.source_app, mp3Tag, song?.container, song?.sampleRate],
+        [
+            dj?.clock_offsets_ms,
+            dj?.cuedata.edit_clock,
+            dj?.source_app,
+            mp3Tag,
+            song?.container,
+            song?.sampleRate,
+        ],
     );
     const durationMs = (peaks.peaks?.durationSeconds ?? 0) * 1000 || song?.duration || 0;
 
@@ -224,6 +266,29 @@ const DjPrepRoute = () => {
             snap: editing.snap,
         };
     }, [dj, editing, t]);
+
+    // --- a grid the analysis wrote, waiting for review (#119), and the click track ---
+    const review = useMemo(() => pendingCorrection(dj?.cuedata, subboxId), [dj, subboxId]);
+    const beforeBeats = useMemo(() => {
+        if (!review?.before?.length || !durationMs) return null;
+        const clock = review.clock === 'serato' ? 'serato' : 'rekordbox';
+        const before: DjCuedata = {
+            beatgrid: review.before,
+            beatgrid_meta: { origin: `import:${clock}` },
+            cues: [],
+            loops: [],
+            memory: [],
+        };
+        return djMarks(before, durationMs / 1000, {
+            ...context,
+            editClock: clock,
+            sourceApp: clock,
+        }).beats;
+    }, [context, durationMs, review]);
+    const [clicks, setClicks] = useState<Clicks>('off');
+    const clickBeats =
+        clicks === 'before' && beforeBeats ? beforeBeats : clicks === 'off' ? null : beats;
+    useGridClicks(audio, clickBeats);
 
     // --- prev / next through the list the user came from ---
     const prepList = useMemo(
@@ -371,6 +436,8 @@ const DjPrepRoute = () => {
         body = <Spinner container />;
     } else if (!djMode.enabled) {
         body = <DjModeOff />;
+    } else if (findingSong) {
+        body = <Spinner container />;
     } else if (!songId || songQuery.isError) {
         body = (
             <Text isMuted p="xl" ta="center">
@@ -436,6 +503,7 @@ const DjPrepRoute = () => {
                     durationSeconds={(song.duration ?? 0) / 1000}
                     editing={waveformEditing}
                     error={peaks.status === 'error' ? t('page.djPrep.waveformFailed') : null}
+                    ghostBeats={beforeBeats}
                     isPlaying={audio.isPlaying}
                     offset={context}
                     onSeek={audio.seek}
@@ -444,6 +512,31 @@ const DjPrepRoute = () => {
                     position={audio.position}
                     readPosition={audio.readPosition}
                 />
+                {beats.length > 0 && (
+                    <Group gap="sm" wrap="nowrap">
+                        <Text isMuted size="sm">
+                            {t('page.gridFixes.clicks')}
+                        </Text>
+                        <SegmentedControl
+                            data={[
+                                { label: t('page.gridFixes.clicksOff'), value: 'off' },
+                                ...(beforeBeats
+                                    ? [
+                                          {
+                                              label: t('page.gridFixes.listenBefore'),
+                                              value: 'before',
+                                          },
+                                          { label: t('page.gridFixes.listenAfter'), value: 'grid' },
+                                      ]
+                                    : [{ label: t('page.gridFixes.clicksOn'), value: 'grid' }]),
+                            ]}
+                            onChange={(value) => setClicks(value as Clicks)}
+                            size="xs"
+                            value={clicks === 'before' && !beforeBeats ? 'grid' : clicks}
+                        />
+                    </Group>
+                )}
+                {review && <GridReview canEdit={canEdit} item={review} />}
                 {dj && (
                     <div className={styles.panels}>
                         <Stack gap="md">

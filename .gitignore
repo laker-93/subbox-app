@@ -12,3 +12,6 @@ release
 .env.*.local
 !.env.development.local.example
 .ui-snapshots
+
+# The Beat This! model (subbox-workspace#119) is fetched by scripts/beats/fetch-model.mjs, not committed
+models/*.onnx

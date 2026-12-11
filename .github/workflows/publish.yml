@@ -61,6 +61,9 @@ jobs:
             - name: Install dependencies
               run: pnpm install
 
+            - name: Fetch the beats model
+              run: pnpm run beats:fetch-model
+
             - name: Build and Publish releases (Windows)
               if: matrix.os == 'windows-latest'
               env:

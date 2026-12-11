@@ -13,6 +13,11 @@ const config: UserConfig = {
         build: {
             rollupOptions: {
                 external: ['source-map-support'],
+                // subbox-workspace#119: the Beat This! utilityProcess entry, out/main/beats-worker.js
+                input: {
+                    'beats-worker': resolve('src/main/features/core/beats/worker.ts'),
+                    index: resolve('src/main/index.ts'),
+                },
             },
             sourcemap: true,
         },

@@ -1079,6 +1079,16 @@ export const columnLabelMap: Record<TableColumn, ReactNode | string> = {
     [TableColumn.GENRE_BADGE]: i18n.t('table.column.genre', {
         postProcess: 'upperCase',
     }) as string,
+    [TableColumn.GRID_ACTIONS]: '',
+    [TableColumn.GRID_CHANGE]: i18n.t('table.column.gridChange', {
+        postProcess: 'upperCase',
+    }) as string,
+    [TableColumn.GRID_CHECKED]: i18n.t('table.column.gridChecked', {
+        postProcess: 'upperCase',
+    }) as string,
+    [TableColumn.GRID_STATUS]: i18n.t('table.column.gridStatus', {
+        postProcess: 'upperCase',
+    }) as string,
     [TableColumn.ID]: 'ID',
     [TableColumn.IMAGE]: '',
     [TableColumn.LAST_PLAYED]: i18n.t('table.column.lastPlayed', {

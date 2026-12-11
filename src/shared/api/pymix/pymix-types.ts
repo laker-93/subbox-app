@@ -784,7 +784,14 @@ const djCuedata = z
     .object({
         beatgrid: z.array(djGridAnchor).nullish(),
         beatgrid_meta: z
-            .object({ locked: z.boolean().nullish(), origin: djOrigin })
+            .object({
+                // A grid the analysis worker wrote (pymix#286): `reviewed` false until the
+                // user edits it; `bar1_unsure` when its beats are trusted but bar 1 isn't.
+                bar1_unsure: z.boolean().nullish(),
+                locked: z.boolean().nullish(),
+                origin: djOrigin,
+                reviewed: z.boolean().nullish(),
+            })
             .passthrough()
             .nullish(),
         bpm: z.number().nullish(),
@@ -809,6 +816,9 @@ const djCuedata = z
 const djGridState = z.enum(['none', 'app', 'edited', 'locked']);
 
 const djTrack = z.object({
+    // {app: ms} this file's Rekordbox/Serato clock sits after its decode, measured by
+    // pymix's grid analysis (#119); null when unmeasured. dj-offset prefers it.
+    clock_offsets_ms: z.record(z.string(), z.number()).nullish(),
     cuedata: djCuedata,
     // Typed by the On export panel (#243).
     export_preview: z.unknown(),
@@ -887,6 +897,58 @@ const djSummary = z.object({
 
 const djSummaryParameters = z.object({ subbox_ids: z.array(z.string()) });
 
+// Grid corrections (subbox-workspace#119, pymix#371+): what the analysis did to the
+// user's grids. `corrected` is an imported grid it changed, `added` one it made for a
+// track with none. Anchors are in `clock`, a DJ app's time.
+const gridCorrection = z.object({
+    after: z.array(djGridAnchor).nullish(),
+    artist: z.string().nullish(),
+    at: z.number().nullish(),
+    beats_source: z.string().nullish(),
+    before: z.array(djGridAnchor).nullish(),
+    change: z
+        .object({
+            bar1_beats: z.number().nullish(),
+            bar1_share: z.number().nullish(),
+            beats_moved: z.number().nullish(),
+            bpm_after: z.number().nullish(),
+            bpm_before: z.number().nullish(),
+            shift_ms: z.object({ max: z.number(), median: z.number() }).nullish(),
+        })
+        .nullish(),
+    clock: z.string().nullish(),
+    kind: z.enum(['added', 'corrected']),
+    moved: z.array(z.string()),
+    name: z.string().nullish(),
+    needs_check: z.boolean(),
+    // pending: waiting for the user; kept; reverted; replaced (an import or edit since).
+    state: z.enum(['kept', 'pending', 'replaced', 'reverted']),
+    subbox_id: z.string(),
+    verdict: z.string().nullish(),
+    version: z.number().nullish(),
+});
+
+const gridCorrections = z.object({
+    summary: z.object({
+        added: z.number(),
+        checked: z.number(),
+        corrected: z.number(),
+        left: z.number(),
+        needs_check: z.number(),
+        not_analysed: z.number(),
+        refused: z.number(),
+        skipped: z.number(),
+        unchanged: z.number(),
+        // Tracks the analysis hasn't reached yet.
+        waiting: z.number(),
+    }),
+    tracks: z.array(gridCorrection),
+});
+
+const gridCorrectionsActionParameters = z.object({ subbox_ids: z.array(z.string()) });
+
+const gridCorrectionsAction = z.object({ results: z.record(z.string(), z.string()) });
+
 export type DjCue = z.infer<typeof djCue>;
 export type DjCuedata = z.infer<typeof djCuedata>;
 export type DjGridAnchor = z.infer<typeof djGridAnchor>;
@@ -898,6 +960,112 @@ export type DjPatch = z.infer<typeof djPatchParameters>;
 export type DjSummary = z.infer<typeof djSummary>;
 export type DjTrack = z.infer<typeof djTrack>;
 export type DjTrackSummary = z.infer<typeof djTrackSummary>;
+export type GridCorrection = z.infer<typeof gridCorrection>;
+export type GridCorrections = z.infer<typeof gridCorrections>;
+
+// --- Upload jobs (subbox-workspace#119 UI items 2 + 4) ---
+
+// One upload, whatever it came from, and where each of its four stages is, counted over
+// its own tracks by pymix (routers/uploads.py). Kept loose (`passthrough`, nullish) so a
+// newer pymix adding a field doesn't make an older client drop the whole response.
+const uploadStageState = z.enum(['done', 'failed', 'running', 'skipped', 'waiting']);
+
+const uploadStageBase = {
+    done: z.number(),
+    error: z.string().nullish(),
+    failed: z.number().optional(),
+    state: uploadStageState,
+    total: z.number(),
+};
+
+const uploadJob = z.object({
+    created_at: z.number(),
+    finished_at: z.number().nullish(),
+    label: z.string().nullish(),
+    problems: z.boolean().optional(),
+    source: z.enum(['files', 'rekordbox', 'serato', 'watch']),
+    stages: z.object({
+        beats: z.object(uploadStageBase),
+        grids: z.object({
+            ...uploadStageBase,
+            added: z.number().optional(),
+            fixed: z.number().optional(),
+            not_checked: z.number().optional(),
+            to_check: z.number().optional(),
+            unchanged: z.number().optional(),
+        }),
+        library: z.object({
+            ...uploadStageBase,
+            // The import job, as /beets/import/progress words it (job-envelope.ts).
+            job: z
+                .object({
+                    in_progress: z.boolean(),
+                    job_id: z.string(),
+                    kept_edits: z.record(z.string(), z.number()).nullish(),
+                    n_tracks_to_process: z.number().optional(),
+                    phase: z.string().nullish(),
+                    phase_n_processed: z.number().optional(),
+                    phase_n_total: z.number().optional(),
+                    phases: z.array(jobPhase).nullish(),
+                    reason: z.string().optional(),
+                    result: z.boolean().nullish(),
+                    trash_batch_id: z.string().nullish(),
+                    warnings: z.string().nullish(),
+                })
+                .nullish(),
+        }),
+        upload: z.object({
+            ...uploadStageBase,
+            bytes_done: z.number().optional(),
+            bytes_total: z.number().optional(),
+            error_kind: z.string().nullish(),
+        }),
+    }),
+    state: z.enum(['done', 'running']),
+    summary: z.record(z.string(), z.any()).nullish(),
+    tracks: z.number(),
+    updated_at: z.number(),
+    upload_id: z.string(),
+});
+
+const uploadJobList = z.object({ uploads: z.array(uploadJob) });
+
+const uploadTransfer = z.object({
+    bytes_sent: z.number().optional(),
+    bytes_total: z.number().optional(),
+    error: z.string().optional(),
+    error_kind: z.string().optional(),
+    files_failed: z.number().optional(),
+    files_sent: z.number().optional(),
+    files_total: z.number().optional(),
+    state: z.enum(['done', 'failed', 'running', 'skipped']).optional(),
+});
+
+const createUploadJobParameters = z.object({
+    label: z.string().optional(),
+    source: z.enum(['files', 'rekordbox', 'serato', 'watch']),
+    transfer: uploadTransfer.optional(),
+    upload_id: z.string().optional(),
+});
+
+const updateUploadJobParameters = z.object({
+    import_job_id: z.string().optional(),
+    label: z.string().optional(),
+    summary: z.record(z.string(), z.any()).optional(),
+    transfer: uploadTransfer.optional(),
+});
+
+const uploadJobTracksParameters = z.object({
+    tracks: z.array(z.object({ subbox_id: z.string(), watch_path: z.string().optional() })),
+});
+
+const uploadJobCreated = z.object({ upload_id: z.string() });
+
+export type UploadJob = z.infer<typeof uploadJob>;
+export type UploadJobList = z.infer<typeof uploadJobList>;
+export type UploadJobSource = UploadJob['source'];
+export type UploadJobStage = UploadJob['stages'][keyof UploadJob['stages']];
+export type UploadJobTransfer = z.infer<typeof uploadTransfer>;
 
 // --- The user's own settings (subbox-app#236, pymix#268) ---
 
@@ -925,6 +1093,7 @@ export const pymixType = {
         create: createParameters,
         createPlaylistFolder: createPlaylistFolderParameters,
         createPlaylistInFolder: createPlaylistInFolderParameters,
+        createUploadJob: createUploadJobParameters,
         deleteDuplicates: deleteParameters,
         deletePlaylistNodes: deletePlaylistNodesParameters,
         deleteSong: deleteSongParameters,
@@ -933,6 +1102,7 @@ export const pymixType = {
         djSummary: djSummaryParameters,
         download: downloadParameters,
         exportJob: rbExportParameters,
+        gridCorrectionsAction: gridCorrectionsActionParameters,
         import: importParameters,
         importProgress: importProgressParameters,
         inviteRequest: inviteRequestParameters,
@@ -949,7 +1119,9 @@ export const pymixType = {
         syncTracks: syncTracksParameters,
         trashRestoreProgress: trashRestoreProgressParameters,
         updatePlaylistNode: updatePlaylistNodeParameters,
+        updateUploadJob: updateUploadJobParameters,
         updateUserSettings: updateUserSettingsParameters,
+        uploadJobTracks: uploadJobTracksParameters,
         wishlistBulkCreate: wishlistBulkCreateParameters,
         wishlistCreate: wishlistCreateParameters,
         wishlistMatchMetadata: wishlistMatchMetadataParameters,
@@ -969,6 +1141,8 @@ export const pymixType = {
         download,
         error,
         exportJob,
+        gridCorrections,
+        gridCorrectionsAction,
         importJob,
         inviteRequest,
         isValidToken,
@@ -991,6 +1165,9 @@ export const pymixType = {
         trashPurged,
         trashRestored,
         trashRestoreProgress,
+        uploadJob,
+        uploadJobCreated,
+        uploadJobList,
         userSettings,
         wishlistBulkCreateResponse,
         wishlistDeleteResponse,

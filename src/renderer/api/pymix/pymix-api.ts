@@ -1,6 +1,7 @@
 import { initClient, initContract } from '@ts-rest/core';
 import axios, { AxiosError, AxiosResponse, isAxiosError, Method, ResponseType } from 'axios';
 import qs from 'qs';
+import { z } from 'zod';
 
 import i18n from '/@/i18n/i18n';
 import { authenticationFailure } from '/@/renderer/api/utils';
@@ -13,6 +14,16 @@ import { resultWithHeaders } from '/@/shared/api/utils';
 const c = initContract();
 
 export const contract = c.router({
+    addUploadJobTracks: {
+        body: pymixType._parameters.uploadJobTracks,
+        method: 'POST',
+        path: 'uploads/:uploadId/tracks',
+        responses: {
+            200: resultWithHeaders(z.object({ added: z.number() })),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     create: {
         body: pymixType._parameters.create,
         method: 'POST',
@@ -37,6 +48,16 @@ export const contract = c.router({
         path: 'playlists',
         responses: {
             200: resultWithHeaders(pymixType._response.playlistNodeWritten),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    createUploadJob: {
+        body: pymixType._parameters.createUploadJob,
+        method: 'POST',
+        path: 'uploads',
+        responses: {
+            200: resultWithHeaders(pymixType._response.uploadJobCreated),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -103,6 +124,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    getGridCorrections: {
+        method: 'GET',
+        path: 'analysis/corrections',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrections),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     getLibrarySize: {
         method: 'GET',
         path: 'user/library_size',
@@ -140,6 +170,25 @@ export const contract = c.router({
         path: 'trash',
         responses: {
             200: resultWithHeaders(pymixType._response.trashList),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getUploadJob: {
+        method: 'GET',
+        path: 'uploads/:uploadId',
+        responses: {
+            200: resultWithHeaders(pymixType._response.uploadJob),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getUploadJobs: {
+        method: 'GET',
+        path: 'uploads',
+        query: z.object({ limit: z.number().optional() }),
+        responses: {
+            200: resultWithHeaders(pymixType._response.uploadJobList),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -181,6 +230,15 @@ export const contract = c.router({
             200: resultWithHeaders(pymixType._response.inviteRequest),
             400: resultWithHeaders(pymixType._response.error),
             429: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    keepGridCorrections: {
+        body: pymixType._parameters.gridCorrectionsAction,
+        method: 'POST',
+        path: 'analysis/corrections/keep',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrectionsAction),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -245,6 +303,15 @@ export const contract = c.router({
         path: 'trash/:id/restore',
         responses: {
             200: resultWithHeaders(pymixType._response.trashRestored),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    revertGridCorrections: {
+        body: pymixType._parameters.gridCorrectionsAction,
+        method: 'POST',
+        path: 'analysis/corrections/revert',
+        responses: {
+            200: resultWithHeaders(pymixType._response.gridCorrectionsAction),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -337,6 +404,16 @@ export const contract = c.router({
         path: 'playlists/nodes/:id',
         responses: {
             200: resultWithHeaders(pymixType._response.playlistNodeWritten),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    updateUploadJob: {
+        body: pymixType._parameters.updateUploadJob,
+        method: 'PATCH',
+        path: 'uploads/:uploadId',
+        responses: {
+            200: resultWithHeaders(z.object({ ok: z.boolean() })),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },

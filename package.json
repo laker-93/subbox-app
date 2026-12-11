@@ -73,6 +73,10 @@
         "check:dj-edit": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-edit.ts",
         "check:dj-offset": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-offset.ts",
         "check:musical-key": "tsx scripts/check-musical-key.ts",
+        "check:beats-features": "tsx scripts/check-beats-features.ts",
+        "check:beats-pool": "tsx scripts/check-beats-pool.ts",
+        "check:upload-beats": "tsx scripts/check-upload-beats.ts",
+        "beats:fetch-model": "node scripts/beats/fetch-model.mjs",
         "postinstall": "electron-builder install-app-deps",
         "lint": "pnpm run typecheck && pnpm run lint-code && pnpm run lint-styles",
         "lint-code": "eslint --max-warnings=0 --cache .",
@@ -149,6 +153,7 @@
         "electron-updater": "^6.6.2",
         "fast-average-color": "^9.5.0",
         "fast-xml-parser": "^5.3.6",
+        "ffmpeg-static": "5.2.0",
         "format-duration": "^3.0.2",
         "fuse.js": "^7.1.0",
         "i18next": "^25.6.2",
@@ -165,6 +170,7 @@
         "node-mpv": "github:jeffvli/Node-MPV#32b4d64395289ad710c41d481d2707a7acfc228f",
         "node-taglib-sharp": "^6.0.3",
         "nuqs": "^2.7.1",
+        "onnxruntime-node": "1.31.1",
         "overlayscrollbars": "^2.11.1",
         "overlayscrollbars-react": "^0.5.6",
         "qs": "^6.14.2",
@@ -242,7 +248,8 @@
             "abstract-socket",
             "electron",
             "electron-winstaller",
-            "esbuild"
+            "esbuild",
+            "ffmpeg-static"
         ]
     },
     "productName": "subbox"

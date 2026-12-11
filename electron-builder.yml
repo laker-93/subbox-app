@@ -12,9 +12,19 @@ extraResources:
     # GPL-3.0 requires the license text to accompany the distributed binary.
     - LICENSE
     - NOTICE
+    # subbox-workspace#119: Beat This! final0 for client-side beat analysis
+    - from: models
+      to: models
+      filter: ['*.onnx']
 asarUnpack:
     - resources/**
+    # subbox-workspace#119: spawned as a process, so it can't live inside app.asar
+    - node_modules/ffmpeg-static/ffmpeg*
 win:
+    # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
+    # (this OS's other arch still ships: an afterPack hook would drop it)
+    files:
+        - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,darwin}/**'
     target:
         - target: zip
           arch:
@@ -34,6 +44,11 @@ nsis:
     createDesktopShortcut: always
 
 mac:
+    # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
+    # (this OS's other arch still ships: an afterPack hook would drop it)
+    files:
+        - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
+        - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.1.31.1.dylib'
     target:
         - target: dmg
           arch:
@@ -54,6 +69,10 @@ dmg:
     contents: [{ x: 130, y: 220 }, { x: 410, y: 220, type: link, path: /Applications }]
 
 linux:
+    # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
+    # (this OS's other arch still ships: an afterPack hook would drop it)
+    files:
+        - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**'
     target:
         - AppImage
         - deb

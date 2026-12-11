@@ -14,6 +14,7 @@ import {
 } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { ActionBar } from '/@/renderer/features/sidebar/components/action-bar';
 import { SidebarCollectionList } from '/@/renderer/features/sidebar/components/sidebar-collection-list';
+import { SidebarGridFixes } from '/@/renderer/features/sidebar/components/sidebar-grid-fixes';
 import { SidebarIcon } from '/@/renderer/features/sidebar/components/sidebar-icon';
 import { SidebarItem } from '/@/renderer/features/sidebar/components/sidebar-item';
 import { SidebarSharedPlaylistList } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
@@ -138,6 +139,7 @@ export const Sidebar = () => {
                                     </SidebarItem>
                                 );
                             })}
+                            <SidebarGridFixes />
                         </Accordion.Panel>
                     </Accordion.Item>
                     <SidebarCollectionList />

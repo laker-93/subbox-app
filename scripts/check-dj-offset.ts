@@ -77,14 +77,15 @@ const BROWSERS: DecodeEngine[] = ['chromium', 'electron', 'gecko', 'webkit'];
 const MEASURED: [DjApp, AudioCodec, number, number][] = [
     ['rekordbox', 'mp3', 44_100, 50.0],
     ['rekordbox', 'mp3', 48_000, 48.0],
-    ['rekordbox', 'flac', 44_100, 25.0],
-    ['rekordbox', 'flac', 48_000, 25.0],
+    // Rekordbox's own waveforms put FLAC at 0 (pymix analysis/grid/offsets.py), not B0.3's 25.
+    ['rekordbox', 'flac', 44_100, 0],
+    ['rekordbox', 'flac', 48_000, 0],
     ['serato', 'mp3', 44_100, 45.5],
     ['serato', 'mp3', 48_000, 41.4],
     ['serato', 'flac', 44_100, -2.5],
     ['serato', 'flac', 48_000, -2.5],
     // Unmeasured, the nearest measured (TODO in dj-offset.ts).
-    ['rekordbox', 'wav', 44_100, 25.0],
+    ['rekordbox', 'wav', 44_100, 0],
     ['serato', 'aiff', 48_000, -2.5],
     ['rekordbox', 'mp3', 32_000, 50.0],
     ['serato', 'mp3', 96_000, 41.4],
@@ -141,6 +142,93 @@ near(
     'edit on webkit Lavc',
 );
 
+// --- pymix's per-file measurement wins over the table (subbox-workspace#119) ---
+
+// A LAME-less 44.1 kHz MP3: Rekordbox at start_time alone, 25.056 ms, not the table's 50.
+const perFile = { rekordbox: 25.056, serato: 25.056 };
+near(
+    djOffsetMs({
+        app: 'rekordbox',
+        clockOffsetsMs: perFile,
+        codec: 'mp3',
+        engine: 'electron',
+        sampleRate: 44_100,
+    }),
+    25.056,
+    'per-file rekordbox',
+);
+near(
+    djOffsetMs({
+        app: 'serato',
+        clockOffsetsMs: perFile,
+        codec: 'mp3',
+        engine: 'electron',
+        sampleRate: 44_100,
+    }),
+    25.056,
+    'per-file serato',
+);
+// An app the measurement doesn't name falls back to the table.
+near(
+    djOffsetMs({
+        app: 'serato',
+        clockOffsetsMs: { rekordbox: 25.056 },
+        codec: 'mp3',
+        engine: 'electron',
+    }),
+    45.5,
+    'per-file without serato: the table',
+);
+near(
+    djOffsetMs({ app: 'rekordbox', clockOffsetsMs: null, codec: 'mp3', engine: 'electron' }),
+    50.0,
+    'null: the table',
+);
+// A mark with no app is still decode time, and WebKit's lag still applies on top.
+near(
+    djOffsetMs({ app: null, clockOffsetsMs: perFile, codec: 'mp3', engine: 'electron' }),
+    0,
+    'edit: decode time',
+);
+near(
+    djOffsetMs({
+        app: 'rekordbox',
+        clockOffsetsMs: perFile,
+        codec: 'mp3',
+        engine: 'webkit',
+        mp3Tag: lavc44,
+        sampleRate: 44_100,
+    }),
+    25.056 - (576 / 44_100) * 1000,
+    'per-file on webkit Lavc',
+);
+// The Breaka case end to end: an analysis grid stored 25.056 ms after the beat the client
+// found at 8.86 ms is drawn (and clicked) there, not 25 ms early.
+{
+    const cuedata = {
+        beatgrid: [{ bpm: 130, position_ms: 33.921 }],
+        beatgrid_meta: { origin: 'analysis' },
+        cues: [],
+        edit_clock: 'rekordbox',
+        loops: [],
+        memory: [],
+    } as unknown as Parameters<typeof djMarks>[0];
+    const track = {
+        codec: 'mp3',
+        editClock: 'rekordbox',
+        engine: 'electron',
+        sampleRate: 44_100,
+    } as const;
+    const first = (ctx: Parameters<typeof djMarks>[2]) =>
+        djMarks(cuedata, 10, ctx).beats.find((b) => b.seconds >= -0.1)!.seconds;
+    near(
+        first({ ...track, clockOffsetsMs: perFile }) * 1000,
+        33.921 - 25.056,
+        'analysis grid, per-file',
+    );
+    near(first(track) * 1000, 33.921 - 50.0, 'analysis grid, table (the old 25 ms error)');
+}
+
 // --- which app a mark is in ---
 
 assert.equal(appOf('import:rekordbox', 'serato'), 'rekordbox');
@@ -158,7 +246,9 @@ assert.equal(
     'rekordbox',
     'an edit from before edit_clock: Rekordbox, as pymix chose',
 );
-assert.equal(appOf('analysis', 'rekordbox'), null, 'analysis has no DJ app yet');
+// A grid the analysis made is stored in the track's edit clock, as an edit is (pymix#286).
+assert.equal(appOf('analysis', 'serato'), 'rekordbox', 'analysis: Rekordbox without an edit_clock');
+assert.equal(appOf('analysis', 'rekordbox', 'serato'), 'serato', 'analysis: the edit_clock');
 assert.equal(appOf('recipe:3', 'serato'), null);
 assert.equal(appOf(null, null), null);
 
@@ -169,10 +259,10 @@ assert.equal(codecOf('aif'), 'aiff');
 assert.equal(codecOf('m4a'), 'aac');
 assert.equal(codecOf('ogg'), 'other');
 
-// --- per mark, not per track: a Rekordbox grid and a Serato cue on one FLAC ---
+// --- per mark, not per track: a Rekordbox grid and a Serato cue on one MP3 ---
 
 const track = {
-    codec: 'flac',
+    codec: 'mp3',
     engine: 'electron',
     sampleRate: 44_100,
     sourceApp: 'rekordbox',
@@ -188,16 +278,16 @@ const marks = djMarks(
     30,
     track,
 );
-near(marks.anchors[0].seconds, (1000 - 25) / 1000, 'Rekordbox grid: 25 ms earlier');
+near(marks.anchors[0].seconds, (1000 - 50) / 1000, 'Rekordbox grid: 50 ms earlier');
 near(
     marks.beats.find((beat) => beat.isAnchor)!.seconds,
-    (1000 - 25) / 1000,
+    (1000 - 50) / 1000,
     'beats follow the grid origin',
 );
-near(marks.cues[0].seconds, (2000 + 2.5) / 1000, 'Serato cue: 2.5 ms later');
-near(marks.loops[0].startSeconds, (4000 - 25) / 1000, 'no origin: source_app (Rekordbox)');
-near(marks.loops[0].endSeconds, (6000 - 25) / 1000, 'a loop end converts like its start');
-near(marks.memory[0].seconds, (8000 + 2.5) / 1000, 'file: Serato');
+near(marks.cues[0].seconds, (2000 - 45.5) / 1000, 'Serato cue: 45.5 ms earlier');
+near(marks.loops[0].startSeconds, (4000 - 50) / 1000, 'no origin: source_app (Rekordbox)');
+near(marks.loops[0].endSeconds, (6000 - 50) / 1000, 'a loop end converts like its start');
+near(marks.memory[0].seconds, (8000 - 45.5) / 1000, 'file: Serato');
 near(
     djToDecodeSeconds(2000, markContext(track, 'import:serato')),
     marks.cues[0].seconds,

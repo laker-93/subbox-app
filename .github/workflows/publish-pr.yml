@@ -47,6 +47,9 @@ jobs:
             - name: Install dependencies
               run: pnpm install
 
+            - name: Fetch the beats model
+              run: pnpm run beats:fetch-model
+
             - name: Build for Windows
               if: ${{ matrix.os == 'windows-latest' }}
               uses: nick-invision/retry@v3.0.2

@@ -14,11 +14,10 @@ import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 // Subbox-only: DJ mode (subbox-app#236, design-dj-ui §5.7). Every DJ surface asks
 // `useDjMode().enabled` and nothing else, so the gating lives here. The mode only hides
 // surfaces: imports, exports and what the server computes are the same either way.
+// On by default for everyone (pymix migration 038); the only control is the Settings
+// switch, which turns it off (subbox-workspace#119).
 
-const OFF: UserSettings = { dj_mode: false, dj_mode_offered: false };
-// The trial shows what subbox does, and its library carries cues and grids for it: a demo
-// visitor starts in DJ mode, with nothing to offer, and can still switch it off in Settings.
-const DEMO_DEFAULT: UserSettings = { dj_mode: true, dj_mode_offered: true };
+const ON: UserSettings = { dj_mode: true, dj_mode_offered: true };
 
 export const useDjMode = () => {
     const queryClient = useQueryClient();
@@ -38,7 +37,7 @@ export const useDjMode = () => {
     });
     const onDevice = isDemo || query.data === null;
     const [deviceSettings, setDeviceSettings] = useLocalStorage<UserSettings>({
-        defaultValue: isDemo ? DEMO_DEFAULT : OFF,
+        defaultValue: ON,
         key: `dj_mode:${serverId || 'local'}`,
     });
 
@@ -57,13 +56,13 @@ export const useDjMode = () => {
         onMutate: async (body) => {
             await queryClient.cancelQueries({ queryKey });
             const previous = queryClient.getQueryData<null | UserSettings>(queryKey);
-            queryClient.setQueryData<UserSettings>(queryKey, { ...(previous ?? OFF), ...body });
+            queryClient.setQueryData<UserSettings>(queryKey, { ...(previous ?? ON), ...body });
             return { previous };
         },
         onSuccess: (settings) => queryClient.setQueryData(queryKey, settings),
     });
 
-    const settings = (onDevice ? deviceSettings : query.data) ?? OFF;
+    const settings = (onDevice ? deviceSettings : query.data) ?? ON;
 
     const update = useCallback(
         (body: Partial<UserSettings>) => {
@@ -79,11 +78,8 @@ export const useDjMode = () => {
     return {
         enabled: settings.dj_mode,
         // Still asking the server: a surface that shows only in DJ mode stays hidden
-        // until then, and the offer waits rather than showing to someone already on.
+        // until then.
         isLoading: !onDevice && query.isPending,
-        offered: settings.dj_mode_offered,
-        // Showing the offer counts as making it, whatever the user does with it.
-        setEnabled: (dj_mode: boolean) => update({ dj_mode, dj_mode_offered: true }),
-        setOffered: () => update({ dj_mode_offered: true }),
+        setEnabled: (dj_mode: boolean) => update({ dj_mode }),
     };
 };

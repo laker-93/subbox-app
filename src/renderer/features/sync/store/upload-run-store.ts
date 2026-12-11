@@ -5,10 +5,17 @@ import { isUploadForbidden, PymixController } from '/@/renderer/api/pymix/pymix-
 import { urlConfig } from '/@/renderer/config/url-config';
 import { refreshPlaylistsAfterImport } from '/@/renderer/features/playlist-tree/hooks/use-playlist-tree';
 import {
-    describeJobWork,
     type ImportProgress,
     type MissingTrack,
 } from '/@/renderer/features/sync/components/shared';
+import {
+    createUploadJob,
+    openUploadJob,
+    refreshUploadJobs,
+    transferReporter,
+    updateUploadJob,
+} from '/@/renderer/features/sync/store/upload-jobs-store';
+import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { toast } from '/@/shared/components/toast/toast';
 
@@ -27,15 +34,18 @@ import { toast } from '/@/shared/components/toast/toast';
  * / `startSeratoUpload`. Everything before the run (picking the XML or the crates,
  * the preview) stays component state, since leaving that behind loses nothing.
  *
- * Not persisted. A renderer reload or an app restart still loses the run, because
- * the job id is only held in memory; finding a job again needs it persisted, or a
- * pymix "active jobs for this user" route.
+ * The run itself is not persisted: it is what drives the transfer, and that stops with
+ * the app. What the user sees of an upload is its pymix upload job (upload-jobs-store.ts,
+ * subbox-workspace#119): the run reports its transfer there and links its import job to it,
+ * and the job's page reads every stage back from pymix, after a restart too.
  */
 
 const ipc = isElectron() ? window.api.ipc : null;
 
 export interface RekordboxUploadProgress {
     activeTracks?: string[];
+    bytesSent?: number;
+    bytesTotal?: number;
     currentTrack: string;
     phase: 'done' | 'error' | 'mapping-metadata' | 'matching' | 'uploading';
     total: number;
@@ -71,6 +81,8 @@ export interface RekordboxUploadResult {
 
 export interface SeratoUploadProgress {
     activeTracks?: string[];
+    bytesSent?: number;
+    bytesTotal?: number;
     currentTrack: string;
     phase: 'checking' | 'done' | 'error' | 'identifying' | 'mapping-metadata' | 'uploading';
     total: number;
@@ -143,6 +155,8 @@ interface UploadRunBase {
     importMovedAt: null | number;
     importProgress: ImportProgress | null;
     jobId: null | string;
+    /** The transfer's last counts, kept through the tagging that follows it. */
+    sent: null | { bytesSent?: number; bytesTotal?: number; done: number; total: number };
     /** The server this run belongs to, so a run is never shown to another account. */
     serverId: string;
     step: UploadRunStep;
@@ -151,6 +165,9 @@ interface UploadRunBase {
         maxStorageBytes: number;
         remainingBytes?: number;
     };
+    /** The pymix upload job this run is (#119), whose page shows it. Null on a pymix
+     *  without upload jobs. */
+    uploadId: null | string;
 }
 
 interface UploadRunState {
@@ -225,9 +242,11 @@ const baseRun = (serverId: string): UploadRunBase => ({
     importMovedAt: null,
     importProgress: null,
     jobId: null,
+    sent: null,
     serverId,
     step: 'uploading',
     storageInfo: null,
+    uploadId: null,
 });
 
 /**
@@ -262,10 +281,17 @@ const checkStorageFull = async (): Promise<UploadRunBase['storageInfo']> => {
     }
 };
 
-/** Turn an upload-stage error into the step it belongs on. */
-const failUpload = (token: number, err: any) => {
+type Reporter = ReturnType<typeof transferReporter>;
+
+/** Turn an upload-stage error into the step it belongs on, and say so on the job. */
+const failUpload = (token: number, err: any, reporter: Reporter) => {
     if (isUploadForbidden(err)) {
         update(token, { step: 'upload-forbidden' });
+        void reporter.stop({
+            error: 'This account can’t upload.',
+            error_kind: 'forbidden',
+            state: 'failed',
+        });
         return;
     }
     const msg: string = err?.message || 'Upload failed';
@@ -275,14 +301,18 @@ const failUpload = (token: number, err: any) => {
     const storagePrefix = 'STORAGE_LIMIT_EXCEEDED:';
     const idx = msg.indexOf(storagePrefix);
     if (mapMetaIdx !== -1) {
-        update(token, {
-            error: msg.slice(mapMetaIdx + mapMetaPrefix.length),
-            step: 'tagging-failed',
-        });
+        const error = msg.slice(mapMetaIdx + mapMetaPrefix.length);
+        update(token, { error, step: 'tagging-failed' });
+        void reporter.stop({ error, error_kind: 'tagging', state: 'failed' });
     } else if (idx !== -1) {
-        update(token, { error: msg.slice(idx + storagePrefix.length), step: 'storage-exceeded' });
+        const error = msg.slice(idx + storagePrefix.length);
+        update(token, { error, step: 'storage-exceeded' });
+        void reporter.stop({ error, error_kind: 'storage', state: 'failed' });
     } else {
-        update(token, { error: msg, step: 'upload-error' });
+        // Electron wraps a main-process error as "Error invoking remote method '…': Error: …".
+        const error = msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        update(token, { error, step: 'upload-error' });
+        void reporter.stop({ error, error_kind: 'error', state: 'failed' });
     }
 };
 
@@ -291,7 +321,6 @@ const runImport = async (
     token: number,
     serverId: string,
     startImport: () => Promise<undefined | { job_id?: null | string; reason?: null | string }>,
-    successMessage: (prog: ImportProgress) => string,
 ) => {
     let jobId: string;
     try {
@@ -300,6 +329,8 @@ const runImport = async (
             throw new Error(`Import failed: ${importResult?.reason || 'Unknown error'}`);
         }
         jobId = importResult.job_id;
+        // The job's page counts "Add to library" from this job from now on.
+        void updateUploadJob(useUploadRunStore.getState().run?.uploadId, { import_job_id: jobId });
     } catch (importErr: any) {
         // A refused write is an account limit, not a failure: say so instead of
         // showing "Import Failed" over something that was never going to work.
@@ -355,9 +386,11 @@ const runImport = async (
         if (!prog.in_progress) {
             // The import made playlists (and tree nodes), even if it failed part way.
             refreshPlaylistsAfterImport(queryClient, serverId);
+            invalidateTrackLists(queryClient, serverId);
+            refreshUploadJobs(useUploadRunStore.getState().run?.uploadId);
             if (prog.result) {
+                // No toast: the job's page, and the indicator, say it's done (#119).
                 update(token, { step: 'done' });
-                toast.success({ message: successMessage(prog) });
             } else {
                 const reason = prog.reason || 'Import failed';
                 update(token, { error: reason, step: 'done' });
@@ -371,32 +404,109 @@ const runImport = async (
     }
 };
 
-/** Forward the main process's progress events for as long as the upload runs. */
-const listenForProgress = (token: number, channel: string): (() => void) => {
+/** Forward the main process's progress events for as long as the upload runs, and the
+ *  transfer's counts to the upload job. */
+const listenForProgress = (token: number, channel: string, reporter: Reporter): (() => void) => {
     if (!ipc) return () => {};
-    const handler = (_event: unknown, progress: unknown) => update(token, { progress });
+    const handler = (_event: unknown, progress: RekordboxUploadProgress | SeratoUploadProgress) => {
+        const sending = progress?.phase === 'uploading' && progress.total > 0;
+        update(token, {
+            progress,
+            ...(sending && {
+                sent: {
+                    bytesSent: progress.bytesSent,
+                    bytesTotal: progress.bytesTotal,
+                    done: Math.floor(progress.uploaded),
+                    total: progress.total,
+                },
+            }),
+        });
+        if (sending) {
+            reporter.update({
+                bytes_sent: progress.bytesSent,
+                bytes_total: progress.bytesTotal,
+                files_sent: Math.floor(progress.uploaded),
+                files_total: progress.total,
+            });
+        }
+    };
     ipc.on(channel, handler);
     return () => ipc.removeListener(channel, handler);
 };
+
+/** What the job's page lists under the stages, kept on the job so it outlives the app. */
+const resultSummary = (
+    result: RekordboxUploadResult | SeratoUploadResult,
+    found: number | undefined,
+) => {
+    const names = (list?: TrackProblem[]) =>
+        (list ?? []).slice(0, 5).map((t) => `${t.trackName}: ${t.reason}`);
+    const missing = 'missing' in result ? (result.missing ?? []) : [];
+    const failed = result.failed ?? [];
+    return {
+        already: Math.max(0, result.skipped - failed.length - missing.length),
+        dropped: result.dropped?.length ?? 0,
+        dropped_names: names(result.dropped),
+        failed: failed.length,
+        failed_names: names(failed),
+        found,
+        missing: missing.length,
+        missing_names: missing.slice(0, 5).map((m) => m.trackName),
+        untagged: result.untagged?.length ?? 0,
+        untagged_names: names(result.untagged),
+        uploaded: result.uploaded,
+    };
+};
+
+/**
+ * Claim the run slot and make its upload job, then open the job's page. Null when another
+ * run holds the slot, or the account can't upload (the run then sits on that step).
+ */
+const beginJob = async (
+    run: UploadRun,
+    label: string,
+): Promise<null | { reporter: Reporter; token: number }> => {
+    const token = beginRun(run);
+    if (token === null) return null;
+    let uploadId: null | string = null;
+    try {
+        uploadId = await createUploadJob(run.format, label);
+    } catch (err) {
+        if (isUploadForbidden(err)) {
+            update(token, { step: 'upload-forbidden' });
+            return null;
+        }
+    }
+    update(token, { uploadId });
+    if (uploadId) openUploadJob(uploadId);
+    return { reporter: transferReporter(uploadId), token };
+};
+
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 export const startRekordboxUpload = async (
     request: RekordboxUploadRequest,
     server: UploadRunServer,
 ): Promise<void> => {
     if (!ipc) return;
-    const token = beginRun({
-        ...baseRun(server.id),
-        format: 'rekordbox',
-        progress: null,
-        request,
-        uploadResult: null,
-    });
-    if (token === null) return;
+    const begun = await beginJob(
+        {
+            ...baseRun(server.id),
+            format: 'rekordbox',
+            progress: null,
+            request,
+            uploadResult: null,
+        },
+        `${baseName(request.xmlPath)}${request.metadataOnly ? ' (metadata only)' : ''}`,
+    );
+    if (!begun) return;
+    const { reporter, token } = begun;
+    const uploadId = useUploadRunStore.getState().run?.uploadId ?? null;
 
     // The name the XML was uploaded under, so pymix imports this run's XML and not a
     // leftover of an earlier one beside it (laker-93/pymix#192).
     let xmlFileName: string;
-    const stopListening = listenForProgress(token, 'sync:upload-progress');
+    const stopListening = listenForProgress(token, 'sync:upload-progress', reporter);
     try {
         if (request.metadataOnly) {
             ({ xmlFileName } = await ipc.invoke('sync:upload-xml', {
@@ -408,11 +518,24 @@ export const startRekordboxUpload = async (
                 username: server.username,
                 xmlPath: request.xmlPath,
             }));
-            update(token, { uploadResult: { dropped: [], failed: [], skipped: 0, uploaded: 0 } });
+            const uploadResult = { dropped: [], failed: [], skipped: 0, uploaded: 0 };
+            update(token, { uploadResult });
+            await reporter.stop(
+                { files_sent: 0, files_total: 0, state: 'skipped' },
+                {
+                    ...resultSummary(uploadResult, undefined),
+                    metadata_only: true,
+                },
+            );
         } else {
             const storageInfo = await checkStorageFull();
             if (storageInfo) {
                 update(token, { step: 'storage-exceeded', storageInfo });
+                await reporter.stop({
+                    error: 'Your library is full.',
+                    error_kind: 'storage',
+                    state: 'failed',
+                });
                 return;
             }
 
@@ -424,6 +547,7 @@ export const startRekordboxUpload = async (
                 // serverId lets the main process re-login for a fresh pymix session
                 // cookie if this upload outlives the current one.
                 serverId: server.id,
+                uploadId,
                 username: server.username,
                 xmlPath: request.xmlPath,
             });
@@ -436,35 +560,39 @@ export const startRekordboxUpload = async (
             // this run's files, so triggering it here imported leftovers of an
             // earlier run, untagged, while this run's playlists matched nothing
             // (laker-93/subbox-app#138).
-            if (result.uploaded === 0 && result.failed.length > 0) {
+            const allFailed = result.uploaded === 0 && result.failed.length > 0;
+            const sent = useUploadRunStore.getState().run?.progress;
+            await reporter.stop(
+                {
+                    bytes_sent: sent?.bytesSent,
+                    files_failed: result.failed.length,
+                    files_sent: result.uploaded,
+                    files_total: sent?.total ?? result.uploaded + result.failed.length,
+                    state: allFailed ? 'failed' : 'done',
+                    ...(allFailed && {
+                        error: 'None of the tracks could be uploaded.',
+                        error_kind: 'error',
+                    }),
+                },
+                resultSummary(result, result.totalTracksInXml),
+            );
+            if (allFailed) {
                 update(token, { step: 'upload-failed' });
                 return;
             }
         }
     } catch (err: any) {
-        failUpload(token, err);
+        failUpload(token, err, reporter);
         return;
     } finally {
         stopListening();
     }
 
-    await runImport(
-        token,
-        server.id,
-        () =>
-            PymixController.rbImport({
-                baseUrl: urlConfig.pymix,
-                body: { playlistNames: request.selectedPlaylistPaths, xmlName: xmlFileName },
-            }),
-        (prog) => {
-            // A metadata-only import lands no tracks, so "Imported 0 tracks" reads
-            // like a failure on the run that is most often the point of re-importing
-            // an XML. The server says what it did instead (#50).
-            const [work] = describeJobWork(prog);
-            return prog.n_tracks_processed > 0
-                ? `Imported ${prog.n_tracks_processed} tracks`
-                : (work ?? 'Library updated from your Rekordbox XML');
-        },
+    await runImport(token, server.id, () =>
+        PymixController.rbImport({
+            baseUrl: urlConfig.pymix,
+            body: { playlistNames: request.selectedPlaylistPaths, xmlName: xmlFileName },
+        }),
     );
 };
 
@@ -473,17 +601,23 @@ export const startSeratoUpload = async (
     server: UploadRunServer,
 ): Promise<void> => {
     if (!ipc) return;
-    const token = beginRun({
-        ...baseRun(server.id),
-        format: 'serato',
-        progress: null,
-        request,
-        uploadResult: null,
-    });
-    if (token === null) return;
+    const crates = request.crateKeys.length;
+    const begun = await beginJob(
+        {
+            ...baseRun(server.id),
+            format: 'serato',
+            progress: null,
+            request,
+            uploadResult: null,
+        },
+        `${crates} crate${crates === 1 ? '' : 's'}${request.cratesOnly ? ' (playlists only)' : ''}`,
+    );
+    if (!begun) return;
+    const { reporter, token } = begun;
+    const uploadId = useUploadRunStore.getState().run?.uploadId ?? null;
 
     let result: SeratoUploadResult;
-    const stopListening = listenForProgress(token, 'sync:serato-progress');
+    const stopListening = listenForProgress(token, 'sync:serato-progress', reporter);
     try {
         // Ask before reading tags off a few thousand files. "Playlists only" sends no
         // audio, so there is nothing to check.
@@ -491,6 +625,11 @@ export const startSeratoUpload = async (
             const storageInfo = await checkStorageFull();
             if (storageInfo) {
                 update(token, { step: 'storage-exceeded', storageInfo });
+                await reporter.stop({
+                    error: 'Your library is full.',
+                    error_kind: 'storage',
+                    state: 'failed',
+                });
                 return;
             }
         }
@@ -505,18 +644,35 @@ export const startSeratoUpload = async (
             // serverId/username let the main process re-login for a fresh filebrowser
             // token or pymix cookie if this outlives the current one.
             serverId: server.id,
+            uploadId,
             username: server.username,
         });
         update(token, { uploadResult: result });
 
         // Every upload failed: see the Rekordbox path. "Playlists only" uploads no
         // audio, so `failed` is always empty there and it still imports.
-        if (result.uploaded === 0 && (result.failed?.length ?? 0) > 0) {
+        const allFailed = result.uploaded === 0 && (result.failed?.length ?? 0) > 0;
+        const sent = useUploadRunStore.getState().run?.progress;
+        await reporter.stop(
+            {
+                bytes_sent: sent?.bytesSent,
+                files_failed: result.failed?.length ?? 0,
+                files_sent: result.uploaded,
+                files_total: sent?.total ?? result.uploaded + (result.failed?.length ?? 0),
+                state: allFailed ? 'failed' : request.cratesOnly ? 'skipped' : 'done',
+                ...(allFailed && {
+                    error: 'None of the tracks could be uploaded.',
+                    error_kind: 'error',
+                }),
+            },
+            resultSummary(result, result.totalTracksInCrates),
+        );
+        if (allFailed) {
             update(token, { step: 'upload-failed' });
             return;
         }
     } catch (err: any) {
-        failUpload(token, err);
+        failUpload(token, err, reporter);
         return;
     } finally {
         stopListening();
@@ -533,9 +689,9 @@ export const startSeratoUpload = async (
                 baseUrl: urlConfig.pymix,
                 body: { track_identities: result.trackIdentities },
             }),
-        (prog) =>
-            prog.n_tracks_processed > 0
-                ? `Imported ${prog.n_tracks_processed} tracks`
-                : 'Your crates are now playlists in Sub-box',
     );
 };
+
+/** The run that belongs to this upload job, if this app started it and still has it. */
+export const useUploadRunFor = (uploadId: null | string): null | UploadRun =>
+    useUploadRunStore((state) => (uploadId && state.run?.uploadId === uploadId ? state.run : null));

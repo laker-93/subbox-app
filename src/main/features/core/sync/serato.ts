@@ -5,6 +5,8 @@ import { parseFile } from 'music-metadata';
 import * as os from 'os';
 import * as path from 'path';
 
+import { startUploadBeats } from '/@/main/features/core/beats';
+import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { cachedPathsBySubboxId, getLibraryRoot, getMusicPath } from '/@/main/features/core/sync';
 import { withRootRelativePath } from '/@/main/features/core/sync/library-root';
 import { findWhollyStaged, runMapMeta } from '/@/main/features/core/sync/map-meta';
@@ -53,6 +55,7 @@ import {
     withTaggedFile,
 } from '/@/main/features/core/sync/serato-identity';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
+import { nameUploadTracks } from '/@/main/features/core/sync/upload-jobs';
 import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
 
@@ -80,6 +83,8 @@ const UPLOAD_CONCURRENCY = 3;
 
 export interface SeratoUploadProgress {
     activeTracks?: string[];
+    bytesSent?: number;
+    bytesTotal?: number;
     currentTrack: string;
     phase: 'checking' | 'done' | 'error' | 'identifying' | 'mapping-metadata' | 'uploading';
     total: number;
@@ -211,6 +216,8 @@ handleKeepingAwake(
             pymixUrl: string;
             seratoFolder: string;
             serverId?: string;
+            /** The pymix upload job this is (#119): its tracks are named to it. */
+            uploadId?: null | string;
             username: string;
         },
     ): Promise<SeratoUploadResult> => {
@@ -222,6 +229,7 @@ handleKeepingAwake(
             pymixUrl,
             seratoFolder,
             serverId,
+            uploadId,
             username,
         } = args;
 
@@ -485,9 +493,13 @@ handleKeepingAwake(
             trackName: string;
         }> = [];
         const takenStagingPaths = new Set<string>();
+        // What the app analyses for beats while the upload runs, as the Rekordbox upload does
+        // (subbox-workspace#119): the id is the one the staged copy is tagged with.
+        const beatsTracks: BeatsTrack[] = [];
 
         for (const subboxId of missingIds) {
             const filePath = pathById.get(subboxId)!;
+            beatsTracks.push({ path: filePath, subboxId });
             const ext = path.extname(filePath);
             let artist: string | undefined;
             let album: string | undefined;
@@ -595,6 +607,21 @@ handleKeepingAwake(
                 }
             }
 
+            // In the background, once the upload is going ahead: it never holds up or fails
+            // it. Tracks it doesn't finish are analysed on the server, as before.
+            await nameUploadTracks({
+                pymixAuth,
+                pymixUrl,
+                tracks: beatsTracks.map((t) => ({ subbox_id: t.subboxId })),
+                uploadId,
+            });
+            void startUploadBeats({
+                account: { serverId, username },
+                pymixAuth,
+                pymixUrl,
+                tracks: beatsTracks,
+            });
+
             // Step 6: upload, at the same bounded concurrency as the Rekordbox flow.
             const run = new UploadRun({ flow: 'serato', pymixAuth, pymixUrl });
             run.start({
@@ -604,9 +631,15 @@ handleKeepingAwake(
             });
             const activeUploads = new Map<string, string>();
             let completed = 0;
+            let bytesDone = 0;
+            const bytesInFlight = new Map<string, number>();
             const emitProgress = (currentTrack = '') => {
+                let bytesSent = bytesDone;
+                for (const b of bytesInFlight.values()) bytesSent += b;
                 sendProgress({
                     activeTracks: Array.from(activeUploads.values()),
+                    bytesSent,
+                    bytesTotal: totalUploadBytes,
                     currentTrack,
                     phase: 'uploading',
                     total: toSend.length,
@@ -625,9 +658,10 @@ handleKeepingAwake(
                             fbAuth,
                             filebrowserUrl,
                             filePath: sendPath,
-                            onProgress: (bytesUploaded, bytesTotal) => {
-                                const pct = ((bytesUploaded / bytesTotal) * 100).toFixed(1);
+                            onProgress: (bytesUploaded, fileBytes) => {
+                                const pct = ((bytesUploaded / fileBytes) * 100).toFixed(1);
                                 activeUploads.set(item.trackName, `${item.trackName} (${pct}%)`);
+                                bytesInFlight.set(item.trackName, bytesUploaded);
                                 emitProgress();
                             },
                             run,
@@ -637,6 +671,12 @@ handleKeepingAwake(
                 );
 
                 activeUploads.delete(item.trackName);
+                try {
+                    bytesDone += fs.statSync(item.filePath).size;
+                } catch {
+                    bytesDone += bytesInFlight.get(item.trackName) ?? 0;
+                }
+                bytesInFlight.delete(item.trackName);
                 completed++;
                 result.uploaded++;
                 emitProgress(item.trackName);
