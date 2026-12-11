@@ -13,6 +13,7 @@ import {
     handleKeepingAwake,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
+import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
 import {
     createFbAuth,
     createPymixAuth,
@@ -45,7 +46,6 @@ import {
     writeTrackGrid,
 } from '/@/main/features/core/sync/serato-crates';
 import {
-    byLocationBody,
     CrateTrackIdentity,
     identifyCrateTrack,
     needsTaggedCopy,
@@ -71,9 +71,6 @@ import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
 // `SeratoCrateOrchestrator._resolve_subbox_id` for the server half.
 //
 // It only ever reads the user's files (#221): see ./serato-identity.ts.
-
-/** pymix's /tracks/presence rejects a batch larger than this. */
-const PRESENCE_CHUNK_SIZE = 1000;
 
 /** Simultaneous TUS uploads, matching the Rekordbox flow. */
 const UPLOAD_CONCURRENCY = 3;
@@ -105,46 +102,24 @@ export interface SeratoUploadResult {
     uploaded: number;
 }
 
-function* chunked<T>(items: T[]): Generator<T[]> {
-    for (let i = 0; i < items.length; i += PRESENCE_CHUNK_SIZE) {
-        yield items.slice(i, i + PRESENCE_CHUNK_SIZE);
-    }
-}
-
 /** Best name for a track we can only refer to by its path — its filename. */
 function describeCrateTrack(trackPath: string): string {
     return path.basename(trackPath);
 }
 
 /**
- * For each path on this machine, the subbox_id of the library track an earlier
- * upload of that file became (pymix's POST /tracks/by_location), when there is one.
- * With a library root set, by the path under it too (pymix#252), so the same
- * library under another computer's root is found.
- *
- * An empty answer when pymix can't say, so the upload goes ahead as it did before
- * the endpoint existed: a pymix older than laker-93/pymix#231 404s it.
+ * libraryIdsByLocation, but an empty answer when pymix can't say, so the upload
+ * goes ahead as it did before the endpoint existed: a pymix older than
+ * laker-93/pymix#231 404s it.
  */
-async function libraryIdsByLocation(
+async function libraryIdsByLocationOrNone(
     pymixAuth: PymixAuth,
     pymixUrl: string,
     paths: string[],
     libraryRoot: null | string,
 ): Promise<Record<string, null | string>> {
-    const result: Record<string, null | string> = {};
     try {
-        for (const chunk of chunked(Array.from(new Set(paths)))) {
-            const res = await withPymixAuth<{ subbox_ids: Record<string, null | string> }>(
-                pymixAuth,
-                (cookie) =>
-                    axios.post(
-                        `${pymixUrl}/tracks/by_location`,
-                        byLocationBody(chunk, libraryRoot),
-                        { headers: { Cookie: cookie }, httpsAgent },
-                    ),
-            );
-            Object.assign(result, res.data.subbox_ids);
-        }
+        return await libraryIdsByLocation(pymixAuth, pymixUrl, paths, libraryRoot);
     } catch (err) {
         console.warn(
             '[serato] could not look up tracks by location; tracks with no id the library ' +
@@ -153,7 +128,6 @@ async function libraryIdsByLocation(
         );
         return {};
     }
-    return result;
 }
 
 /** A crate's identity for selection: its full ancestry, as pymix names the playlist. */
@@ -395,21 +369,7 @@ handleKeepingAwake(
             uploaded: 0,
         });
 
-        const present = new Set<string>();
-        for (const chunk of chunked(Array.from(pathById.keys()))) {
-            const res = await withPymixAuth<{ presence: Record<string, boolean> }>(
-                pymixAuth,
-                (cookie) =>
-                    axios.post(
-                        `${pymixUrl}/tracks/presence`,
-                        { subbox_ids: chunk },
-                        { headers: { Cookie: cookie }, httpsAgent },
-                    ),
-            );
-            for (const [id, isPresent] of Object.entries(res.data.presence)) {
-                if (isPresent) present.add(id);
-            }
-        }
+        const present = await fetchPresentIds(pymixAuth, pymixUrl, Array.from(pathById.keys()));
 
         // Step 3b: an id the library doesn't know may still be a file it has. A
         // Rekordbox upload tags only the server's copy, and this import tags no
@@ -419,7 +379,7 @@ handleKeepingAwake(
         // identifies it. Both modes need this: "Playlists only" would otherwise
         // send an id the library can't find and lose the track.
         const libraryRoot = getLibraryRoot();
-        const libraryIdByPath = await libraryIdsByLocation(
+        const libraryIdByPath = await libraryIdsByLocationOrNone(
             pymixAuth,
             pymixUrl,
             trackIdentities.filter((t) => !present.has(t.subbox_id)).map((t) => t.crate_path),
