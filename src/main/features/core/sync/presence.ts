@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { httpsAgent, PymixAuth, withPymixAuth } from '/@/main/features/core/sync/pymix-auth';
+import { byLocationBody } from '/@/main/features/core/sync/serato-identity';
 
 /**
  * pymix's /tracks/presence (and /tracks/by_location) reject a batch larger than
@@ -47,4 +48,37 @@ export async function fetchPresentIds(
         onBatch?.(batchPresent);
     }
     return present;
+}
+
+/**
+ * For each path on this machine, the subbox_id of the library track an earlier
+ * upload of that file became (pymix's POST /tracks/by_location), or null. With a
+ * library root set, by the path under it too (pymix#252), so the same library
+ * under another computer's root is found.
+ *
+ * A Rekordbox upload tags only the server's copy, never the user's own file, so a
+ * file it uploaded has no SUBBOX_ID locally: the caller mints one, pymix doesn't
+ * know it, and only the path the upload recorded says the library already has the
+ * track (laker-93/pymix#231). Throws when pymix can't answer; the caller decides
+ * whether to go ahead without it.
+ */
+export async function libraryIdsByLocation(
+    pymixAuth: PymixAuth,
+    pymixUrl: string,
+    paths: string[],
+    libraryRoot: null | string,
+): Promise<Record<string, null | string>> {
+    const result: Record<string, null | string> = {};
+    for (const chunk of chunked(Array.from(new Set(paths)))) {
+        const res = await withPymixAuth<{ subbox_ids: Record<string, null | string> }>(
+            pymixAuth,
+            (cookie) =>
+                axios.post(`${pymixUrl}/tracks/by_location`, byLocationBody(chunk, libraryRoot), {
+                    headers: { Cookie: cookie },
+                    httpsAgent,
+                }),
+        );
+        Object.assign(result, res.data.subbox_ids);
+    }
+    return result;
 }

@@ -44,7 +44,7 @@ import {
     handleKeepingAwake,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
-import { fetchPresentIds } from '/@/main/features/core/sync/presence';
+import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
 import {
     createFbAuth,
     createPymixAuth,
@@ -1782,6 +1782,14 @@ const knownPresentIds = new Set<string>();
  */
 const inFlightUploadIds = new Set<string>();
 /**
+ * Watch-dir files the library already has under another id: a Rekordbox upload
+ * tags only the server's copy, so the user's own file got a fresh SUBBOX_ID here
+ * that pymix doesn't know, and only POST /tracks/by_location recognises it (#355).
+ * Keyed by path, since the file's own tag never matches; without this every poll
+ * would ask again.
+ */
+const knownPresentPaths = new Set<string>();
+/**
  * Per-file (size, mtime) recorded by the *previous* poll pass, keyed by path. A
  * file only counts as finished once a pass observes both unchanged from the last
  * one — a downloader still writing into it changes at least one of them between
@@ -2156,7 +2164,11 @@ ipcMain.handle(
                 // already being uploaded — either way this pass must not re-send it.
                 const isAccountedFor = (filePath: string) => {
                     const id = fileIdMap.get(filePath)!;
-                    return knownPresentIds.has(id) || inFlightUploadIds.has(id);
+                    return (
+                        knownPresentIds.has(id) ||
+                        inFlightUploadIds.has(id) ||
+                        knownPresentPaths.has(filePath)
+                    );
                 };
 
                 // Step 3: Only check presence for IDs not already confirmed on the server
@@ -2177,6 +2189,37 @@ ipcMain.handle(
                             for (const id of presentIds) knownPresentIds.add(id);
                         },
                     );
+
+                    // Step 3b: an id the library doesn't know may still be a file it
+                    // has — one a Rekordbox upload sent, whose local copy was never
+                    // tagged, so step 2 has just minted it an id. Uploading it would
+                    // put a second copy of the track in the library (#355; Serato's
+                    // step 3b and laker-93/pymix#231 are the same guard). If pymix
+                    // can't answer, this throws and the pass uploads nothing: the
+                    // next poll asks again, which beats duplicating a library.
+                    const unknownFiles = uncheckedFiles.filter((f) => !isAccountedFor(f));
+                    if (unknownFiles.length > 0) {
+                        const libraryIdByPath = await libraryIdsByLocation(
+                            pymixAuth,
+                            pymixUrl,
+                            unknownFiles,
+                            getLibraryRoot(),
+                        );
+                        let adopted = 0;
+                        for (const filePath of unknownFiles) {
+                            const libraryId = libraryIdByPath[filePath];
+                            if (!libraryId) continue;
+                            knownPresentPaths.add(filePath);
+                            knownPresentIds.add(libraryId);
+                            adopted += 1;
+                        }
+                        if (adopted > 0) {
+                            console.log(
+                                `[watch] ${adopted} file(s) with no id the library knows are ` +
+                                    `already in it, from an earlier upload of the same file`,
+                            );
+                        }
+                    }
                 }
 
                 const missingFiles = validFiles.filter((f) => !isAccountedFor(f));
@@ -2264,6 +2307,7 @@ ipcMain.handle(
                         watchInterval = null;
                     }
                     knownPresentIds.clear();
+                    knownPresentPaths.clear();
                     sendSessionExpired(event);
                     return;
                 }
@@ -2320,6 +2364,7 @@ ipcMain.handle(
 
             // Clear cached presence so a fresh startup check runs immediately
             knownPresentIds.clear();
+            knownPresentPaths.clear();
             inFlightUploadIds.clear();
 
             // runPoll() marks inFlightPoll synchronously, so the interval armed on
@@ -2351,6 +2396,7 @@ ipcMain.handle('sync:stop-watch', async (): Promise<void> => {
     // rather than uploading on after the user pressed Stop Watching.
     watchGeneration++;
     knownPresentIds.clear();
+    knownPresentPaths.clear();
     inFlightUploadIds.clear();
 });
 
