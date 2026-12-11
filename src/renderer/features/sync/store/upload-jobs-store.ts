@@ -189,8 +189,24 @@ export const useUploadJob = (uploadId: null | string) => {
     const id = useCurrentServerId();
     return useQuery({
         enabled: Boolean(id && uploadId),
-        queryFn: ({ signal }) =>
-            PymixController.getUploadJob({ baseUrl: urlConfig.pymix, signal, uploadId: uploadId! }),
+        queryFn: async ({ signal }) => {
+            const job = await PymixController.getUploadJob({
+                baseUrl: urlConfig.pymix,
+                signal,
+                uploadId: uploadId!,
+            });
+            // The page polls faster than the list, so it sees the end first. The indicator and
+            // the Upload tab read the list: bring it up to date now rather than up to one list
+            // poll later, so the page never says Done under a header still saying Importing….
+            const listKey = queryKeys.uploadJobs.list(id);
+            const listed = queryClient
+                .getQueryData<null | UploadJob[]>(listKey)
+                ?.find((j) => j.upload_id === uploadId);
+            if (job && isRunning(listed) && !isRunning(job)) {
+                void queryClient.invalidateQueries({ queryKey: listKey });
+            }
+            return job;
+        },
         queryKey: queryKeys.uploadJobs.detail(id, uploadId ?? ''),
         refetchInterval: (query) =>
             query.state.data === undefined || isRunning(query.state.data) ? 2_000 : false,
