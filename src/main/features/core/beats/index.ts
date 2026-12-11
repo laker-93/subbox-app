@@ -114,13 +114,24 @@ const saveRun = (run: SavedRun) => writeRuns([...readRuns().filter((r) => r.id !
 
 const dropRun = (id: string) => writeRuns(readRuns().filter((r) => r.id !== id));
 
+// The runs this session started. The file holds them too while they go, so the resume below
+// must tell them from the runs a quit cut short: it fires 15 s after the start, and an upload
+// begun before then (a Rekordbox upload straight after logging in) used to be "resumed" as a
+// second run of the same tracks while its own run was still going. Every track was analysed
+// twice, and the copy was still finding beats after the import was done, so the quit prompt
+// came up for it (subbox-workspace#119, prod 2026-12-11).
+const liveRuns = new Map<string, SavedRun>();
+
 /** Pick up the runs a quit cut short. Called once, when the app starts. */
 export function resumeBeatsRuns(): void {
-    const saved = readRuns();
+    const all = readRuns();
+    const saved = all.filter((r) => !liveRuns.has(r.id));
     if (!saved.length) return;
-    writeRuns([]);
+    writeRuns(all.filter((r) => liveRuns.has(r.id)));
+    // A track a live run already has (the same upload started again) is that run's.
+    const live = new Set([...liveRuns.values()].flatMap((r) => r.tracks.map((t) => t.subboxId)));
     for (const run of saved) {
-        const tracks = run.tracks.filter((t) => fs.existsSync(t.path));
+        const tracks = run.tracks.filter((t) => !live.has(t.subboxId) && fs.existsSync(t.path));
         if (!tracks.length) continue;
         console.log(`[beats] resuming ${tracks.length} track(s) a quit cut short`);
         void startUploadBeats({
@@ -163,13 +174,19 @@ export function startUploadBeats(args: {
     const saved: null | SavedRun = args.account
         ? { account: args.account, id: randomUUID(), pymixUrl, tracks: [...args.tracks] }
         : null;
-    if (saved) saveRun(saved);
+    if (saved) {
+        liveRuns.set(saved.id, saved);
+        saveRun(saved);
+    }
     const onSent = (ids: string[]) => {
         if (!saved) return;
         const done = new Set(ids);
         saved.tracks = saved.tracks.filter((t) => !done.has(t.subboxId));
         if (saved.tracks.length) saveRun(saved);
         else dropRun(saved.id);
+    };
+    const settle = () => {
+        if (saved) liveRuns.delete(saved.id);
     };
     return runUploadBeats({
         analyser: () => ({
@@ -199,6 +216,7 @@ export function startUploadBeats(args: {
         watchPaths: args.watchPaths,
     })
         .then((s) => {
+            settle();
             // Finished, or stopped for good (pymix refused or is too old): nothing to resume.
             // Only an unreachable pymix leaves the rest for the next start.
             if (saved && s.stopped !== 'unreachable') dropRun(saved.id);
@@ -209,6 +227,7 @@ export function startUploadBeats(args: {
             return s;
         })
         .catch((err) => {
+            settle();
             console.warn('[beats] run failed:', err);
             onProgress({ done: 0, finished: true, total: args.tracks.length });
             args.onIntent?.(false);
