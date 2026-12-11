@@ -47,30 +47,43 @@ export const SOURCE_LABELS: Record<UploadJob['source'], string> = {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export const Bar = ({ done, total }: { done: number; total: number }) => (
-    <div
-        aria-valuemax={total}
-        aria-valuemin={0}
-        aria-valuenow={done}
-        role="progressbar"
-        style={{
-            background: 'var(--theme-colors-border)',
-            borderRadius: 2,
-            height: 4,
-            overflow: 'hidden',
-            width: '100%',
-        }}
-    >
+/** A thin progress bar. `under`, when given, is a lighter fill beneath `done` (beats found
+ * beneath grids checked). */
+export const Bar = ({ done, total, under }: { done: number; total: number; under?: number }) => {
+    const pct = (n: number) => `${total ? Math.min(100, (n / total) * 100) : 0}%`;
+    const fill = {
+        background: 'var(--theme-colors-primary-filled)',
+        height: '100%',
+        left: 0,
+        position: 'absolute',
+        top: 0,
+        transition: 'width 0.4s ease',
+    } as const;
+    return (
         <div
+            aria-valuemax={total}
+            aria-valuemin={0}
+            aria-valuenow={done}
+            role="progressbar"
             style={{
-                background: 'var(--theme-colors-primary-filled)',
-                height: '100%',
-                transition: 'width 0.4s ease',
-                width: `${total ? Math.min(100, (done / total) * 100) : 0}%`,
+                background: 'var(--theme-colors-border)',
+                borderRadius: 2,
+                height: 4,
+                overflow: 'hidden',
+                position: 'relative',
+                width: '100%',
             }}
-        />
-    </div>
-);
+        >
+            {under !== undefined && (
+                <div
+                    data-testid="bar-under"
+                    style={{ ...fill, opacity: 0.35, width: pct(Math.max(under, done)) }}
+                />
+            )}
+            <div style={{ ...fill, width: pct(done) }} />
+        </div>
+    );
+};
 
 export const StageIcon = ({ state }: { state: StageState }) => {
     if (state === 'running') return <Spinner size={14} />;
@@ -97,7 +110,7 @@ const StageRow = ({
     state,
     testId,
 }: {
-    bar?: { done: number; total: number };
+    bar?: { done: number; total: number; under?: number };
     children?: ReactNode;
     count?: string;
     error?: null | string;
@@ -117,7 +130,7 @@ const StageRow = ({
                 {count ?? STATE_WORD[state]}
             </Text>
         </Group>
-        {bar && state !== 'skipped' && <Bar done={bar.done} total={bar.total} />}
+        {bar && state !== 'skipped' && <Bar done={bar.done} total={bar.total} under={bar.under} />}
         {error && (
             <Text c={state === 'failed' ? 'red' : 'yellow'} size="xs">
                 {error}
@@ -358,25 +371,41 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
               ? 'Waiting for Sub-box to pick the files up (usually under a minute)'
               : null;
 
-    // ── Beats: found on this computer, or left to the server.
+    // ── Beat grids: one row for finding beats and checking grids. The bar's lighter fill is
+    // beats found, the solid fill grids checked. With no beats from this app (web player, an
+    // older client, beats left to the server) the row is the grid checks alone.
     const notStarted = upload.state === 'failed' && library.state === 'skipped';
-    const beatsCount =
-        beats.state === 'skipped'
-            ? notStarted
-                ? 'Not started'
-                : 'On the server'
-            : beats.total
-              ? ofN(beats.done, beats.total)
-              : undefined;
-
-    // ── Grids: X of N, then what the checks did.
-    const gridsDoneLine = grids.state === 'done' ? gridSummary(grids) : undefined;
+    const hasBeats = beats.state !== 'skipped';
+    const gridTotal = grids.total || (hasBeats ? beats.total : 0);
+    const gridRowState: StageState =
+        beats.state === 'failed' || grids.state === 'failed'
+            ? 'failed'
+            : grids.state === 'skipped'
+              ? beats.state === 'running'
+                  ? 'running'
+                  : 'skipped'
+              : grids.state === 'done'
+                ? 'done'
+                : grids.state === 'running' || beats.state === 'running'
+                  ? 'running'
+                  : 'waiting';
     const gridsCount =
         grids.state === 'skipped'
             ? notStarted
                 ? 'Not started'
                 : 'Not checked'
-            : (gridsDoneLine ?? ofN(grids.done, grids.total));
+            : gridTotal
+              ? `${grids.done} of ${gridTotal} checked`
+              : undefined;
+    const gridsPhase =
+        beats.state === 'running'
+            ? `Finding beats${beats.total ? ` · ${beats.done} of ${beats.total}` : ''}`
+            : grids.state === 'running'
+              ? 'Checking grids'
+              : grids.state === 'done'
+                ? gridSummary(grids)
+                : null;
+    const gridErrors = [beats.error, grids.error].filter((e): e is string => !!e);
 
     const finished = job.state === 'done' && uploadState !== 'running';
     const failedAt = [library.state, upload.state].includes('failed');
@@ -481,31 +510,34 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         {run?.step === 'importing' && <ImportStalled movedAt={run.importMovedAt} />}
                     </StageRow>
                     <StageRow
-                        bar={beats.total ? { done: beats.done, total: beats.total } : undefined}
-                        count={beatsCount}
-                        error={beats.error}
-                        name="Find beats"
-                        state={beats.state}
-                        testId="beats"
-                    >
-                        {beats.state !== 'skipped' && (
-                            <Text c="dimmed" size="xs">
-                                On this computer
-                            </Text>
-                        )}
-                    </StageRow>
-                    <StageRow
                         bar={
-                            grids.total && grids.state !== 'done'
-                                ? { done: grids.done, total: grids.total }
+                            gridTotal
+                                ? {
+                                      done: grids.done,
+                                      total: gridTotal,
+                                      under: hasBeats ? beats.done : undefined,
+                                  }
                                 : undefined
                         }
                         count={gridsCount}
-                        error={grids.error}
-                        name="Check grids"
-                        state={grids.state}
+                        name="Beat grids"
+                        state={gridRowState}
                         testId="grids"
                     >
+                        {gridsPhase && (
+                            <Text c="dimmed" data-testid="upload-grids-phase" size="xs">
+                                {gridsPhase}
+                            </Text>
+                        )}
+                        {gridErrors.map((e) => (
+                            <Text
+                                c={gridRowState === 'failed' ? 'red' : 'yellow'}
+                                key={e}
+                                size="xs"
+                            >
+                                {e}
+                            </Text>
+                        ))}
                         {(grids.done > 0 || grids.state === 'done') &&
                             grids.state !== 'skipped' && (
                                 <Group>
