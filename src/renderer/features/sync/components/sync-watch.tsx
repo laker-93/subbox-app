@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { urlConfig } from '/@/renderer/config/url-config';
 import { SyncDesktopOnly } from '/@/renderer/features/sync/components/shared';
+import { setSyncTab } from '/@/renderer/features/sync/store/upload-jobs-store';
 import { useCurrentServerWithCredential } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -122,7 +123,17 @@ export const SyncWatch = () => {
             </Text>
             <Text c="dimmed" size="sm">
                 Select a local folder to watch. New audio files are uploaded to your cloud library
-                automatically.
+                automatically. Each batch is an import you can follow under{' '}
+                <Text
+                    c="blue"
+                    component="button"
+                    onClick={() => setSyncTab('upload')}
+                    size="sm"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                >
+                    Upload
+                </Text>
+                .
             </Text>
 
             <Group gap="sm">

@@ -1,122 +1,62 @@
 import isElectron from 'is-electron';
-import { parseBlob } from 'music-metadata';
 import { createWithEqualityFn } from 'zustand/traditional';
 
-import { api } from '/@/renderer/api';
-import { fbResourceExists, fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
-import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
+import { fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
+import { isUploadForbidden, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
-import { expectGridChecks } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
+import {
+    createUploadJob,
+    nameUploadJobTracks,
+    openUploadJob,
+    transferReporter,
+} from '/@/renderer/features/sync/store/upload-jobs-store';
 import {
     type DroppedFile,
     type SkippedFile,
 } from '/@/renderer/features/sync/utils/collect-dropped-files';
-import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
-import { queryClient } from '/@/renderer/lib/react-query';
 import { useAuthStore } from '/@/renderer/store';
-import { toast } from '/@/shared/components/toast/toast';
-import { Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 
 /**
- * The one drag-and-drop upload that is running, or has just finished (#293).
+ * The one drag-and-drop upload that is sending its files, or has just sent them (#293).
  *
  * The files go to the user's server-side `watch/` folder, the same place the Watch
  * uploader sends them, and pymix's watch poller imports them from there: it tags
  * each with a subbox_id as it stages it, so this path doesn't skip tagging. The
- * dropped file on the user's own disk is *not* tagged — a browser can't write to it
- * — which the dropzone says up front.
+ * dropped file on the user's own disk is *not* tagged — a browser can't write to it.
  *
- * A run lives here rather than in the component for the same reason the Rekordbox
- * and Serato runs do (#195): it has to outlive the screen that started it. Leaving
- * Sync mid-upload must not stop the upload, or lose the result.
- *
- * "Done" means the tracks are in the library, not that the bytes arrived. Watch
- * shows a clean N/N while the import behind it fails, and this must not. pymix gives
- * a watch import no job id the client can find, so the run watches the two things it
- * can see: the batch folder leaving `watch/` (pymix has staged it, the import has
- * begun), then the tracks turning up in Navidrome's recently-added list.
+ * A drop is an upload job like any other (subbox-workspace#119): the app names each file's
+ * subbox_id before sending it, and tells pymix which file under watch/ it is for, so staging
+ * tags it with that id and the job counts the file through the library, beats and grid
+ * stages. That replaces watching Navidrome's recently-added list for the tracks by name,
+ * which only this session could do. This store is only the transfer, which needs the app.
  */
 
 const ipcless = !isElectron();
 const ipc = isElectron() ? window.api.ipc : null;
 const webUtils = isElectron() ? window.electron.webUtils : null;
 
-/**
- * Desktop only: the app finds the dropped tracks' beats, as it does for a Rekordbox upload
- * (subbox-workspace#119). It names each file's subbox_id before the upload and tells pymix
- * which file under watch/ it is for, so the beats land on the right track. Never fails the
- * drop: without it the server finds the beats itself.
- */
-const startDropBeats = async (files: DroppedFile[], batch: string) => {
-    const server = useAuthStore.getState().currentServer;
-    if (!ipc || !webUtils || !server) return;
-    try {
-        const local = files
-            .map((f) => ({
-                path: webUtils.getPathForFile(f.file),
-                watchPath: `${batch}/${f.relativePath}`,
-            }))
-            .filter((f) => f.path);
-        if (!local.length) return;
-        const res = await ipc.invoke('sync:drop-beats', {
-            files: local,
-            pymixUrl: urlConfig.pymix,
-            serverId: server.id,
-            username: server.username,
-        });
-        console.log('[drop-upload] beats:', res ?? 'left to the server');
-    } catch (err) {
-        console.warn('[drop-upload] beats not started; the server will find them', err);
-    }
-};
-
 /** Files uploading at once. Enough to fill the pipe; few enough that a retry is cheap. */
 const UPLOAD_CONCURRENCY = 3;
 const UPLOAD_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [2_000, 6_000];
-const POLL_MS = 5_000;
-/**
- * pymix waits for 15 s of quiet in `watch/`, then for every file to be stable,
- * before it stages anything. Five minutes is far past that: a batch still sitting
- * there means the poller isn't running for this user.
- */
-const STAGING_TIMEOUT_MS = 5 * 60_000;
-/**
- * How long the library may go without a new track before the run gives up on the
- * rest. Navidrome sees nothing until beets has finished the whole batch, so this
- * grows with the batch.
- */
-const importQuietMs = (nFiles: number) => Math.max(5 * 60_000, nFiles * 3_000);
 
-export type DropPhase =
-    | 'cancelled'
-    | 'checking'
-    | 'done'
-    | 'error'
-    | 'importing'
-    | 'staging'
-    | 'storage'
-    | 'uploading';
+export type DropPhase = 'cancelled' | 'checking' | 'error' | 'sent' | 'storage' | 'uploading';
 
 export interface DropRun {
     activeFiles: string[];
     bytesTotal: number;
     bytesUploaded: number;
     error: null | string;
-    /** Uploaded and found in the library. */
-    imported: string[];
-    /** Uploaded, but never turned up in the library. */
-    notImported: string[];
     phase: DropPhase;
     /** Not uploaded: wrong type, hidden folder, unreadable. */
     skipped: SkippedFile[];
-    /** When the upload finished and the wait for pymix to pick it up began. */
-    stagingSince?: number;
     storageInfo: null | { currentUsageBytes: number; maxStorageBytes: number };
     total: number;
     uploaded: number;
     /** Every upload attempt for the file failed. */
     uploadFailed: SkippedFile[];
+    /** The pymix upload job this drop is, whose page shows it. */
+    uploadId: null | string;
 }
 
 interface DropUploadState {
@@ -130,7 +70,7 @@ export const useDropUploadStore = createWithEqualityFn<DropUploadState>()(() => 
 export const useDropRun = () => useDropUploadStore((s) => s.run);
 
 export const isDropRunActive = (run: DropRun | null) =>
-    !!run && ['checking', 'importing', 'staging', 'uploading'].includes(run.phase);
+    !!run && ['checking', 'uploading'].includes(run.phase);
 
 const patch = (update: Partial<DropRun>) =>
     useDropUploadStore.setState((s) => (s.run ? { run: { ...s.run, ...update } } : s));
@@ -162,64 +102,6 @@ const sleep = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-/** Lower-case letters and digits only, so "Track (Original Mix)" meets "track original mix". */
-const normalise = (s: string) =>
-    s
-        .normalize('NFKD')
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, '');
-
-const stemOf = (name: string) => name.replace(/\.[^.]+$/, '');
-
-/**
- * What the track may be called once it is in the library: its title tag, or, if it
- * has none, its file name, which is what beets and Navidrome fall back to.
- */
-const namesFor = async (file: File): Promise<{ names: Set<string>; query: string }> => {
-    const names = new Set([normalise(stemOf(file.name))]);
-    let query = stemOf(file.name);
-    try {
-        const meta = await parseBlob(file, { duration: false, skipCovers: true });
-        if (meta.common.title) {
-            names.add(normalise(meta.common.title));
-            query = meta.common.title;
-        }
-    } catch {
-        // An unreadable tag still uploads; matching falls back to the file name.
-    }
-    names.delete('');
-    return { names, query };
-};
-
-/**
- * A drop this small also looks each track up by name, so a track whose old library entry
- * comes back (same path as an earlier copy: Navidrome revives the row, with its old date) is
- * still found, though it never shows among the recently added.
- */
-const SEARCH_FALLBACK_MAX = 50;
-const SEARCH_FALLBACK_AFTER_MS = 20_000;
-
-const searchSongs = async (serverId: string, query: string): Promise<Song[]> => {
-    const res = await api.controller.search({
-        apiClientProps: { serverId },
-        query: { albumArtistLimit: 0, albumLimit: 0, query, songLimit: 20 },
-    });
-    return res?.songs ?? [];
-};
-
-const recentSongs = async (serverId: string, limit: number): Promise<Song[]> => {
-    const res = await api.controller.getSongList({
-        apiClientProps: { serverId },
-        query: {
-            limit,
-            sortBy: SongListSort.RECENTLY_ADDED,
-            sortOrder: SortOrder.DESC,
-            startIndex: 0,
-        },
-    });
-    return res?.items ?? [];
-};
-
 /** Runs `worker` over `items`, `limit` at a time. */
 const pool = async <T>(items: T[], limit: number, worker: (item: T) => Promise<void>) => {
     let next = 0;
@@ -244,11 +126,60 @@ const isRetryable = (err: unknown) => {
     return !status || status >= 500 || status === 408 || status === 429;
 };
 
+const newId = () =>
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+
+/**
+ * Name every file's subbox_id to the job, with its path under watch/, before it is sent.
+ * Desktop: the main process reads the file's own SUBBOX_ID (or makes one) and starts finding
+ * the beats too (subbox-workspace#119). Web: fresh ids; a file already tagged keeps its own
+ * tag when staged, so that one isn't counted on the page.
+ */
+const nameFiles = async (files: DroppedFile[], batch: string, uploadId: null | string) => {
+    const server = useAuthStore.getState().currentServer;
+    if (!uploadId || !server) return;
+    if (ipc && webUtils) {
+        try {
+            const local = files
+                .map((f) => ({
+                    path: webUtils.getPathForFile(f.file),
+                    watchPath: `${batch}/${f.relativePath}`,
+                }))
+                .filter((f) => f.path);
+            if (local.length) {
+                const res = await ipc.invoke('sync:drop-beats', {
+                    files: local,
+                    pymixUrl: urlConfig.pymix,
+                    serverId: server.id,
+                    uploadId,
+                    username: server.username,
+                });
+                console.log('[drop-upload] named:', res ?? 'none');
+                if (local.length === files.length) return;
+            }
+        } catch (err) {
+            console.warn('[drop-upload] the app could not name the files; naming them here', err);
+        }
+    }
+    await nameUploadJobTracks(
+        uploadId,
+        files.map((f) => ({ subbox_id: newId(), watch_path: `${batch}/${f.relativePath}` })),
+    );
+};
+
+const label = (files: DroppedFile[]) => {
+    const top = files[0]?.relativePath.split('/')[0] ?? 'files';
+    const sameFolder = files.length > 1 && files.every((f) => f.relativePath.startsWith(`${top}/`));
+    if (sameFolder) return top;
+    return files.length === 1 ? top : `${top} and ${files.length - 1} more`;
+};
+
 export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile[]) => {
     if (isDropRunActive(useDropUploadStore.getState().run)) return;
     const server = useAuthStore.getState().currentServer;
     if (!server) return;
-    const serverId = server.id;
 
     abortController = new AbortController();
     const { signal } = abortController;
@@ -259,21 +190,43 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
             bytesTotal,
             bytesUploaded: 0,
             error: null,
-            imported: [],
-            notImported: [],
             phase: 'checking',
             skipped,
             storageInfo: null,
             total: files.length,
             uploaded: 0,
             uploadFailed: [],
+            uploadId: null,
         },
     });
 
     if (files.length === 0) {
-        patch({ phase: 'done' });
+        patch({ error: 'None of those files can be uploaded.', phase: 'error' });
         return;
     }
+
+    let uploadId: null | string = null;
+    try {
+        uploadId = await createUploadJob('files', label(files), {
+            bytes_total: bytesTotal,
+            files_total: files.length,
+        });
+    } catch (err) {
+        if (isUploadForbidden(err)) {
+            patch({ error: 'This account can’t upload.', phase: 'error' });
+            return;
+        }
+    }
+    patch({ uploadId });
+    if (uploadId) openUploadJob(uploadId);
+    const reporter = transferReporter(uploadId);
+    const summary = (uploadFailed: SkippedFile[]) => ({
+        failed: uploadFailed.length,
+        failed_names: uploadFailed.slice(0, 5).map((f) => `${f.relativePath}: ${f.reason}`),
+        found: files.length + skipped.length,
+        skipped: skipped.length,
+        skipped_names: skipped.slice(0, 5).map((f) => `${f.relativePath}: ${f.reason}`),
+    });
 
     if (ipcless) window.addEventListener('beforeunload', warnBeforeUnload);
     try {
@@ -293,6 +246,14 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
                         maxStorageBytes: storage.maxStorageBytes,
                     },
                 });
+                await reporter.stop(
+                    {
+                        error: storage.reason || 'Your library is full.',
+                        error_kind: 'storage',
+                        state: 'failed',
+                    },
+                    summary([]),
+                );
                 return;
             }
         } catch (err) {
@@ -301,58 +262,31 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
             console.warn('[drop-upload] storage check failed, uploading anyway', err);
         }
 
-        // ── What each track will be called in the library, and what the library
-        //    looks like before it arrives.
-        const names = new Map<DroppedFile, Set<string>>();
-        const queries = new Map<DroppedFile, string>();
-        await pool(files, 4, async (f) => {
-            const found = await namesFor(f.file);
-            names.set(f, found.names);
-            queries.set(f, found.query);
-        });
-        const listLimit = files.length + 50;
-        let before: Set<string>;
-        try {
-            before = new Set((await recentSongs(serverId, listLimit)).map((s) => s.id));
-        } catch (err) {
-            patch({
-                error: `Couldn't read your library before uploading: ${describeUploadError(err)}`,
-                phase: 'error',
-            });
-            return;
-        }
-        // What a search by each name finds now, so a match later is a new (or revived) entry.
-        let foundBefore: null | Set<string> = null;
-        if (files.length <= SEARCH_FALLBACK_MAX) {
-            try {
-                const ids = new Set<string>();
-                await pool(files, 4, async (f) => {
-                    for (const s of await searchSongs(serverId, queries.get(f)!)) ids.add(s.id);
-                });
-                foundBefore = ids;
-            } catch {
-                // Without it, only the recently-added list counts, as before.
-            }
-        }
-
         // ── Upload into a folder of its own, so this drop's files can't collide
-        //    with a same-named file still waiting in watch/ and the run can tell
-        //    when pymix has picked them up. No leading "." — beets skips those.
+        //    with a same-named file still waiting in watch/. No leading "." — beets
+        //    skips those.
         const batch = `subbox-drop-${new Date().toISOString().replace(/[:.]/g, '-')}`;
         // Before the upload, so pymix knows the ids before it stages the files.
-        await startDropBeats(files, batch);
+        await nameFiles(files, batch, uploadId);
         patch({ phase: 'uploading' });
         const loaded = new Map<DroppedFile, number>();
         const uploadedFiles: DroppedFile[] = [];
         const uploadFailed: SkippedFile[] = [];
         const active = new Set<string>();
-        const report = () =>
+        const report = () => {
+            const bytesUploaded = Array.from(loaded.values()).reduce((a, b) => a + b, 0);
             patch({
                 activeFiles: Array.from(active),
-                bytesUploaded: Array.from(loaded.values()).reduce((a, b) => a + b, 0),
+                bytesUploaded,
                 uploaded: uploadedFiles.length,
                 uploadFailed: [...uploadFailed],
             });
+            reporter.update({
+                bytes_sent: bytesUploaded,
+                files_failed: uploadFailed.length,
+                files_sent: uploadedFiles.length,
+            });
+        };
 
         await pool(files, UPLOAD_CONCURRENCY, async (f) => {
             if (signal.aborted) return;
@@ -394,142 +328,41 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
 
         if (ipcless) window.removeEventListener('beforeunload', warnBeforeUnload);
 
-        if (signal.aborted) {
-            patch({ activeFiles: [], phase: 'cancelled' });
-            return;
-        }
+        const sent = {
+            bytes_sent: Array.from(loaded.values()).reduce((a, b) => a + b, 0),
+            files_failed: uploadFailed.length,
+            files_sent: uploadedFiles.length,
+        };
         if (uploadedFiles.length === 0) {
-            patch({
-                activeFiles: [],
-                error: 'None of the files could be uploaded.',
-                phase: 'error',
-            });
+            const error = signal.aborted
+                ? 'Stopped before any file was sent.'
+                : 'None of the files could be uploaded.';
+            patch({ activeFiles: [], error, phase: signal.aborted ? 'cancelled' : 'error' });
+            await reporter.stop(
+                { ...sent, error, error_kind: 'error', state: 'failed' },
+                summary(uploadFailed),
+            );
             return;
         }
-
-        // ── Wait for pymix to stage the batch out of watch/.
-        patch({ activeFiles: [], phase: 'staging', stagingSince: Date.now() });
-        const stagingDeadline = Date.now() + STAGING_TIMEOUT_MS;
-        for (;;) {
-            let present = true;
-            try {
-                present = await fbResourceExists({
-                    baseUrl: urlConfig.filebrowser,
-                    resourcePath: `watch/${batch}`,
-                    token: useAuthStore.getState().currentServer?.fbToken,
-                });
-            } catch {
-                // A blip; ask again next time round.
-            }
-            if (!present) break;
-            if (Date.now() > stagingDeadline) {
-                patch({
-                    error:
-                        'Your files were uploaded, but Sub-box hasn’t started importing them. ' +
-                        'They are kept and will import when it does; if they still haven’t ' +
-                        'appeared in a few minutes, let us know on Discord.',
-                    notImported: uploadedFiles.map((f) => f.relativePath),
-                    phase: 'error',
-                });
-                return;
-            }
-            await sleep(POLL_MS);
-        }
-
-        // ── Wait for the tracks to land in the library.
-        patch({ phase: 'importing' });
-        const pending = new Set(uploadedFiles);
-        const imported: string[] = [];
-        let lastProgress = Date.now();
-        const quietMs = importQuietMs(uploadedFiles.length);
-        const importStart = Date.now();
-        const claimedBySearch = new Set<string>();
-        let polls = 0;
-        for (;;) {
-            let newSongs: Song[] = [];
-            try {
-                newSongs = (await recentSongs(serverId, listLimit)).filter(
-                    (s) => !before.has(s.id),
-                );
-            } catch {
-                // Try again next poll.
-            }
-            const claimed = new Set<string>();
-            for (const f of Array.from(pending)) {
-                const match = newSongs.find(
-                    (s) => !claimed.has(s.id) && names.get(f)?.has(normalise(s.name)),
-                );
-                if (match) {
-                    claimed.add(match.id);
-                    pending.delete(f);
-                    imported.push(f.relativePath);
-                    lastProgress = Date.now();
-                }
-            }
-            // As many new tracks as files uploaded is done, even if a title didn't
-            // match the way it was guessed (beets can rewrite one).
-            if (newSongs.length >= uploadedFiles.length) {
-                imported.push(...Array.from(pending, (f) => f.relativePath));
-                pending.clear();
-            }
-            // Every third poll, look up what is still missing by name.
-            if (
-                foundBefore &&
-                pending.size &&
-                Date.now() - importStart > SEARCH_FALLBACK_AFTER_MS &&
-                polls % 3 === 0
-            ) {
-                for (const f of Array.from(pending)) {
-                    let hits: Song[] = [];
-                    try {
-                        hits = await searchSongs(serverId, queries.get(f)!);
-                    } catch {
-                        continue;
-                    }
-                    const match = hits.find(
-                        (s) =>
-                            !foundBefore!.has(s.id) &&
-                            !before.has(s.id) &&
-                            !claimed.has(s.id) &&
-                            !claimedBySearch.has(s.id) &&
-                            names.get(f)?.has(normalise(s.name)),
-                    );
-                    if (match) {
-                        claimedBySearch.add(match.id);
-                        pending.delete(f);
-                        imported.push(f.relativePath);
-                        lastProgress = Date.now();
-                    }
-                }
-            }
-            polls++;
-            patch({ imported: [...imported] });
-            if (pending.size === 0 || Date.now() - lastProgress > quietMs) break;
-            await sleep(POLL_MS);
-        }
-
-        invalidateTrackLists(queryClient, serverId);
-        if (imported.length) expectGridChecks(serverId, imported.length);
-        const notImported = Array.from(pending, (f) => f.relativePath);
-        patch({ imported, notImported, phase: notImported.length ? 'error' : 'done' });
-        if (notImported.length) {
-            toast.error({
-                message: `${notImported.length} of ${uploadedFiles.length} uploaded tracks didn’t reach your library.`,
-                title: 'Upload finished with problems',
-            });
-        } else {
-            toast.success({
-                message: `${imported.length} track${imported.length === 1 ? '' : 's'} added to your library.`,
-                title: 'Upload complete',
-            });
-        }
+        // What was sent imports, stopped or not: the job's page follows it from here.
+        const unsent = files.length - uploadedFiles.length - uploadFailed.length;
+        patch({ activeFiles: [], phase: signal.aborted ? 'cancelled' : 'sent' });
+        await reporter.stop(
+            {
+                ...sent,
+                state: 'done',
+                ...(unsent > 0 && { error: `Stopped: ${unsent} not sent.` }),
+                ...(uploadFailed.length > 0 && {
+                    error: `${uploadFailed.length} couldn’t be uploaded.`,
+                }),
+            },
+            summary(uploadFailed),
+        );
     } catch (err) {
         console.error('[drop-upload] failed', err);
-        patch({
-            activeFiles: [],
-            error: err instanceof Error ? err.message : 'The upload failed.',
-            phase: 'error',
-        });
+        const error = err instanceof Error ? err.message : 'The upload failed.';
+        patch({ activeFiles: [], error, phase: 'error' });
+        await reporter.stop({ error, error_kind: 'error', state: 'failed' });
     } finally {
         if (ipcless) window.removeEventListener('beforeunload', warnBeforeUnload);
         abortController = null;

@@ -11,8 +11,9 @@
 //      too (features.ts), when they were found, so pymix decodes nothing for it.
 //
 // Nothing here can fail an upload. A pymix from before this answers 404 and the run stops; a
-// track that can't be decoded, or a batch that can't be sent, is analysed on the server once its
-// deadline passes, as every track was before.
+// track that can't be decoded is handed back at the end (POST /analysis/beats/release), so the
+// server finds its beats now rather than when its deadline passes; a batch that can't be sent is
+// analysed on the server once its deadline passes, as every track was before.
 //
 // Kept free of electron imports (the pool and the HTTP call are injected) so
 // scripts/check-upload-beats.ts can drive it.
@@ -59,6 +60,9 @@ export async function runUploadBeats(args: {
      * app shows as "Finding beats: X of N" while the upload's done screen is up.
      */
     onProgress?: (p: { done: number; finished: boolean; total: number }) => void;
+    /** Told the ids pymix now has an answer for (stored, rejected or handed back), so a run
+     *  cut short can resume with the rest (index.ts). */
+    onSent?: (subboxIds: string[]) => void;
     pool: { analyse(path: string): Promise<BeatsOutcome> };
     post: Post;
     tracks: BeatsTrack[];
@@ -136,6 +140,7 @@ export async function runUploadBeats(args: {
                 });
                 if (res?.accepted === false) stop('not_accepted');
                 else if (res) {
+                    args.onSent?.(tracksOut.map((t) => t.subbox_id));
                     summary.stored += res.stored ?? 0;
                     if (res.rejected?.length) console.warn('[beats] pymix rejected', res.rejected);
                 }
@@ -152,12 +157,14 @@ export async function runUploadBeats(args: {
     };
 
     let next = 0;
+    const failedIds: string[] = [];
     const lane = async () => {
         while (next < tracks.length && !summary.stopped) {
             const t = tracks[next++];
             const r = await pool.analyse(t.path);
             if (!r.ok) {
                 summary.failed++;
+                failedIds.push(t.subboxId);
                 progress(false);
                 console.warn(`[beats] ${t.path}: ${r.error}`);
                 continue;
@@ -177,6 +184,11 @@ export async function runUploadBeats(args: {
     await Promise.all([...Array(args.inFlight ?? 4)].map(lane));
     send();
     await pumping;
+    if (failedIds.length && !summary.stopped) {
+        if (await call('/analysis/beats/release', { subbox_ids: failedIds })) {
+            args.onSent?.(failedIds);
+        }
+    }
     progress(true);
     return summary;
 }

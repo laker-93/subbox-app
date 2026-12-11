@@ -50,3 +50,58 @@ export const describeCorrection = (t: TFunction, item: GridCorrection): string[]
     }
     return out.length ? out : [t('page.gridFixes.changed')];
 };
+
+/** The grid's tempo after the change: what the BPM column shows. */
+export const correctionBpm = (item: GridCorrection): null | number =>
+    item.change?.bpm_after ?? item.after?.[item.after.length - 1]?.bpm ?? null;
+
+/**
+ * The same changes in one short line, for the Grid fixes table's Change column:
+ * "Tempo 140.62 → 140.65 · lines 10–41 ms earlier".
+ */
+export const describeCorrectionShort = (t: TFunction, item: GridCorrection): string => {
+    const change = item.change ?? {};
+    const parts: string[] = [];
+    if (item.kind === 'added') {
+        parts.push(t('page.gridFixes.changeAdded'));
+        if (item.verdict === 'flexible')
+            parts.push(t('page.gridFixes.changeFlexible', { count: item.after?.length ?? 0 }));
+    } else {
+        const moved = new Set(item.moved);
+        if (moved.has('half beat')) parts.push(t('page.gridFixes.changeHalfBeat'));
+        if (moved.has('quarter beat')) parts.push(t('page.gridFixes.changeQuarterBeat'));
+        if (moved.has('tempo') || moved.has('lines+tempo')) {
+            parts.push(
+                t('page.gridFixes.changeTempo', {
+                    after: bpm(change.bpm_after),
+                    before: bpm(change.bpm_before),
+                }),
+            );
+        }
+        if ((moved.has('lines') || moved.has('lines+tempo')) && change.shift_ms) {
+            const ms = Math.round(Math.abs(change.shift_ms.median));
+            const max = Math.round(Math.abs(change.shift_ms.max));
+            parts.push(
+                t(
+                    change.shift_ms.median < 0
+                        ? 'page.gridFixes.changeLinesEarlier'
+                        : 'page.gridFixes.changeLinesLater',
+                    { ms: max - ms >= 5 ? `${ms}–${max}` : String(ms) },
+                ),
+            );
+        }
+        if (moved.has('bar 1') && change.bar1_beats) {
+            parts.push(
+                t(
+                    change.bar1_beats > 0
+                        ? 'page.gridFixes.changeBar1Later'
+                        : 'page.gridFixes.changeBar1Earlier',
+                    { count: Math.abs(change.bar1_beats) },
+                ),
+            );
+        }
+        if (!parts.length) parts.push(t('page.gridFixes.changed'));
+    }
+    const line = parts.join(' · ');
+    return line.charAt(0).toUpperCase() + line.slice(1);
+};

@@ -1,30 +1,34 @@
-import dayjs from 'dayjs';
-import { ReactNode, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RiRulerLine } from 'react-icons/ri';
 import { useNavigate } from 'react-router';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useIsDemoSession } from '/@/renderer/config/demo-config';
+import {
+    GridFixesTable,
+    GridFixRow,
+    toGridFixRows,
+    useGridFixSort,
+} from '/@/renderer/features/dj/corrections/components/grid-fixes-table';
 import { GridProgress } from '/@/renderer/features/dj/corrections/components/grid-progress';
 import {
     useGridCorrections,
     useGridCorrectionsAction,
 } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
-import { describeCorrection } from '/@/renderer/features/dj/corrections/utils/describe-correction';
+import { useGridFixSongs } from '/@/renderer/features/dj/corrections/hooks/use-grid-fix-songs';
 import { PrepListEntry, prepPath } from '/@/renderer/features/dj/prep/prep-list';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { useCurrentServerId } from '/@/renderer/store';
 import { GridCorrection, GridCorrections } from '/@/shared/api/pymix/pymix-types';
-import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { closeAllModals, ConfirmModal, openModal } from '/@/shared/components/modal/modal';
 import { Paper } from '/@/shared/components/paper/paper';
-import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -97,96 +101,6 @@ const CenteredState = ({ children }: { children: ReactNode }) => (
     </Stack>
 );
 
-const CorrectionRow = ({
-    canEdit,
-    item,
-    onReview,
-}: {
-    canEdit: boolean;
-    item: GridCorrection;
-    onReview: () => void;
-}) => {
-    const { t } = useTranslation();
-    const action = useGridCorrectionsAction();
-    const pending = item.state === 'pending';
-    const stateLabel = {
-        kept: t('page.gridFixes.stateKept'),
-        pending: null,
-        replaced: t('page.gridFixes.stateReplaced'),
-        reverted: t('page.gridFixes.stateReverted'),
-    }[item.state];
-
-    const act = (what: 'keep' | 'revert') =>
-        action.mutate(
-            { action: what, subboxIds: [item.subbox_id] },
-            {
-                onError: () =>
-                    toast.error({
-                        message: t('page.gridFixes.actionFailed'),
-                        title: t('error.genericError', { postProcess: 'sentenceCase' }),
-                    }),
-            },
-        );
-
-    return (
-        <Stack
-            data-subbox-id={item.subbox_id}
-            gap="xs"
-            p="sm"
-            style={{ borderBottom: '1px solid var(--theme-colors-border, rgba(255,255,255,0.08))' }}
-        >
-            <Group justify="space-between" wrap="nowrap">
-                <Stack gap={2} style={{ minWidth: 0 }}>
-                    <Group gap="xs" wrap="nowrap">
-                        <Text fw={500} truncate>
-                            {[item.artist, item.name].filter(Boolean).join(' – ') || item.subbox_id}
-                        </Text>
-                        {item.needs_check && (
-                            <Badge color="orange" size="sm" variant="light">
-                                {t('page.gridFixes.needsCheck')}
-                            </Badge>
-                        )}
-                        {stateLabel && (
-                            <Badge size="sm" variant="default">
-                                {stateLabel}
-                            </Badge>
-                        )}
-                    </Group>
-                    <Text isMuted size="sm">
-                        {describeCorrection(t, item).join(' · ')}
-                        {item.at ? ` · ${dayjs.unix(item.at).fromNow()}` : ''}
-                    </Text>
-                </Stack>
-                <Group gap="xs" wrap="nowrap">
-                    <Button onClick={onReview} size="compact-md" variant="subtle">
-                        {t('page.gridFixes.review', { postProcess: 'sentenceCase' })}
-                    </Button>
-                    {pending && canEdit && (
-                        <>
-                            <Button
-                                disabled={action.isPending}
-                                onClick={() => act('keep')}
-                                size="compact-md"
-                                variant="default"
-                            >
-                                {t('page.gridFixes.keep', { postProcess: 'sentenceCase' })}
-                            </Button>
-                            <Button
-                                disabled={action.isPending}
-                                onClick={() => act('revert')}
-                                size="compact-md"
-                                variant="subtle"
-                            >
-                                {t('page.gridFixes.revert', { postProcess: 'sentenceCase' })}
-                            </Button>
-                        </>
-                    )}
-                </Group>
-            </Group>
-        </Stack>
-    );
-};
-
 const GridFixesRoute = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -202,11 +116,28 @@ const GridFixesRoute = () => {
         return all.filter(FILTERS[effective]);
     }, [data?.tracks, filter]);
     const pendingIds = items.filter((i) => i.state === 'pending').map((i) => i.subbox_id);
-    // The prep view walks the list as shown, so ↑/↓ there is the next track to review.
-    const review = (item: GridCorrection) => {
-        const prepList: PrepListEntry[] = items.map((i) => ({ subboxId: i.subbox_id }));
-        navigate(prepPath({ subboxId: item.subbox_id }), { state: { prepList } });
-    };
+    const serverId = useCurrentServerId();
+    const allIds = useMemo(() => (data?.tracks ?? []).map((i) => i.subbox_id), [data?.tracks]);
+    const songs = useGridFixSongs(allIds);
+    const rows = useMemo(
+        () => toGridFixRows(t, items, songs.data, serverId ?? ''),
+        [items, serverId, songs.data, t],
+    );
+    const { columnSort, sorted } = useGridFixSort(rows);
+    // The prep view walks the table as shown (filtered and sorted), so ↑/↓ there is the
+    // next track to review.
+    const review = useCallback(
+        (row: GridFixRow) => {
+            const prepList: PrepListEntry[] = sorted.map((r) => ({
+                songId: r.songId,
+                subboxId: r.id,
+            }));
+            navigate(prepPath({ songId: row.songId, subboxId: row.id }), {
+                state: { prepList },
+            });
+        },
+        [navigate, sorted],
+    );
 
     const bulk = (what: 'keep' | 'revert') => {
         const run = () =>
@@ -276,93 +207,94 @@ const GridFixesRoute = () => {
                     )}
                 </Flex>
             </PageHeader>
-            <ScrollArea>
-                <Stack gap="sm" p="md">
-                    <Text isMuted size="sm">
-                        {t('page.gridFixes.explainer')}
-                    </Text>
-                    {corrections.isPending && (
+            <Stack gap="sm" p="md" style={{ flexShrink: 0 }}>
+                <Text isMuted size="sm">
+                    {t('page.gridFixes.explainer')}
+                </Text>
+                {corrections.isPending && (
+                    <CenteredState>
+                        <Spinner />
+                        <Text isMuted size="sm">
+                            {t('page.gridFixes.loading')}
+                        </Text>
+                    </CenteredState>
+                )}
+                {corrections.isError && !data && (
+                    <CenteredState>
+                        <Icon color="error" icon="error" size="lg" />
+                        <Text>{t('page.gridFixes.loadFailed')}</Text>
+                        <Button
+                            loading={corrections.isFetching}
+                            onClick={() => corrections.refetch()}
+                            size="xs"
+                            variant="outline"
+                        >
+                            {t('page.gridFixes.retry', { postProcess: 'sentenceCase' })}
+                        </Button>
+                    </CenteredState>
+                )}
+                {corrections.isSuccess && data === null && (
+                    <CenteredState>
+                        <Text isMuted>{t('page.gridFixes.unavailable')}</Text>
+                    </CenteredState>
+                )}
+                {data && <Summary data={data} />}
+                {data && <GridProgress />}
+                {data && data.summary.needs_check > 0 && (
+                    <CheckCallout count={data.summary.needs_check} />
+                )}
+                {data && data.tracks.length > 0 && (
+                    <SegmentedControl
+                        data={[
+                            { label: t('page.gridFixes.filterCheck'), value: 'check' },
+                            { label: t('page.gridFixes.filterFixed'), value: 'fixed' },
+                            { label: t('page.gridFixes.filterAdded'), value: 'added' },
+                            { label: t('page.gridFixes.filterAll'), value: 'all' },
+                        ]}
+                        onChange={(value) => setFilter(value as Filter)}
+                        style={{ alignSelf: 'flex-start' }}
+                        value={filter}
+                    />
+                )}
+                {data &&
+                    data.tracks.length === 0 &&
+                    data.summary.waiting === 0 &&
+                    (data.summary.checked > 0 ? (
                         <CenteredState>
-                            <Spinner />
-                            <Text isMuted size="sm">
-                                {t('page.gridFixes.loading')}
+                            <Icon color="success" icon="check" size="lg" />
+                            <Text isMuted>{t('page.gridFixes.allRight')}</Text>
+                        </CenteredState>
+                    ) : (
+                        <CenteredState>
+                            <RiRulerLine
+                                size={32}
+                                style={{ color: 'var(--theme-colors-foreground-muted)' }}
+                            />
+                            <Text fw={500}>{t('page.gridFixes.nothing')}</Text>
+                            <Text isMuted maw={420} size="sm" ta="center">
+                                {t('page.gridFixes.nothingDetail')}
                             </Text>
                         </CenteredState>
-                    )}
-                    {corrections.isError && !data && (
-                        <CenteredState>
-                            <Icon color="error" icon="error" size="lg" />
-                            <Text>{t('page.gridFixes.loadFailed')}</Text>
-                            <Button
-                                loading={corrections.isFetching}
-                                onClick={() => corrections.refetch()}
-                                size="xs"
-                                variant="outline"
-                            >
-                                {t('page.gridFixes.retry', { postProcess: 'sentenceCase' })}
-                            </Button>
-                        </CenteredState>
-                    )}
-                    {corrections.isSuccess && data === null && (
-                        <CenteredState>
-                            <Text isMuted>{t('page.gridFixes.unavailable')}</Text>
-                        </CenteredState>
-                    )}
-                    {data && <Summary data={data} />}
-                    {data && <GridProgress inGridFixes />}
-                    {data && data.summary.needs_check > 0 && (
-                        <CheckCallout count={data.summary.needs_check} />
-                    )}
-                    {data && data.tracks.length > 0 && (
-                        <SegmentedControl
-                            data={[
-                                { label: t('page.gridFixes.filterCheck'), value: 'check' },
-                                { label: t('page.gridFixes.filterFixed'), value: 'fixed' },
-                                { label: t('page.gridFixes.filterAdded'), value: 'added' },
-                                { label: t('page.gridFixes.filterAll'), value: 'all' },
-                            ]}
-                            onChange={(value) => setFilter(value as Filter)}
-                            style={{ alignSelf: 'flex-start' }}
-                            value={filter}
-                        />
-                    )}
-                    {data &&
-                        data.tracks.length === 0 &&
-                        data.summary.waiting === 0 &&
-                        (data.summary.checked > 0 ? (
-                            <CenteredState>
-                                <Icon color="success" icon="check" size="lg" />
-                                <Text isMuted>{t('page.gridFixes.allRight')}</Text>
-                            </CenteredState>
-                        ) : (
-                            <CenteredState>
-                                <RiRulerLine
-                                    size={32}
-                                    style={{ color: 'var(--theme-colors-foreground-muted)' }}
-                                />
-                                <Text fw={500}>{t('page.gridFixes.nothing')}</Text>
-                                <Text isMuted maw={420} size="sm" ta="center">
-                                    {t('page.gridFixes.nothingDetail')}
-                                </Text>
-                            </CenteredState>
-                        ))}
-                    {data && data.tracks.length > 0 && items.length === 0 && (
-                        <Text isMuted size="sm">
-                            {t('page.gridFixes.filterEmpty')}
-                        </Text>
-                    )}
-                    <Stack gap={0}>
-                        {items.map((item) => (
-                            <CorrectionRow
-                                canEdit={canEdit}
-                                item={item}
-                                key={item.subbox_id}
-                                onReview={() => review(item)}
-                            />
-                        ))}
-                    </Stack>
-                </Stack>
-            </ScrollArea>
+                    ))}
+                {data && data.tracks.length > 0 && items.length === 0 && (
+                    <Text isMuted size="sm">
+                        {t('page.gridFixes.filterEmpty')}
+                    </Text>
+                )}
+            </Stack>
+            {sorted.length > 0 && (
+                <div
+                    data-testid="grid-fixes-table"
+                    style={{ flex: 1, minHeight: 0, padding: '0 var(--mantine-spacing-md)' }}
+                >
+                    <GridFixesTable
+                        canEdit={canEdit}
+                        columnSort={columnSort}
+                        onReview={review}
+                        rows={sorted}
+                    />
+                </div>
+            )}
         </AnimatedPage>
     );
 };

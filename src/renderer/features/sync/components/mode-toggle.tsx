@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './mode-toggle.module.css';
 
+import { UploadIndicator } from '/@/renderer/features/sync/components/upload-job/upload-indicator';
 import { useDownloadRunActive } from '/@/renderer/features/sync/store/download-run-store';
 import { useUploadRunActive } from '/@/renderer/features/sync/store/upload-run-store';
 import { AppMenu } from '/@/renderer/features/titlebar/components/app-menu';
@@ -41,70 +42,80 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
                     </DropdownMenu.Dropdown>
                 </DropdownMenu>
             )}
-            <SegmentedControl
-                data={[
-                    {
-                        label: (
-                            <Tooltip
-                                label={t('page.modeToggle.libraryTooltip', {
-                                    defaultValue:
-                                        'Browse and play the music already in your Sub-box library.',
-                                })}
-                                multiline
-                                openDelay={300}
-                                w={260}
-                            >
-                                <span>
-                                    {t('page.sidebar.library', {
-                                        defaultValue: 'Library',
-                                        postProcess: 'titleCase',
+            <div style={{ alignItems: 'center', display: 'flex', gap: 8 }}>
+                {/* A running upload, clickable from anywhere (#119). */}
+                <UploadIndicator />
+                <SegmentedControl
+                    data={[
+                        {
+                            label: (
+                                <Tooltip
+                                    label={t('page.modeToggle.libraryTooltip', {
+                                        defaultValue:
+                                            'Browse and play the music already in your Sub-box library.',
                                     })}
-                                </span>
-                            </Tooltip>
-                        ),
-                        value: 'library',
-                    },
-                    {
-                        label: (
-                            <Tooltip
-                                label={
-                                    uploadRunning
-                                        ? t('page.modeToggle.syncRunningTooltip', {
-                                              defaultValue:
-                                                  'An upload is running. Open Sync to see how it is getting on.',
-                                          })
-                                        : downloadRunning
-                                          ? t('page.modeToggle.syncDownloadRunningTooltip', {
-                                                defaultValue:
-                                                    'A download is running. Open Sync to see how it is getting on.',
-                                            })
-                                          : t('page.modeToggle.syncTooltip', {
-                                                defaultValue:
-                                                    'Move music between your DJ software and Sub-box. Upload tracks from Rekordbox or Serato, or download playlists back out as a Rekordbox XML or Serato crates.',
-                                            })
-                                }
-                                multiline
-                                openDelay={300}
-                                w={260}
-                            >
-                                <span
-                                    style={{ alignItems: 'center', display: 'inline-flex', gap: 4 }}
+                                    multiline
+                                    openDelay={300}
+                                    w={260}
                                 >
-                                    {(uploadRunning || downloadRunning) && <Spinner size={10} />}
-                                    {t('page.sidebar.sync', {
-                                        defaultValue: 'Sync',
-                                        postProcess: 'titleCase',
-                                    })}
-                                </span>
-                            </Tooltip>
-                        ),
-                        value: 'sync',
-                    },
-                ]}
-                onChange={(value) => setAppMode(value as AppMode)}
-                size="xs"
-                value={appMode}
-            />
+                                    <span>
+                                        {t('page.sidebar.library', {
+                                            defaultValue: 'Library',
+                                            postProcess: 'titleCase',
+                                        })}
+                                    </span>
+                                </Tooltip>
+                            ),
+                            value: 'library',
+                        },
+                        {
+                            label: (
+                                <Tooltip
+                                    label={
+                                        uploadRunning
+                                            ? t('page.modeToggle.syncRunningTooltip', {
+                                                  defaultValue:
+                                                      'An upload is running. Open Sync to see how it is getting on.',
+                                              })
+                                            : downloadRunning
+                                              ? t('page.modeToggle.syncDownloadRunningTooltip', {
+                                                    defaultValue:
+                                                        'A download is running. Open Sync to see how it is getting on.',
+                                                })
+                                              : t('page.modeToggle.syncTooltip', {
+                                                    defaultValue:
+                                                        'Move music between your DJ software and Sub-box. Upload tracks from Rekordbox or Serato, or download playlists back out as a Rekordbox XML or Serato crates.',
+                                                })
+                                    }
+                                    multiline
+                                    openDelay={300}
+                                    w={260}
+                                >
+                                    <span
+                                        style={{
+                                            alignItems: 'center',
+                                            display: 'inline-flex',
+                                            gap: 4,
+                                        }}
+                                    >
+                                        {(uploadRunning || downloadRunning) && (
+                                            <Spinner size={10} />
+                                        )}
+                                        {t('page.sidebar.sync', {
+                                            defaultValue: 'Sync',
+                                            postProcess: 'titleCase',
+                                        })}
+                                    </span>
+                                </Tooltip>
+                            ),
+                            value: 'sync',
+                        },
+                    ]}
+                    onChange={(value) => setAppMode(value as AppMode)}
+                    size="xs"
+                    value={appMode}
+                />
+            </div>
         </div>
     );
 };

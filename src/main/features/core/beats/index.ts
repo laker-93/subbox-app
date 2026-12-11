@@ -12,6 +12,7 @@
 // onnxruntime-node build has no WebGPU). Intel Macs have no onnxruntime-node binary since 1.24, so
 // they don't analyse; the server does, as for any track the client didn't send.
 import axios from 'axios';
+import { randomUUID } from 'crypto';
 import { app, utilityProcess } from 'electron';
 import fs from 'fs';
 import os from 'os';
@@ -23,7 +24,12 @@ import { trackBeatsRun } from './progress';
 import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from './upload-beats';
 
 import { withNetworkRetry } from '/@/main/features/core/sync/network-retry';
-import { httpsAgent, PymixAuth, withPymixAuth } from '/@/main/features/core/sync/pymix-auth';
+import {
+    createPymixAuth,
+    httpsAgent,
+    PymixAuth,
+    withPymixAuth,
+} from '/@/main/features/core/sync/pymix-auth';
 
 // The version ffmpeg-static 5.2.0 ships; recorded with the beats, not checked.
 const FFMPEG_VERSION = '6.0';
@@ -31,10 +37,34 @@ const GIB = 1024 ** 3;
 
 let pool: BeatsPool | null = null;
 
+/**
+ * Analyse an upload's tracks and send pymix their beats, in the background. Never throws and
+ * never holds up the upload: the promise is for logging.
+ */
+/** Who the beats are for, so a run cut short by a quit can log in again and resume. */
+export interface BeatsAccount {
+    serverId?: string;
+    username?: string;
+}
+
+interface SavedRun {
+    account: BeatsAccount;
+    id: string;
+    pymixUrl: string;
+    tracks: BeatsTrack[];
+}
+
 export function beatsSupported(): boolean {
     if (process.platform === 'darwin' && process.arch !== 'arm64') return false;
     return resolveAssets() !== null;
 }
+
+// ── Runs that outlive the app (subbox-workspace#119) ──────────────────────────────────────
+//
+// pymix holds an upload's grid tasks for the beats the app promised, for up to an hour. A quit
+// mid-run used to leave the rest to the server's own, slower, analysis. Each run's tracks that
+// pymix has no answer for yet are kept in userData/beats-runs.json, and the next start picks
+// them up again (resumeBeatsRuns), after a short wait so the app has settled.
 
 /** The bundled model and ffmpeg, or null where this build has none. */
 export function resolveAssets(): null | { ffmpeg: string; model: string } {
@@ -60,11 +90,55 @@ export function resolveAssets(): null | { ffmpeg: string; model: string } {
     return { ffmpeg, model };
 }
 
-/**
- * Analyse an upload's tracks and send pymix their beats, in the background. Never throws and
- * never holds up the upload: the promise is for logging.
- */
+const RESUME_AFTER_MS = 15_000;
+const runsFile = () => path.join(app.getPath('userData'), 'beats-runs.json');
+
+const readRuns = (): SavedRun[] => {
+    try {
+        return JSON.parse(fs.readFileSync(runsFile(), 'utf8')) as SavedRun[];
+    } catch {
+        return [];
+    }
+};
+
+const writeRuns = (runs: SavedRun[]) => {
+    try {
+        if (runs.length) fs.writeFileSync(runsFile(), JSON.stringify(runs));
+        else fs.rmSync(runsFile(), { force: true });
+    } catch (err) {
+        console.warn('[beats] could not save the runs to resume:', String(err));
+    }
+};
+
+const saveRun = (run: SavedRun) => writeRuns([...readRuns().filter((r) => r.id !== run.id), run]);
+
+const dropRun = (id: string) => writeRuns(readRuns().filter((r) => r.id !== id));
+
+/** Pick up the runs a quit cut short. Called once, when the app starts. */
+export function resumeBeatsRuns(): void {
+    const saved = readRuns();
+    if (!saved.length) return;
+    writeRuns([]);
+    for (const run of saved) {
+        const tracks = run.tracks.filter((t) => fs.existsSync(t.path));
+        if (!tracks.length) continue;
+        console.log(`[beats] resuming ${tracks.length} track(s) a quit cut short`);
+        void startUploadBeats({
+            account: run.account,
+            pymixAuth: createPymixAuth({ pymixUrl: run.pymixUrl, ...run.account }),
+            pymixUrl: run.pymixUrl,
+            tracks,
+        });
+    }
+}
+
+app.whenReady()
+    .then(() => setTimeout(resumeBeatsRuns, RESUME_AFTER_MS))
+    .catch(() => {});
+
 export function startUploadBeats(args: {
+    /** Who it's for; with it, a run cut short by a quit resumes at the next start. */
+    account?: BeatsAccount;
     onIntent?: (accepted: boolean) => void;
     pymixAuth: PymixAuth;
     pymixUrl: string;
@@ -85,6 +159,18 @@ export function startUploadBeats(args: {
     const { pymixAuth, pymixUrl } = args;
     const t0 = Date.now();
     const onProgress = trackBeatsRun(args.tracks.length);
+    // The tracks pymix has no answer for yet, kept on disk while the run goes.
+    const saved: null | SavedRun = args.account
+        ? { account: args.account, id: randomUUID(), pymixUrl, tracks: [...args.tracks] }
+        : null;
+    if (saved) saveRun(saved);
+    const onSent = (ids: string[]) => {
+        if (!saved) return;
+        const done = new Set(ids);
+        saved.tracks = saved.tracks.filter((t) => !done.has(t.subboxId));
+        if (saved.tracks.length) saveRun(saved);
+        else dropRun(saved.id);
+    };
     return runUploadBeats({
         analyser: () => ({
             ep: p.ep,
@@ -95,6 +181,7 @@ export function startUploadBeats(args: {
         }),
         onIntent: args.onIntent,
         onProgress,
+        onSent,
         pool: p,
         post: async (route, body) =>
             (
@@ -112,6 +199,9 @@ export function startUploadBeats(args: {
         watchPaths: args.watchPaths,
     })
         .then((s) => {
+            // Finished, or stopped for good (pymix refused or is too old): nothing to resume.
+            // Only an unreachable pymix leaves the rest for the next start.
+            if (saved && s.stopped !== 'unreachable') dropRun(saved.id);
             console.log(
                 `[beats] ${args.tracks.length} track(s) in ${((Date.now() - t0) / 1000).toFixed(0)}s on ${p.ep}:`,
                 s,

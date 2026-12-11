@@ -71,6 +71,11 @@ import {
 import { identifyCrateTrack } from '/@/main/features/core/sync/serato-identity';
 import { getOrCreateSubboxId, readSubboxId } from '/@/main/features/core/sync/subbox-id-tags';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
+import {
+    createUploadJob,
+    nameUploadTracks,
+    reportUploadJob,
+} from '/@/main/features/core/sync/upload-jobs';
 import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 
 /** What pymix calls the Rekordbox XML it writes, in the zip and on its own. */
@@ -102,6 +107,8 @@ export interface PlaylistPreview {
 
 export interface UploadProgress {
     activeTracks?: string[];
+    bytesSent?: number;
+    bytesTotal?: number;
     currentTrack: string;
     phase: 'done' | 'error' | 'mapping-metadata' | 'matching' | 'uploading';
     total: number;
@@ -344,6 +351,8 @@ handleKeepingAwake(
             playlistNames: string[];
             pymixUrl: string;
             serverId?: string;
+            /** The pymix upload job this is (#119): its tracks are named to it. */
+            uploadId?: null | string;
             username: string;
             xmlPath: string;
         },
@@ -354,6 +363,7 @@ handleKeepingAwake(
             playlistNames,
             pymixUrl,
             serverId,
+            uploadId,
             username,
             xmlPath,
         } = args;
@@ -667,9 +677,23 @@ handleKeepingAwake(
             });
         }
 
+        // The upload job's tracks (#119), before any is sent: pymix counts the later stages
+        // (added, beats, grids) over these ids.
+        await nameUploadTracks({
+            pymixAuth,
+            pymixUrl,
+            tracks: beatsTracks.map((t) => ({ subbox_id: t.subboxId })),
+            uploadId,
+        });
+
         // In the background: it never holds up or fails the upload. Tracks it doesn't finish
         // are analysed on the server, as before.
-        void startUploadBeats({ pymixAuth, pymixUrl, tracks: beatsTracks });
+        void startUploadBeats({
+            account: { serverId, username },
+            pymixAuth,
+            pymixUrl,
+            tracks: beatsTracks,
+        });
 
         if (uploadableTracks.length > 0) {
             // Skip what an earlier attempt already uploaded whole, so a retry after a
@@ -698,14 +722,23 @@ handleKeepingAwake(
             });
 
             const run = new UploadRun({ flow: 'rekordbox', pymixAuth, pymixUrl });
+            const bytesTotal = tracksToUpload.reduce((sum, { track }) => {
+                try {
+                    return sum + fs.statSync(track.location).size;
+                } catch {
+                    return sum; // gone since the scan; its upload will say so
+                }
+            }, 0);
+            // Bytes sent, for the job page's "X of N (size)": whole files plus those in flight.
+            let bytesDone = 0;
+            const bytesInFlight = new Map<string, number>();
+            const bytesSent = () => {
+                let n = bytesDone;
+                for (const b of bytesInFlight.values()) n += b;
+                return n;
+            };
             run.start({
-                bytesTotal: tracksToUpload.reduce((sum, { track }) => {
-                    try {
-                        return sum + fs.statSync(track.location).size;
-                    } catch {
-                        return sum; // gone since the scan; its upload will say so
-                    }
-                }, 0),
+                bytesTotal,
                 filesMissing: missingFiles.length,
                 filesSkipped: uploadableTracks.length - tracksToUpload.length,
                 filesTotal: tracksToUpload.length,
@@ -719,6 +752,8 @@ handleKeepingAwake(
             const emitUploadingProgress = (currentTrack = '') => {
                 sendProgress({
                     activeTracks: Array.from(activeUploads.values()),
+                    bytesSent: bytesSent(),
+                    bytesTotal,
                     currentTrack,
                     phase: 'uploading',
                     total: tracksToUpload.length,
@@ -735,9 +770,10 @@ handleKeepingAwake(
                     fbAuth,
                     filebrowserUrl,
                     filePath: track.location,
-                    onProgress: (bytesUploaded, bytesTotal) => {
-                        const pct = ((bytesUploaded / bytesTotal) * 100).toFixed(1);
+                    onProgress: (bytesUploaded, fileBytes) => {
+                        const pct = ((bytesUploaded / fileBytes) * 100).toFixed(1);
                         activeUploads.set(trackName, `${trackName} (${pct}%)`);
+                        bytesInFlight.set(trackName, bytesUploaded);
                         emitUploadingProgress();
                     },
                     run,
@@ -746,6 +782,12 @@ handleKeepingAwake(
                 });
 
                 activeUploads.delete(trackName);
+                try {
+                    bytesDone += fs.statSync(track.location).size;
+                } catch {
+                    bytesDone += bytesInFlight.get(trackName) ?? 0;
+                }
+                bytesInFlight.delete(trackName);
                 completedCount++;
                 uploadedCount++;
                 emitUploadingProgress(trackName);
@@ -762,6 +804,7 @@ handleKeepingAwake(
                     items: tracksToUpload,
                     onFailed: (item, reason) => {
                         activeUploads.delete(item.trackName);
+                        bytesInFlight.delete(item.trackName);
                         completedCount++;
                         skippedCount++;
                         failedTracks.push({
@@ -2215,7 +2258,34 @@ ipcMain.handle(
                 // keeps when it stages it; the intent also names its path under watch/, as a
                 // drop's does. Waits for the intent (not the analysis), so a grid task made for
                 // these tracks holds for the beats rather than running Beat This! itself.
+                // This batch is one upload job (#119): its own page, and a row on the Uploads
+                // list. Its tracks are named first, so pymix counts the later stages over them.
+                const batchBytes = missingFiles.reduce((sum, f) => {
+                    try {
+                        return sum + fs.statSync(f).size;
+                    } catch {
+                        return sum;
+                    }
+                }, 0);
+                const uploadId = await createUploadJob({
+                    label: `${path.basename(watchDir)}: ${missingFiles.length} file${missingFiles.length === 1 ? '' : 's'}`,
+                    pymixAuth,
+                    pymixUrl,
+                    source: 'watch',
+                    transfer: { bytes_total: batchBytes, files_total: missingFiles.length },
+                });
+                await nameUploadTracks({
+                    pymixAuth,
+                    pymixUrl,
+                    tracks: missingFiles.map((f) => ({
+                        subbox_id: fileIdMap.get(f)!,
+                        watch_path: path.basename(f),
+                    })),
+                    uploadId,
+                });
+
                 await sendWatchBeatsIntent({
+                    account: { serverId, username },
                     pymixAuth,
                     pymixUrl,
                     tracks: missingFiles.map((f) => ({
@@ -2227,9 +2297,30 @@ ipcMain.handle(
 
                 // Step 4: Upload missing files
                 let uploaded = 0;
+                let failed = 0;
+                let bytesSent = 0;
+                const report = (state: 'done' | 'failed' | 'running') =>
+                    reportUploadJob({
+                        pymixAuth,
+                        pymixUrl,
+                        transfer: {
+                            bytes_sent: bytesSent,
+                            files_failed: failed,
+                            files_sent: uploaded,
+                            state,
+                            ...(state === 'failed' && {
+                                error: 'None of the files could be uploaded.',
+                                error_kind: 'error',
+                            }),
+                        },
+                        uploadId,
+                    });
                 for (const filePath of missingFiles) {
                     // A newer watcher has taken over — leave the rest to it.
-                    if (!isCurrent()) return;
+                    if (!isCurrent()) {
+                        await report('failed');
+                        return;
+                    }
 
                     const fileName = path.basename(filePath);
                     const subboxId = fileIdMap.get(filePath)!;
@@ -2258,6 +2349,7 @@ ipcMain.handle(
                                 // Already on server — count as uploaded
                             } else {
                                 console.error(`Failed to upload ${fileName}:`, err);
+                                failed++;
                                 sendProgress({
                                     currentFile: fileName,
                                     phase: 'error',
@@ -2265,15 +2357,27 @@ ipcMain.handle(
                                     total: missingFiles.length,
                                     uploaded,
                                 });
+                                void report('running');
                                 continue;
                             }
                         }
 
                         knownPresentIds.add(subboxId);
                         uploaded++;
+                        bytesSent += fileContents.length;
+                        void report('running');
                     } finally {
                         inFlightUploadIds.delete(subboxId);
                     }
+                }
+                await report(uploaded === 0 && failed > 0 ? 'failed' : 'done');
+                if (skippedFiles.length && uploadId) {
+                    await reportUploadJob({
+                        pymixAuth,
+                        pymixUrl,
+                        summary: { unreadable: skippedFiles.slice(0, 20) },
+                        uploadId,
+                    });
                 }
 
                 sendProgress({
@@ -2546,6 +2650,7 @@ const DROP_INTENT_TIMEOUT_MS = 30_000;
 // ── Beats for a watch-folder upload (subbox-workspace#119) ─────────────────
 
 const sendWatchBeatsIntent = (args: {
+    account: { serverId?: string; username?: string };
     pymixAuth: PymixAuth;
     pymixUrl: string;
     tracks: Array<{ fileName: string; path: string; subboxId: string }>;
@@ -2554,6 +2659,7 @@ const sendWatchBeatsIntent = (args: {
     return new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, DROP_INTENT_TIMEOUT_MS);
         void startUploadBeats({
+            account: args.account,
             onIntent: () => {
                 clearTimeout(timer);
                 resolve();
@@ -2574,11 +2680,13 @@ ipcMain.handle(
             files: Array<{ path: string; watchPath: string }>;
             pymixUrl: string;
             serverId?: string;
+            /** The drop's upload job (#119): the ids are named to it, beats or not. */
+            uploadId?: null | string;
             username: string;
         },
-    ): Promise<null | { named: number }> => {
-        const { files, pymixUrl, serverId, username } = args;
-        if (!files.length || !beatsSupported()) return null;
+    ): Promise<null | { beats: boolean; named: number }> => {
+        const { files, pymixUrl, serverId, uploadId, username } = args;
+        if (!files.length) return null;
         const tracks: BeatsTrack[] = [];
         const watchPaths: Record<string, string> = {};
         const seen = new Set<string>();
@@ -2590,28 +2698,42 @@ ipcMain.handle(
                 // Unreadable tags: pymix will say the same when it stages it.
             }
             // Two dropped copies of one tagged file: the second gets an id of its own on the
-            // server, so it isn't analysed here.
+            // server, so it isn't named or analysed here.
             if (subboxId && seen.has(subboxId)) continue;
             subboxId ??= randomUUID();
             seen.add(subboxId);
             tracks.push({ path: f.path, subboxId });
             watchPaths[subboxId] = f.watchPath;
         }
+        const pymixAuth = createPymixAuth({ pymixUrl, serverId, username });
+        // Named whether or not the app can find their beats: the upload job counts its
+        // later stages over these ids, and staging gives each file its id.
+        await nameUploadTracks({
+            pymixAuth,
+            pymixUrl,
+            tracks: tracks.map((t) => ({
+                subbox_id: t.subboxId,
+                watch_path: watchPaths[t.subboxId],
+            })),
+            uploadId,
+        });
+        if (!beatsSupported()) return { beats: false, named: tracks.length };
         let accepted = false;
         await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, DROP_INTENT_TIMEOUT_MS);
             void startUploadBeats({
+                account: { serverId, username },
                 onIntent: (ok) => {
                     accepted = ok;
                     clearTimeout(timer);
                     resolve();
                 },
-                pymixAuth: createPymixAuth({ pymixUrl, serverId, username }),
+                pymixAuth,
                 pymixUrl,
                 tracks,
                 watchPaths,
             });
         });
-        return accepted ? { named: tracks.length } : null;
+        return { beats: accepted, named: tracks.length };
     },
 );

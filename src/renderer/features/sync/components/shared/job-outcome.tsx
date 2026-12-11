@@ -7,6 +7,8 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 
 interface JobOutcomeProps {
+    /** `start` on a left-aligned page (the upload job page); centred elsewhere. */
+    align?: 'center' | 'start';
     progress?: ImportProgress | null;
     /** Where the import came from, for its Undo: "3 playlists updated from Rekordbox". */
     source?: 'Rekordbox' | 'Serato';
@@ -20,22 +22,23 @@ interface JobOutcomeProps {
  * failure text stays with the screens: what to *do* about a failed import differs
  * per flow, and that judgement is not this component's to make.
  */
-export const JobOutcome = ({ progress, source }: JobOutcomeProps) => {
+export const JobOutcome = ({ align = 'center', progress, source }: JobOutcomeProps) => {
+    const ta = align === 'center' ? 'center' : undefined;
     const work = describeJobWork(progress);
     const undoBatch = source ? progress?.trash_batch_id : null;
     if (work.length === 0 && !progress?.warnings && !undoBatch) return null;
 
     return (
-        <Stack align="center" gap={2}>
+        <Stack align={align === 'center' ? 'center' : 'flex-start'} gap={2}>
             {work.map((line) => (
-                <Text key={line} size="sm" ta="center">
+                <Text key={line} size="sm" ta={ta}>
                     {line}
                 </Text>
             ))}
             {/* A job can succeed and still not have done everything asked of it.
                 Nothing else on these screens would show that. */}
             {progress?.warnings && (
-                <Text c="dimmed" size="sm" ta="center">
+                <Text c="dimmed" size="sm" ta={ta}>
                     {progress.warnings}
                 </Text>
             )}

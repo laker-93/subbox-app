@@ -458,6 +458,13 @@ export const queryKeys: Record<
     trash: {
         root: (serverId: string) => [serverId, 'trash'] as const,
     },
+    // Upload jobs (subbox-workspace#119): the list, and one upload.
+    uploadJobs: {
+        detail: (serverId: string, uploadId: string) =>
+            [serverId, 'upload-jobs', 'detail', uploadId] as const,
+        list: (serverId: string) => [serverId, 'upload-jobs', 'list'] as const,
+        root: (serverId: string) => [serverId, 'upload-jobs'] as const,
+    },
     users: {
         list: (serverId: string, query?: UserListQuery) => {
             if (query) return [serverId, 'users', 'list', query] as const;

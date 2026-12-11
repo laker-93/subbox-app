@@ -186,6 +186,11 @@ export enum TableColumn {
     DURATION = 'duration',
     GENRE = 'genres',
     GENRE_BADGE = 'genreBadge',
+    // Subbox: Grid fixes' own columns (subbox-workspace#119), only in that table.
+    GRID_ACTIONS = 'gridActions',
+    GRID_CHANGE = 'gridChange',
+    GRID_CHECKED = 'gridChecked',
+    GRID_STATUS = 'gridStatus',
     ID = 'id',
     IMAGE = 'imageUrl',
     LAST_PLAYED = 'lastPlayedAt',

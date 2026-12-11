@@ -963,6 +963,110 @@ export type DjTrackSummary = z.infer<typeof djTrackSummary>;
 export type GridCorrection = z.infer<typeof gridCorrection>;
 export type GridCorrections = z.infer<typeof gridCorrections>;
 
+// --- Upload jobs (subbox-workspace#119 UI items 2 + 4) ---
+
+// One upload, whatever it came from, and where each of its four stages is, counted over
+// its own tracks by pymix (routers/uploads.py). Kept loose (`passthrough`, nullish) so a
+// newer pymix adding a field doesn't make an older client drop the whole response.
+const uploadStageState = z.enum(['done', 'failed', 'running', 'skipped', 'waiting']);
+
+const uploadStageBase = {
+    done: z.number(),
+    error: z.string().nullish(),
+    failed: z.number().optional(),
+    state: uploadStageState,
+    total: z.number(),
+};
+
+const uploadJob = z.object({
+    created_at: z.number(),
+    finished_at: z.number().nullish(),
+    label: z.string().nullish(),
+    problems: z.boolean().optional(),
+    source: z.enum(['files', 'rekordbox', 'serato', 'watch']),
+    stages: z.object({
+        beats: z.object(uploadStageBase),
+        grids: z.object({
+            ...uploadStageBase,
+            added: z.number().optional(),
+            fixed: z.number().optional(),
+            not_checked: z.number().optional(),
+            to_check: z.number().optional(),
+            unchanged: z.number().optional(),
+        }),
+        library: z.object({
+            ...uploadStageBase,
+            // The import job, as /beets/import/progress words it (job-envelope.ts).
+            job: z
+                .object({
+                    in_progress: z.boolean(),
+                    job_id: z.string(),
+                    kept_edits: z.record(z.string(), z.number()).nullish(),
+                    n_tracks_to_process: z.number().optional(),
+                    phase: z.string().nullish(),
+                    phase_n_processed: z.number().optional(),
+                    phase_n_total: z.number().optional(),
+                    phases: z.array(jobPhase).nullish(),
+                    reason: z.string().optional(),
+                    result: z.boolean().nullish(),
+                    trash_batch_id: z.string().nullish(),
+                    warnings: z.string().nullish(),
+                })
+                .nullish(),
+        }),
+        upload: z.object({
+            ...uploadStageBase,
+            bytes_done: z.number().optional(),
+            bytes_total: z.number().optional(),
+            error_kind: z.string().nullish(),
+        }),
+    }),
+    state: z.enum(['done', 'running']),
+    summary: z.record(z.string(), z.any()).nullish(),
+    tracks: z.number(),
+    updated_at: z.number(),
+    upload_id: z.string(),
+});
+
+const uploadJobList = z.object({ uploads: z.array(uploadJob) });
+
+const uploadTransfer = z.object({
+    bytes_sent: z.number().optional(),
+    bytes_total: z.number().optional(),
+    error: z.string().optional(),
+    error_kind: z.string().optional(),
+    files_failed: z.number().optional(),
+    files_sent: z.number().optional(),
+    files_total: z.number().optional(),
+    state: z.enum(['done', 'failed', 'running', 'skipped']).optional(),
+});
+
+const createUploadJobParameters = z.object({
+    label: z.string().optional(),
+    source: z.enum(['files', 'rekordbox', 'serato', 'watch']),
+    transfer: uploadTransfer.optional(),
+    upload_id: z.string().optional(),
+});
+
+const updateUploadJobParameters = z.object({
+    import_job_id: z.string().optional(),
+    label: z.string().optional(),
+    summary: z.record(z.string(), z.any()).optional(),
+    transfer: uploadTransfer.optional(),
+});
+
+const uploadJobTracksParameters = z.object({
+    tracks: z.array(z.object({ subbox_id: z.string(), watch_path: z.string().optional() })),
+});
+
+const uploadJobCreated = z.object({ upload_id: z.string() });
+
+export type UploadJob = z.infer<typeof uploadJob>;
+export type UploadJobList = z.infer<typeof uploadJobList>;
+export type UploadJobSource = UploadJob['source'];
+export type UploadJobStage = UploadJob['stages'][keyof UploadJob['stages']];
+export type UploadJobTransfer = z.infer<typeof uploadTransfer>;
+
 // --- The user's own settings (subbox-app#236, pymix#268) ---
 
 // design-dj-ui §5.7: DJ mode hides or shows the DJ surfaces, and nothing else reads it.
@@ -989,6 +1093,7 @@ export const pymixType = {
         create: createParameters,
         createPlaylistFolder: createPlaylistFolderParameters,
         createPlaylistInFolder: createPlaylistInFolderParameters,
+        createUploadJob: createUploadJobParameters,
         deleteDuplicates: deleteParameters,
         deletePlaylistNodes: deletePlaylistNodesParameters,
         deleteSong: deleteSongParameters,
@@ -1014,7 +1119,9 @@ export const pymixType = {
         syncTracks: syncTracksParameters,
         trashRestoreProgress: trashRestoreProgressParameters,
         updatePlaylistNode: updatePlaylistNodeParameters,
+        updateUploadJob: updateUploadJobParameters,
         updateUserSettings: updateUserSettingsParameters,
+        uploadJobTracks: uploadJobTracksParameters,
         wishlistBulkCreate: wishlistBulkCreateParameters,
         wishlistCreate: wishlistCreateParameters,
         wishlistMatchMetadata: wishlistMatchMetadataParameters,
@@ -1058,6 +1165,9 @@ export const pymixType = {
         trashPurged,
         trashRestored,
         trashRestoreProgress,
+        uploadJob,
+        uploadJobCreated,
+        uploadJobList,
         userSettings,
         wishlistBulkCreateResponse,
         wishlistDeleteResponse,

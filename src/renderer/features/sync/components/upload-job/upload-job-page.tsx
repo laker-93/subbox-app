@@ -1,0 +1,582 @@
+import { type ReactNode, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router';
+
+import { urlConfig } from '/@/renderer/config/url-config';
+import {
+    formatBytes,
+    ImportStalled,
+    JobOutcome,
+    SyncFlow,
+    SyncLoading,
+} from '/@/renderer/features/sync/components/shared';
+import { useDropRun } from '/@/renderer/features/sync/store/drop-upload-store';
+import { gridSummary, useUploadJob } from '/@/renderer/features/sync/store/upload-jobs-store';
+import {
+    startRekordboxUpload,
+    startSeratoUpload,
+    type UploadRun,
+    useUploadRunFor,
+} from '/@/renderer/features/sync/store/upload-run-store';
+import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
+import { queryClient } from '/@/renderer/lib/react-query';
+import { AppRoute } from '/@/renderer/router/routes';
+import { useCurrentServerWithCredential, useSetAppMode } from '/@/renderer/store';
+import { type UploadJob } from '/@/shared/api/pymix/pymix-types';
+import { Button } from '/@/shared/components/button/button';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { Paper } from '/@/shared/components/paper/paper';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Text } from '/@/shared/components/text/text';
+
+// Subbox-only (subbox-workspace#119 UI items 2 + 4): one page per upload, whatever its source.
+// A row per stage, each waiting / running / done / failed, with its own count and error. pymix
+// counts every stage over the upload's own tracks (routers/uploads.py), so the page reads the
+// same after leaving it or restarting the app. While this app is still sending the files, the
+// transfer's counts come from the app itself, which has them first.
+
+type StageState = 'done' | 'failed' | 'running' | 'skipped' | 'waiting';
+
+export const SOURCE_LABELS: Record<UploadJob['source'], string> = {
+    files: 'Files',
+    rekordbox: 'Rekordbox',
+    serato: 'Serato',
+    watch: 'Watched folder',
+};
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export const Bar = ({ done, total }: { done: number; total: number }) => (
+    <div
+        aria-valuemax={total}
+        aria-valuemin={0}
+        aria-valuenow={done}
+        role="progressbar"
+        style={{
+            background: 'var(--theme-colors-border)',
+            borderRadius: 2,
+            height: 4,
+            overflow: 'hidden',
+            width: '100%',
+        }}
+    >
+        <div
+            style={{
+                background: 'var(--theme-colors-primary-filled)',
+                height: '100%',
+                transition: 'width 0.4s ease',
+                width: `${total ? Math.min(100, (done / total) * 100) : 0}%`,
+            }}
+        />
+    </div>
+);
+
+export const StageIcon = ({ state }: { state: StageState }) => {
+    if (state === 'running') return <Spinner size={14} />;
+    if (state === 'done') return <Icon color="success" icon="check" size="sm" />;
+    if (state === 'failed') return <Icon color="error" icon="xCircle" size="sm" />;
+    if (state === 'skipped') return <Icon color="muted" icon="minus" size="sm" />;
+    return <Icon color="muted" icon="duration" size="sm" />;
+};
+
+const STATE_WORD: Record<StageState, string> = {
+    done: 'Done',
+    failed: 'Failed',
+    running: '',
+    skipped: 'Skipped',
+    waiting: 'Waiting',
+};
+
+const StageRow = ({
+    bar,
+    children,
+    count,
+    error,
+    name,
+    state,
+    testId,
+}: {
+    bar?: { done: number; total: number };
+    children?: ReactNode;
+    count?: string;
+    error?: null | string;
+    name: string;
+    state: StageState;
+    testId: string;
+}) => (
+    <Stack data-state={state} data-testid={`upload-stage-${testId}`} gap={4} w="100%">
+        <Group gap="xs" justify="space-between" wrap="nowrap">
+            <Group gap="xs" wrap="nowrap">
+                <StageIcon state={state} />
+                <Text fw={600} size="sm">
+                    {name}
+                </Text>
+            </Group>
+            <Text c={state === 'failed' ? 'red' : 'dimmed'} size="sm" ta="right">
+                {count ?? STATE_WORD[state]}
+            </Text>
+        </Group>
+        {bar && state !== 'skipped' && <Bar done={bar.done} total={bar.total} />}
+        {error && (
+            <Text c={state === 'failed' ? 'red' : 'yellow'} size="xs">
+                {error}
+            </Text>
+        )}
+        {children}
+    </Stack>
+);
+
+const ofN = (done: number, total: number) => (total ? `${done} of ${total}` : undefined);
+
+const TRANSFER_PHASE: Record<string, string> = {
+    checking: 'Checking your library…',
+    identifying: 'Reading your crates…',
+    mapping: 'Matching with your library…',
+    'mapping-metadata': 'Tagging the uploaded files…',
+    matching: 'Matching with your library…',
+};
+
+/** "storage limit exceeded" → "Storage limit exceeded." */
+const sentence = (text: string) => {
+    const t = text.trim();
+    if (!t) return t;
+    return `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
+};
+
+/** What a failed transfer means, in the words of the flow that hit it. */
+const UploadError = ({ kind, text }: { kind?: null | string; text?: null | string }) => {
+    if (kind === 'storage') {
+        return (
+            <Text c="red" size="xs">
+                {sentence(text || 'Your library is full')} To get more storage, ask on our{' '}
+                <Text
+                    c="blue"
+                    component="a"
+                    href={urlConfig.discord}
+                    rel="noopener noreferrer"
+                    size="xs"
+                    target="_blank"
+                >
+                    Discord
+                </Text>
+                .
+            </Text>
+        );
+    }
+    if (kind === 'forbidden') {
+        return (
+            <Text c="red" size="xs">
+                This account can’t upload. Request an invite to upload your own music.
+            </Text>
+        );
+    }
+    if (kind === 'tagging') {
+        return (
+            <Text c="red" size="xs">
+                Your tracks were uploaded, but the server couldn’t finish preparing them: {text}
+            </Text>
+        );
+    }
+    return text ? (
+        <Text c="red" size="xs">
+            {text}
+        </Text>
+    ) : null;
+};
+
+const SummaryLines = ({ job }: { job: UploadJob }) => {
+    const s = (job.summary ?? {}) as Record<string, any>;
+    const lines: Array<{ dim?: boolean; text: string; warn?: boolean }> = [];
+    const libraryDone = job.stages.library.done;
+    if (typeof s.found === 'number') {
+        lines.push({
+            dim: true,
+            text: `${plural(s.found, 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
+        });
+    }
+    if (typeof s.uploaded === 'number')
+        lines.push({ text: `${plural(s.uploaded, 'track')} uploaded` });
+    if (s.already > 0) lines.push({ dim: true, text: `${s.already} already in your library` });
+    if (!['skipped', 'waiting'].includes(job.stages.library.state)) {
+        lines.push({ text: `${plural(libraryDone, 'track')} added to your library` });
+    }
+    const listed = (n: number, label: string, names?: string[]) => {
+        if (!n) return;
+        lines.push({ text: `${plural(n, 'track')} ${label}`, warn: true });
+        for (const name of names ?? []) lines.push({ dim: true, text: name });
+        if (names && n > names.length)
+            lines.push({ dim: true, text: `…and ${n - names.length} more` });
+    };
+    listed(s.failed, 'couldn’t be uploaded', s.failed_names);
+    listed(s.missing, 'not found on this computer', s.missing_names);
+    listed(s.untagged, 'uploaded but not tagged, so not added', s.untagged_names);
+    listed(s.dropped, 'in the XML had no usable title', s.dropped_names);
+    if (s.skipped > 0) {
+        lines.push({ text: `${plural(s.skipped, 'file')} skipped (not audio)`, warn: true });
+        for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });
+    }
+    if (s.unreadable?.length) {
+        lines.push({ text: `${plural(s.unreadable.length, 'file')} couldn’t be read`, warn: true });
+    }
+    if (!lines.length) return null;
+    return (
+        <Stack data-testid="upload-summary" gap={2}>
+            {lines.map((l, i) => (
+                <Text
+                    c={l.warn ? 'yellow' : l.dim ? 'dimmed' : undefined}
+                    key={`${i}-${l.text}`}
+                    size={l.dim && i > 0 && lines[i - 1].warn ? 'xs' : 'sm'}
+                >
+                    {l.text}
+                </Text>
+            ))}
+        </Stack>
+    );
+};
+
+/** A synthesized job for the moment between starting an upload and pymix's first answer. */
+const pendingJob = (
+    uploadId: string,
+    run: null | UploadRun,
+    source?: UploadJob['source'],
+): UploadJob => ({
+    created_at: Date.now() / 1000,
+    label: null,
+    source: run?.format ?? source ?? 'files',
+    stages: {
+        beats: { done: 0, state: 'waiting', total: 0 },
+        grids: { done: 0, state: 'waiting', total: 0 },
+        library: { done: 0, state: 'waiting', total: 0 },
+        upload: { done: 0, state: 'running', total: 0 },
+    },
+    state: 'running',
+    tracks: 0,
+    updated_at: Date.now() / 1000,
+    upload_id: uploadId,
+});
+
+export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; uploadId: string }) => {
+    const navigate = useNavigate();
+    const setAppMode = useSetAppMode();
+    const server = useCurrentServerWithCredential();
+    const query = useUploadJob(uploadId);
+    const run = useUploadRunFor(uploadId);
+    const dropAny = useDropRun();
+    const drop = dropAny?.uploadId === uploadId ? dropAny : null;
+
+    // The library changed: the track lists show the new tracks.
+    const libraryState = query.data?.stages.library.state;
+    const lastLibraryState = useRef(libraryState);
+    useEffect(() => {
+        if (libraryState === 'done' && lastLibraryState.current !== 'done' && server?.id) {
+            invalidateTrackLists(queryClient, server.id);
+        }
+        lastLibraryState.current = libraryState;
+    }, [libraryState, server?.id]);
+
+    if (query.data === null) {
+        return (
+            <SyncFlow onBack={onBack} title="Import">
+                <Text c="dimmed" size="sm">
+                    This import isn’t on the server any more.
+                </Text>
+            </SyncFlow>
+        );
+    }
+    // Not answered yet: an upload this app is starting shows its first row at once; any other
+    // waits for pymix rather than showing made-up stages.
+    if (query.data === undefined && !run && !drop) {
+        return <SyncLoading label="Loading the import…" />;
+    }
+    const job = query.data ?? pendingJob(uploadId, run, drop ? 'files' : undefined);
+    const { beats, grids, library, upload } = job.stages;
+
+    // ── Upload row: the app's own counts while it is sending.
+    let uploadState = upload.state as StageState;
+    let uploadDone = upload.done;
+    let uploadTotal = upload.total;
+    let bytesDone = upload.bytes_done ?? 0;
+    let bytesTotal = upload.bytes_total ?? 0;
+    let transferNote: null | string = null;
+    let active: string[] = [];
+    if (run?.step === 'uploading') {
+        uploadState = 'running';
+        const p = run.progress;
+        if (run.sent) {
+            uploadDone = run.sent.done;
+            uploadTotal = run.sent.total;
+            bytesDone = run.sent.bytesSent ?? bytesDone;
+            bytesTotal = run.sent.bytesTotal ?? bytesTotal;
+        }
+        if (p?.phase === 'uploading' && p.total > 0) {
+            active = p.activeTracks ?? [];
+        } else if (p) {
+            transferNote =
+                p.phase === 'mapping-metadata' && p.total
+                    ? `Tagging the uploaded files: ${Math.floor(p.uploaded)} of ${p.total}`
+                    : (TRANSFER_PHASE[p.phase] ?? null);
+        } else {
+            transferNote = 'Getting ready…';
+        }
+    } else if (drop && (drop.phase === 'uploading' || drop.phase === 'checking')) {
+        uploadState = 'running';
+        uploadDone = drop.uploaded;
+        uploadTotal = drop.total;
+        bytesDone = drop.bytesUploaded;
+        bytesTotal = drop.bytesTotal;
+        active = drop.activeFiles;
+        if (drop.phase === 'checking') transferNote = 'Getting ready…';
+    }
+    const sizeNote = bytesTotal ? ` (${formatBytes(bytesDone)} of ${formatBytes(bytesTotal)})` : '';
+    const uploadCount =
+        uploadState === 'skipped'
+            ? 'Nothing to send'
+            : uploadTotal
+              ? `${uploadDone} of ${uploadTotal}${sizeNote}`
+              : undefined;
+
+    // ── Add to library: tracks counted in, or the import's own pass while it has no tracks.
+    const libJob = library.job;
+    const libCount =
+        library.total > 0
+            ? ofN(library.done, library.total)
+            : libJob?.phase_n_total
+              ? ofN(libJob.phase_n_processed ?? 0, libJob.phase_n_total)
+              : undefined;
+    const libPhase =
+        library.state === 'running' && libJob?.phase
+            ? {
+                  applying_metadata: 'Applying cue points and metadata',
+                  complete: 'Finishing up',
+                  importing_audio: 'Importing into your library',
+                  mapping_ids: 'Linking tracks to your library',
+              }[libJob.phase]
+            : library.state === 'waiting' &&
+                (job.source === 'files' || job.source === 'watch') &&
+                upload.state === 'done'
+              ? 'Waiting for Sub-box to pick the files up (usually under a minute)'
+              : null;
+
+    // ── Beats: found on this computer, or left to the server.
+    const notStarted = upload.state === 'failed' && library.state === 'skipped';
+    const beatsCount =
+        beats.state === 'skipped'
+            ? notStarted
+                ? 'Not started'
+                : 'On the server'
+            : beats.total
+              ? ofN(beats.done, beats.total)
+              : undefined;
+
+    // ── Grids: X of N, then what the checks did.
+    const gridsDoneLine = grids.state === 'done' ? gridSummary(grids) : undefined;
+    const gridsCount =
+        grids.state === 'skipped'
+            ? notStarted
+                ? 'Not started'
+                : 'Not checked'
+            : (gridsDoneLine ?? ofN(grids.done, grids.total));
+
+    const finished = job.state === 'done' && uploadState !== 'running';
+    const failedAt = [library.state, upload.state].includes('failed');
+
+    // ── What a failure offers, while this app still has the run that hit it.
+    const tracksAreSafe =
+        run?.step === 'done' &&
+        !!run.error &&
+        (run.importProgress?.phase === 'applying_metadata' ||
+            run.importProgress?.phase === 'mapping_ids');
+    const canFinish =
+        run &&
+        (run.step === 'tagging-failed' ||
+            tracksAreSafe ||
+            (run.step === 'done' && !!run.error && run.importProgress?.finishable));
+    const canRetry =
+        run &&
+        (run.step === 'upload-failed' ||
+            run.step === 'upload-error' ||
+            (run.step === 'done' && !!run.error));
+    const retry = (finish: boolean) => {
+        if (!run || !server) return;
+        if (run.format === 'rekordbox') {
+            void startRekordboxUpload(
+                finish ? { ...run.request, metadataOnly: true } : run.request,
+                server,
+            );
+        } else {
+            void startSeratoUpload(
+                finish ? { ...run.request, cratesOnly: true } : run.request,
+                server,
+            );
+        }
+    };
+    const stoppedNote = upload.error_kind === 'stopped' && upload.state === 'failed';
+
+    const when = new Date(job.created_at * 1000).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
+
+    return (
+        <SyncFlow
+            onBack={onBack}
+            overflow="auto"
+            subtitle={
+                <Text c="dimmed" data-testid="upload-job-subtitle" size="sm">
+                    {[SOURCE_LABELS[job.source], job.label, when].filter(Boolean).join(' · ')}
+                </Text>
+            }
+            title={
+                finished
+                    ? job.problems || failedAt
+                        ? 'Done, with problems'
+                        : 'Done'
+                    : 'Importing…'
+            }
+        >
+            <Paper data-testid="upload-job" p="md" withBorder>
+                <Stack gap="md">
+                    <StageRow
+                        bar={uploadTotal ? { done: uploadDone, total: uploadTotal } : undefined}
+                        count={uploadCount}
+                        name="Upload"
+                        state={uploadState}
+                        testId="upload"
+                    >
+                        {transferNote && (
+                            <Text c="dimmed" size="xs">
+                                {transferNote}
+                            </Text>
+                        )}
+                        {active.slice(0, 3).map((name) => (
+                            <Text c="dimmed" key={name} size="xs" truncate>
+                                {name}
+                            </Text>
+                        ))}
+                        {uploadState === 'failed' && (
+                            <UploadError kind={upload.error_kind} text={upload.error} />
+                        )}
+                        {uploadState !== 'failed' && upload.error && (
+                            <Text c="yellow" size="xs">
+                                {upload.error}
+                            </Text>
+                        )}
+                    </StageRow>
+                    <StageRow
+                        bar={
+                            library.total ? { done: library.done, total: library.total } : undefined
+                        }
+                        count={library.state === 'skipped' ? 'Not started' : libCount}
+                        error={library.error}
+                        name="Add to library"
+                        state={library.state}
+                        testId="library"
+                    >
+                        {libPhase && (
+                            <Text c="dimmed" size="xs">
+                                {libPhase}
+                            </Text>
+                        )}
+                        {run?.step === 'importing' && <ImportStalled movedAt={run.importMovedAt} />}
+                    </StageRow>
+                    <StageRow
+                        bar={beats.total ? { done: beats.done, total: beats.total } : undefined}
+                        count={beatsCount}
+                        error={beats.error}
+                        name="Find beats"
+                        state={beats.state}
+                        testId="beats"
+                    >
+                        {beats.state !== 'skipped' && (
+                            <Text c="dimmed" size="xs">
+                                On this computer
+                            </Text>
+                        )}
+                    </StageRow>
+                    <StageRow
+                        bar={
+                            grids.total && grids.state !== 'done'
+                                ? { done: grids.done, total: grids.total }
+                                : undefined
+                        }
+                        count={gridsCount}
+                        error={grids.error}
+                        name="Check grids"
+                        state={grids.state}
+                        testId="grids"
+                    >
+                        {(grids.done > 0 || grids.state === 'done') &&
+                            grids.state !== 'skipped' && (
+                                <Group>
+                                    <Button
+                                        data-testid="upload-open-grid-fixes"
+                                        onClick={() => {
+                                            setAppMode('library');
+                                            navigate(AppRoute.DJ_GRID_FIXES);
+                                        }}
+                                        size="xs"
+                                        variant="outline"
+                                    >
+                                        Open grid fixes
+                                    </Button>
+                                </Group>
+                            )}
+                    </StageRow>
+                </Stack>
+            </Paper>
+
+            {stoppedNote && (
+                <Text c="dimmed" size="sm">
+                    The app closed or lost its connection while sending. Start the upload again:
+                    files already sent are skipped.
+                </Text>
+            )}
+
+            <SummaryLines job={job} />
+            {libJob && !libJob.in_progress && (
+                <JobOutcome
+                    align="start"
+                    progress={{
+                        in_progress: false,
+                        n_tracks_processed: library.done,
+                        n_tracks_to_process: library.total,
+                        percentage_complete: 100,
+                        phase: (libJob.phase ?? null) as never,
+                        phases: libJob.phases,
+                        reason: libJob.reason ?? '',
+                        result: !!libJob.result,
+                        trash_batch_id: libJob.trash_batch_id,
+                        warnings: libJob.warnings,
+                    }}
+                    source={
+                        job.source === 'rekordbox'
+                            ? 'Rekordbox'
+                            : job.source === 'serato'
+                              ? 'Serato'
+                              : undefined
+                    }
+                />
+            )}
+
+            {(canFinish || canRetry) && (
+                <Group>
+                    {canFinish && (
+                        <Button onClick={() => retry(true)} size="sm" variant="filled">
+                            Finish Import
+                        </Button>
+                    )}
+                    {canRetry && (
+                        <Button
+                            onClick={() => retry(false)}
+                            size="sm"
+                            variant={canFinish ? 'default' : 'filled'}
+                        >
+                            {canFinish ? 'Upload again' : 'Retry'}
+                        </Button>
+                    )}
+                </Group>
+            )}
+        </SyncFlow>
+    );
+};

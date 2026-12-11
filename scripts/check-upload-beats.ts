@@ -36,8 +36,10 @@ function pymix(answer: (route: string, body: any) => any) {
     const calls: Array<{ body: any; route: string }> = [];
     return {
         calls,
-        post: async (route: string, body: unknown) => {
+        post: async (route: string, body: any) => {
             calls.push({ body, route });
+            // A pymix with the release route hands undecodable tracks back to the server.
+            if (route.endsWith('/release')) return { released: body.subbox_ids.length };
             return answer(route, body);
         },
     };
@@ -71,7 +73,12 @@ async function main(): Promise<void> {
         assert.deepEqual(seen.at(-1), { done: 60, finished: true, total: 60 });
         assert.equal(server.calls[0].route, '/analysis/beats/intent');
         assert.equal(server.calls[0].body.subbox_ids.length, 60);
-        const batches = server.calls.slice(1);
+        // The track that couldn't be analysed is handed back to the server at the end.
+        assert.deepEqual(server.calls.at(-1), {
+            body: { subbox_ids: ['id-3'] },
+            route: '/analysis/beats/release',
+        });
+        const batches = server.calls.slice(1, -1);
         // The first result doesn't wait for others.
         assert.equal(batches[0].body.tracks.length, 1);
         assert.ok(batches.every((c) => c.body.tracks.length <= 25));

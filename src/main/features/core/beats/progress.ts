@@ -13,6 +13,8 @@ export interface BeatsProgress {
 const runs = new Map<number, { done: number; finished: boolean; total: number }>();
 let nextRun = 0;
 let state: BeatsProgress = { done: 0, running: false, total: 0 };
+// Which count this is: a new one starts when a run begins after the last one ended.
+let count = 0;
 
 const broadcast = () => {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -37,7 +39,10 @@ const recompute = () => {
 export function trackBeatsRun(
     total: number,
 ): (p: { done: number; finished: boolean; total: number }) => void {
-    if (![...runs.values()].some((r) => !r.finished)) runs.clear();
+    if (![...runs.values()].some((r) => !r.finished)) {
+        runs.clear();
+        count += 1;
+    }
     const id = nextRun++;
     runs.set(id, { done: 0, finished: false, total });
     recompute();
@@ -47,5 +52,8 @@ export function trackBeatsRun(
         recompute();
     };
 }
+
+/** Where the beats are now, and which count it is (for the quit prompt, upload-quit-guard.ts). */
+export const beatsProgress = (): BeatsProgress & { count: number } => ({ ...state, count });
 
 ipcMain.handle('beats:progress', () => state);

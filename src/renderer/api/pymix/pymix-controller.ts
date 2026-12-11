@@ -10,6 +10,7 @@ import {
     PlaylistTree,
     pymixType,
     UpdatePlaylistNodeBody,
+    UploadJob,
     UserSettings,
 } from '/@/shared/api/pymix/pymix-types';
 
@@ -168,6 +169,25 @@ const djWriteResult = (res: { body: unknown; status: number }, fallback: string)
 };
 
 export const PymixController = {
+    // The restorable batches, newest first (#150; the Trash screen is #152).
+    // Upload jobs (subbox-workspace#119 UI items 2 + 4). Each returns null from a pymix
+    // without them (404), so an upload goes on without a job page there.
+    addUploadJobTracks: async (
+        args: PymixClientArgs & {
+            tracks: Array<{ subbox_id: string; watch_path?: string }>;
+            uploadId: string;
+        },
+    ): Promise<null | number> => {
+        const { baseUrl, signal, token, tracks, uploadId } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).addUploadJobTracks({
+            body: { tracks },
+            params: { uploadId },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to name the upload’s tracks');
+        return res.body.data.added;
+    },
+
     checkStorage: async (args: PymixClientArgs & StorageCheckArgs) => {
         const { baseUrl, query, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).storageCheck({ query });
@@ -224,6 +244,17 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    createUploadJob: async (
+        args: PymixClientArgs & { body: z.infer<typeof pymixType._parameters.createUploadJob> },
+    ): Promise<null | string> => {
+        const { baseUrl, body, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).createUploadJob({ body });
+        if (res.status === 403) throw new PymixUploadForbiddenError('upload music');
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to start the upload');
+        return res.body.data.upload_id;
     },
 
     deleteDuplicates: async (args: PymixClientArgs) => {
@@ -328,7 +359,6 @@ export const PymixController = {
         return res.body.data;
     },
 
-    // The restorable batches, newest first (#150; the Trash screen is #152).
     // What the grid analysis did to the user's grids (subbox-workspace#119), or null from a
     // pymix without the route (404).
     getGridCorrections: async (args: PymixClientArgs): Promise<GridCorrections | null> => {
@@ -413,6 +443,30 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    getUploadJob: async (
+        args: PymixClientArgs & { uploadId: string },
+    ): Promise<null | UploadJob> => {
+        const { baseUrl, signal, token, uploadId } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getUploadJob({
+            params: { uploadId },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the upload');
+        return res.body.data;
+    },
+
+    getUploadJobs: async (
+        args: PymixClientArgs & { limit?: number },
+    ): Promise<null | UploadJob[]> => {
+        const { baseUrl, limit, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getUploadJobs({
+            query: { limit },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the uploads');
+        return res.body.data.uploads;
     },
 
     // The user's own settings (#236), or null from a pymix without the route (404),
@@ -707,6 +761,20 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    updateUploadJob: async (
+        args: PymixClientArgs & {
+            body: z.infer<typeof pymixType._parameters.updateUploadJob>;
+            uploadId: string;
+        },
+    ): Promise<boolean> => {
+        const { baseUrl, body, signal, token, uploadId } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).updateUploadJob({
+            body,
+            params: { uploadId },
+        });
+        return res.status === 200;
     },
 
     // Changes only the settings named, and answers with all of them. `demo` gets a 403:
