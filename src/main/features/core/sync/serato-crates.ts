@@ -7,10 +7,14 @@ import {
     Crate,
     HotCue,
     HotCueType,
+    probeContainer,
+    Tempo,
     Track,
     UnsupportedContainerError,
     V2Encoder,
 } from 'tserato';
+
+import { readSeratoTagFrames, SeratoTagFrames } from './serato-tag-frames';
 
 // ── Reading a Serato library ────────────────────────────────────────────────
 //
@@ -536,23 +540,29 @@ const MAX_LOOPS = 4;
  * "can't carry cues" path along with the ones that really can't.
  */
 export function readTrackCues(trackPath: string): null | SeratoCueWire[] {
-    try {
-        return new V2Encoder().readCues(Track.fromPath(trackPath)).map((cue) => ({
-            end_ms: cue.end ?? null,
-            index: cue.index,
-            name: cue.name,
-            start_ms: cue.start,
-            type: cue.type === HotCueType.LOOP ? ('loop' as const) : ('cue' as const),
-        }));
-    } catch (err) {
-        // A container with no reader yet is not a warning: a real library is
-        // full of them and they sync perfectly well without cues. Anything
-        // else is a file that should have been readable and was not.
-        if (!(err instanceof UnsupportedContainerError)) {
-            console.warn(`[serato] could not read cues from ${path.basename(trackPath)}:`, err);
-        }
-        return null;
+    const frames = fastFrames(trackPath);
+    return frames ? cuesFromFrame(frames.markers2, trackPath) : readTrackCuesWithTserato(trackPath);
+}
+
+/**
+ * Both, from one read of the file: what the Serato import sends for every crate
+ * track (subbox-workspace#119 F3). Same answers as readTrackCues and readTrackGrid.
+ */
+export function readTrackCuesAndGrid(trackPath: string): {
+    beatgrid: null | SeratoBeatgridWire[];
+    cues: null | SeratoCueWire[];
+} {
+    const frames = fastFrames(trackPath);
+    if (!frames) {
+        return {
+            beatgrid: readTrackGridWithTserato(trackPath),
+            cues: readTrackCuesWithTserato(trackPath),
+        };
     }
+    return {
+        beatgrid: gridFromFrame(frames.beatgrid),
+        cues: cuesFromFrame(frames.markers2, trackPath),
+    };
 }
 
 /**
@@ -568,23 +578,68 @@ export function readTrackCues(trackPath: string): null | SeratoCueWire[] {
  * MP3 and FLAC, decided from the file's magic bytes -- see readTrackCues.
  */
 export function readTrackGrid(trackPath: string): null | SeratoBeatgridWire[] {
+    const frames = fastFrames(trackPath);
+    return frames ? gridFromFrame(frames.beatgrid) : readTrackGridWithTserato(trackPath);
+}
+
+/**
+ * An MP3's Serato frames read from its ID3v2 tag alone (./serato-tag-frames.ts), or
+ * null to read the file with tserato: not an MP3 (FLAC, including one behind an ID3
+ * tag, and every container tserato refuses), or a tag that reader leaves alone.
+ */
+function fastFrames(trackPath: string): null | SeratoTagFrames {
     try {
-        return new BeatgridEncoder().readBeatgrid(Track.fromPath(trackPath)).map((tempo) => ({
-            beats_till_next: tempo.beatsTillNext ?? null,
-            bpm: tempo.bpm ?? null,
-            // The frame stores seconds; everything either side of the wire is ms.
-            //
-            // Not rounded. Serato stores anchor positions as float32 seconds,
-            // which is finer than a whole millisecond, and rounding here moved
-            // every anchor of a real hand-gridded track by up to 0.49ms -- so a
-            // grid could not make the trip out and back unchanged. This is the
-            // client-side twin of laker-93/pymix#165, which fixed the same
-            // quantisation on the server's `position_ms: int`; the wire type and
-            // pymix's JSON schema have always said `number`, and only these two
-            // annotations disagreed. Inaudible drift, but byte-identity is far
-            // easier to keep than to re-establish.
-            position_ms: (tempo.position ?? 0) * 1000,
-        }));
+        if (probeContainer(trackPath).container !== 'MP3') return null;
+        return readSeratoTagFrames(trackPath);
+    } catch {
+        return null;
+    }
+}
+
+const toCueWire = (cue: HotCue): SeratoCueWire => ({
+    end_ms: cue.end ?? null,
+    index: cue.index,
+    name: cue.name,
+    start_ms: cue.start,
+    type: cue.type === HotCueType.LOOP ? ('loop' as const) : ('cue' as const),
+});
+
+const toGridWire = (tempo: Tempo): SeratoBeatgridWire => ({
+    beats_till_next: tempo.beatsTillNext ?? null,
+    bpm: tempo.bpm ?? null,
+    // The frame stores seconds; everything either side of the wire is ms.
+    //
+    // Not rounded. Serato stores anchor positions as float32 seconds,
+    // which is finer than a whole millisecond, and rounding here moved
+    // every anchor of a real hand-gridded track by up to 0.49ms -- so a
+    // grid could not make the trip out and back unchanged. This is the
+    // client-side twin of laker-93/pymix#165, which fixed the same
+    // quantisation on the server's `position_ms: int`; the wire type and
+    // pymix's JSON schema have always said `number`, and only these two
+    // annotations disagreed. Inaudible drift, but byte-identity is far
+    // easier to keep than to re-establish.
+    position_ms: (tempo.position ?? 0) * 1000,
+});
+
+/** readTrackCues the slow way, reading the whole file through tserato. */
+export function readTrackCuesWithTserato(trackPath: string): null | SeratoCueWire[] {
+    try {
+        return new V2Encoder().readCues(Track.fromPath(trackPath)).map(toCueWire);
+    } catch (err) {
+        // A container with no reader yet is not a warning: a real library is
+        // full of them and they sync perfectly well without cues. Anything
+        // else is a file that should have been readable and was not.
+        if (!(err instanceof UnsupportedContainerError)) {
+            console.warn(`[serato] could not read cues from ${path.basename(trackPath)}:`, err);
+        }
+        return null;
+    }
+}
+
+/** readTrackGrid the slow way, reading the whole file through tserato. */
+export function readTrackGridWithTserato(trackPath: string): null | SeratoBeatgridWire[] {
+    try {
+        return new BeatgridEncoder().readBeatgrid(Track.fromPath(trackPath)).map(toGridWire);
     } catch (err) {
         if (!(err instanceof UnsupportedContainerError)) {
             console.warn(
@@ -721,4 +776,29 @@ export function writeTrackGrid(
         }
     }
     return result;
+}
+
+/** tserato's own decode of a Markers2 frame, as its readCues runs it. */
+function cuesFromFrame(data: Buffer | null, trackPath: string): null | SeratoCueWire[] {
+    if (!data) return [];
+    try {
+        // `_decode` is private in tserato's types; readCues is exactly
+        // `Array.from(this._decode(data))` on the frame it found, which this already
+        // has. check-serato-tag-frames.ts pins that the two agree.
+        const encoder = new V2Encoder() as unknown as { _decode(d: Buffer): Iterable<HotCue> };
+        return Array.from(encoder._decode(data)).map(toCueWire);
+    } catch (err) {
+        console.warn(`[serato] could not read cues from ${path.basename(trackPath)}:`, err);
+        return null;
+    }
+}
+
+/** tserato's own decode of a BeatGrid frame: a malformed one is no grid, as readBeatgrid says. */
+function gridFromFrame(data: Buffer | null): SeratoBeatgridWire[] {
+    if (!data) return [];
+    try {
+        return new BeatgridEncoder()._decode(data).map(toGridWire);
+    } catch {
+        return [];
+    }
 }

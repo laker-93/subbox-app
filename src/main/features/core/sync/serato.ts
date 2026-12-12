@@ -33,8 +33,7 @@ import {
     DEFAULT_SERATO_FOLDER,
     nodeKey,
     readCrateTree,
-    readTrackCues,
-    readTrackGrid,
+    readTrackCuesAndGrid,
     resolveSeratoFolder,
     SeratoBeatgridWire,
     SeratoCueWire,
@@ -77,6 +76,9 @@ import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
 
 /** pymix's /tracks/presence rejects a batch larger than this. */
 const PRESENCE_CHUNK_SIZE = 1000;
+
+/** How often the identify pass reports its count: often enough to move, not one IPC a file. */
+const PROGRESS_EVERY_MS = 250;
 
 /** Simultaneous TUS uploads, matching the Rekordbox flow. */
 const UPLOAD_CONCURRENCY = 3;
@@ -254,6 +256,16 @@ handleKeepingAwake(
             throw new Error('none of the selected crates could be read from your Serato library');
         }
 
+        // Counted from here on: the job's page shows "Reading your tracks: 0 of N" at once
+        // rather than "Getting ready…" until the crates are sent (subbox-workspace#119 F3).
+        const allTrackPaths = Array.from(new Set(nodes.flatMap((n) => n.tracks)));
+        sendProgress({
+            currentTrack: '',
+            phase: 'identifying',
+            total: allTrackPaths.length,
+            uploaded: 0,
+        });
+
         // Step 1: the crates themselves. Flat at the zip root, which is the only
         // layout pymix's parse can see — see write-zip.ts.
         const subcrates = path.join(seratoFolder, 'SubCrates');
@@ -283,13 +295,6 @@ handleKeepingAwake(
         // Step 2: resolve every crate entry to a subbox_id, reading the tag off the
         // local file, or minting one in memory if it has none: nothing is written to
         // it (#221). This is the manifest — without it pymix has only the path.
-        const allTrackPaths = Array.from(new Set(nodes.flatMap((n) => n.tracks)));
-        sendProgress({
-            currentTrack: '',
-            phase: 'identifying',
-            total: allTrackPaths.length,
-            uploaded: 0,
-        });
 
         const dropped: Array<{ reason: string; trackName: string }> = [];
         const trackIdentities: Array<{
@@ -302,12 +307,20 @@ handleKeepingAwake(
         /** subbox_id → what was read off that file, for the upload pass below. */
         const identityById = new Map<string, CrateTrackIdentity>();
 
+        let reportedAt = 0;
         for (const [index, trackPath] of allTrackPaths.entries()) {
             // Reading a tag opens every file in the selection, which on a real
             // library is thousands of them. Report as we go: a phase that says
             // nothing until it finishes is indistinguishable from one that has hung
             // (laker-93/subbox-app#83).
-            if (index % 25 === 0) {
+            //
+            // And give the event loop a turn between files. The reads below are
+            // synchronous, in the main process: run back to back they held it for the
+            // whole pass, so none of these reports reached the window and the header's
+            // "Importing…" never appeared (subbox-workspace#119 F3).
+            await new Promise((resolve) => setImmediate(resolve));
+            if (Date.now() - reportedAt >= PROGRESS_EVERY_MS) {
+                reportedAt = Date.now();
                 sendProgress({
                     currentTrack: describeCrateTrack(trackPath),
                     phase: 'identifying',
@@ -341,13 +354,17 @@ handleKeepingAwake(
             // container tserato has no reader for, or unreadable) and pymix
             // should fall back to its own copy; an empty array means it can and
             // there are none.
-            const cues = readTrackCues(trackPath);
-            // The beat grid, asked for separately and for the same reason: a
-            // track can carry a grid and no cues, or cues and no grid. Note that
-            // an analysed-but-ungridded file returns [] here, not null -- the
-            // frame is present with no anchors in it, which is a reading, not a
-            // failure to read.
-            const beatgrid = readTrackGrid(trackPath);
+            //
+            // The beat grid, from the same read and for the same reason: a track
+            // can carry a grid and no cues, or cues and no grid. Note that an
+            // analysed-but-ungridded file returns [] here, not null -- the frame
+            // is present with no anchors in it, which is a reading, not a failure
+            // to read.
+            //
+            // One read of the tag for both. tserato read the whole file twice and
+            // decoded the cover art each time, ~1.35 s a track (subbox-workspace#119
+            // F3); see serato-tag-frames.ts.
+            const { beatgrid, cues } = readTrackCuesAndGrid(trackPath);
 
             // pymix keys the manifest on the path as stored in the crate, which is
             // exactly what tserato handed us. Two crate entries can share an id --

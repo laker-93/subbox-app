@@ -144,10 +144,15 @@ const ofN = (done: number, total: number) => (total ? `${done} of ${total}` : un
 
 const TRANSFER_PHASE: Record<string, string> = {
     checking: 'Checking your library…',
-    identifying: 'Reading your crates…',
+    identifying: 'Reading your tracks…',
     mapping: 'Matching with your library…',
     'mapping-metadata': 'Tagging the uploaded files…',
     matching: 'Matching with your library…',
+};
+
+const COUNTED_PHASE: Record<string, string> = {
+    identifying: 'Reading your tracks',
+    'mapping-metadata': 'Tagging the uploaded files',
 };
 
 /** "storage limit exceeded" → "Storage limit exceeded." */
@@ -325,9 +330,12 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
         if (p?.phase === 'uploading' && p.total > 0) {
             active = p.activeTracks ?? [];
         } else if (p) {
+            // The two passes over every file are counted, so a long one is seen to move
+            // (subbox-workspace#119 F3).
+            const counted = COUNTED_PHASE[p.phase];
             transferNote =
-                p.phase === 'mapping-metadata' && p.total
-                    ? `Tagging the uploaded files: ${Math.floor(p.uploaded)} of ${p.total}`
+                counted && p.total
+                    ? `${counted}: ${Math.floor(p.uploaded)} of ${p.total}`
                     : (TRANSFER_PHASE[p.phase] ?? null);
         } else {
             transferNote = 'Getting ready…';
