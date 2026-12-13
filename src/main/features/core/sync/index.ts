@@ -663,7 +663,15 @@ handleKeepingAwake(
             // with it, and the app keys the track's beats on it before the upload ends
             // (subbox-workspace#119). Null when TagLib can't open the file: pymix makes the id.
             const identity = identifyCrateTrack(track.location, username);
-            if (identity) beatsTracks.push({ path: track.location, subboxId: identity.subboxId });
+            if (identity)
+                beatsTracks.push({
+                    // The grid the import will store, so pymix can check it before then.
+                    ...(track.beatgrid && {
+                        grid: { beatgrid: track.beatgrid, clock: 'rekordbox' as const },
+                    }),
+                    path: track.location,
+                    subboxId: identity.subboxId,
+                });
 
             originalTrackMetaData.push({
                 ...(identity ? { clientSubboxId: identity.subboxId } : {}),

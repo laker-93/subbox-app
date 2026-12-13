@@ -1,9 +1,11 @@
+import type { GridAnchorWire } from '/@/main/features/core/beats/upload-beats';
+
 import { DOMParser } from '@xmldom/xmldom';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as xpath from 'xpath';
 
-import { isFolder, isTrack, isTrackReference, Track } from './rekordbox-xml-types';
+import { isFolder, isTempo, isTrack, isTrackReference, Track } from './rekordbox-xml-types';
 
 export interface ParsedFolder {
     name: string;
@@ -20,6 +22,8 @@ export interface ParsedPlaylist {
 export interface ParsedTrack {
     album: null | string;
     artist: null | string;
+    /** The track's TEMPO nodes as pymix stores them ([] when Rekordbox gave it no grid). */
+    beatgrid?: GridAnchorWire[];
     cleanName: null | string;
     fileExtension: string;
     location: string;
@@ -137,6 +141,30 @@ export function sanitizePathSegment(
  */
 export const MAX_PATH_SEGMENT_BYTES = 240;
 
+/**
+ * A track's TEMPO nodes as pymix's import stores them (pymix model/beatgrid.py from_tempos):
+ * one anchor a node, in ms, sorted, a node without a start or a tempo left out. Sent with the
+ * track's beats so pymix can check the grid before the import lands (subbox-workspace#119
+ * stage 2); pymix compares it with what its import stored and ignores it if they differ.
+ */
+export function gridFromTempos(track: Track): GridAnchorWire[] {
+    const out: GridAnchorWire[] = [];
+    for (const node of Array.from(track.childNodes ?? [])) {
+        if (!isTempo(node)) continue;
+        const inizio = parseFloat(node.getAttribute('Inizio'));
+        const bpm = parseFloat(node.getAttribute('Bpm'));
+        if (!Number.isFinite(inizio) || !Number.isFinite(bpm)) continue;
+        const battito = parseInt(node.getAttribute('Battito'), 10);
+        out.push({
+            battito: Number.isFinite(battito) ? battito : 1,
+            bpm,
+            metro: node.getAttribute('Metro') || '4/4',
+            position_ms: inizio * 1000,
+        });
+    }
+    return out.sort((a, b) => a.position_ms - b.position_ms);
+}
+
 /** A staging file name: the sanitized title, shortened so the name *with* its
  *  extension fits in {@link MAX_PATH_SEGMENT_BYTES}. */
 export function stagingFileName(title: null | string, ext: string): string {
@@ -181,6 +209,7 @@ function parseTrack(track: Track): ParsedTrack {
     return {
         album: track.getAttribute('Album') || null,
         artist: track.getAttribute('Artist') || null,
+        beatgrid: gridFromTempos(track),
         cleanName: null,
         fileExtension: path.extname(location),
         location,

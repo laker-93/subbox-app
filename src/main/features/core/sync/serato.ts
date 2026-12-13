@@ -306,6 +306,7 @@ handleKeepingAwake(
         const pathById = new Map<string, string>();
         /** subbox_id → what was read off that file, for the upload pass below. */
         const identityById = new Map<string, CrateTrackIdentity>();
+        const gridById = new Map<string, SeratoBeatgridWire[]>();
 
         let reportedAt = 0;
         for (const [index, trackPath] of allTrackPaths.entries()) {
@@ -385,6 +386,9 @@ handleKeepingAwake(
             }
             pathById.set(subboxId, trackPath);
             identityById.set(subboxId, identity);
+            // The grid the import will store, sent with the beats (subbox-workspace#119 stage 2).
+            // pymix ignores it if it differs from what the import stored.
+            if (beatgrid !== null && !gridById.has(subboxId)) gridById.set(subboxId, beatgrid);
         }
 
         if (dropped.length > 0) {
@@ -516,7 +520,12 @@ handleKeepingAwake(
 
         for (const subboxId of missingIds) {
             const filePath = pathById.get(subboxId)!;
-            beatsTracks.push({ path: filePath, subboxId });
+            const grid = gridById.get(subboxId);
+            beatsTracks.push({
+                ...(grid && { grid: { beatgrid: grid, clock: 'serato' as const } }),
+                path: filePath,
+                subboxId,
+            });
             const ext = path.extname(filePath);
             let artist: string | undefined;
             let album: string | undefined;
