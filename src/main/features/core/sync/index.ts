@@ -70,7 +70,11 @@ import {
     stagingFileName,
 } from '/@/main/features/core/sync/rekordbox-xml';
 import { identifyCrateTrack } from '/@/main/features/core/sync/serato-identity';
-import { getOrCreateSubboxId, readSubboxId } from '/@/main/features/core/sync/subbox-id-tags';
+import {
+    canOpenTags,
+    getOrCreateSubboxId,
+    readSubboxId,
+} from '/@/main/features/core/sync/subbox-id-tags';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
 import {
     createUploadJob,
@@ -2202,21 +2206,23 @@ ipcMain.handle(
                     return;
                 }
 
-                // Step 2: Tag each stable file to get its SUBBOX_ID.
-                // getOrCreateSubboxId returning null now means TagLib cannot open the
-                // file at all, not merely that it is still downloading (that's already
-                // filtered out above). Such a file can never be uploaded, so name it in
+                // Step 2: Read each stable file's SUBBOX_ID, if it has one. Nothing is
+                // written yet: a file the library already has must be left as it is
+                // (#355). A watch folder can be the user's own DJ library, and a file a
+                // Rekordbox upload sent has no tag locally; giving it a fresh id would
+                // write into that library for nothing. Only a file this pass is about
+                // to upload gets an id written into it (step 3c).
+                // A file TagLib cannot open at all can never be uploaded, so name it in
                 // every progress event for the rest of this pass rather than letting it
                 // vanish from the counts.
-                const fileIdMap = new Map<string, string>(); // filePath → subboxId
+                const fileTagMap = new Map<string, null | string>(); // filePath → its tag
                 const skippedFiles: string[] = [];
                 for (const filePath of stableFiles) {
-                    const id = getOrCreateSubboxId(filePath);
-                    if (id !== null) fileIdMap.set(filePath, id);
+                    if (canOpenTags(filePath)) fileTagMap.set(filePath, readSubboxId(filePath));
                     else skippedFiles.push(path.basename(filePath));
                 }
 
-                const validFiles = Array.from(fileIdMap.keys());
+                const validFiles = Array.from(fileTagMap.keys());
                 if (validFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
@@ -2231,66 +2237,69 @@ ipcMain.handle(
                 // A file is accounted for once it is confirmed on the server or is
                 // already being uploaded — either way this pass must not re-send it.
                 const isAccountedFor = (filePath: string) => {
-                    const id = fileIdMap.get(filePath)!;
-                    return (
-                        knownPresentIds.has(id) ||
-                        inFlightUploadIds.has(id) ||
-                        knownPresentPaths.has(filePath)
-                    );
+                    if (knownPresentPaths.has(filePath)) return true;
+                    const tag = fileTagMap.get(filePath);
+                    return !!tag && (knownPresentIds.has(tag) || inFlightUploadIds.has(tag));
                 };
 
-                // Step 3: Only check presence for IDs not already confirmed on the server
-                const uncheckedFiles = validFiles.filter((f) => !isAccountedFor(f));
+                // Step 3: Only check presence for tags not already confirmed on the
+                // server. The cookie is routinely absent here — this poller outlives
+                // any given renderer login — so withPymixAuth logs in on the 401.
+                // Batched: pymix rejects more than 1000 ids at once, and a single
+                // call left a watch folder of over 1000 files never uploading
+                // anything (#355). Each batch's present ids are cached as it
+                // returns, so future polls skip them.
+                const uncheckedTags = validFiles
+                    .filter((f) => !isAccountedFor(f))
+                    .map((f) => fileTagMap.get(f))
+                    .filter((tag): tag is string => !!tag);
+                if (uncheckedTags.length > 0) {
+                    await fetchPresentIds(pymixAuth, pymixUrl, uncheckedTags, (presentIds) => {
+                        for (const id of presentIds) knownPresentIds.add(id);
+                    });
+                }
 
-                if (uncheckedFiles.length > 0) {
-                    // The cookie is routinely absent here — this poller outlives any
-                    // given renderer login — so withPymixAuth logs in on the 401.
-                    // Batched: pymix rejects more than 1000 ids at once, and a single
-                    // call left a watch folder of over 1000 files never uploading
-                    // anything (#355). Each batch's present ids are cached as it
-                    // returns, so future polls skip them.
-                    await fetchPresentIds(
+                // Step 3b: a file with no tag, or a tag the library doesn't know, may
+                // still be one it has: a Rekordbox upload tags only the server's copy,
+                // never the user's file. Uploading it would put a second copy of the
+                // track in the library (#355; Serato's step 3b and laker-93/pymix#231
+                // are the same guard). Such a file is cached by path, since its own
+                // tag never matches, and is not written to. If pymix can't answer,
+                // this throws and the pass uploads nothing: the next poll asks again,
+                // which beats duplicating a library.
+                const unknownFiles = validFiles.filter((f) => !isAccountedFor(f));
+                if (unknownFiles.length > 0) {
+                    const libraryIdByPath = await libraryIdsByLocation(
                         pymixAuth,
                         pymixUrl,
-                        uncheckedFiles.map((f) => fileIdMap.get(f)!),
-                        (presentIds) => {
-                            for (const id of presentIds) knownPresentIds.add(id);
-                        },
+                        unknownFiles,
+                        getLibraryRoot(),
                     );
-
-                    // Step 3b: an id the library doesn't know may still be a file it
-                    // has — one a Rekordbox upload sent, whose local copy was never
-                    // tagged, so step 2 has just minted it an id. Uploading it would
-                    // put a second copy of the track in the library (#355; Serato's
-                    // step 3b and laker-93/pymix#231 are the same guard). If pymix
-                    // can't answer, this throws and the pass uploads nothing: the
-                    // next poll asks again, which beats duplicating a library.
-                    const unknownFiles = uncheckedFiles.filter((f) => !isAccountedFor(f));
-                    if (unknownFiles.length > 0) {
-                        const libraryIdByPath = await libraryIdsByLocation(
-                            pymixAuth,
-                            pymixUrl,
-                            unknownFiles,
-                            getLibraryRoot(),
+                    let adopted = 0;
+                    for (const filePath of unknownFiles) {
+                        if (!libraryIdByPath[filePath]) continue;
+                        knownPresentPaths.add(filePath);
+                        adopted += 1;
+                    }
+                    if (adopted > 0) {
+                        console.log(
+                            `[watch] ${adopted} file(s) with no id the library knows are ` +
+                                `already in it, from an earlier upload of the same file`,
                         );
-                        let adopted = 0;
-                        for (const filePath of unknownFiles) {
-                            const libraryId = libraryIdByPath[filePath];
-                            if (!libraryId) continue;
-                            knownPresentPaths.add(filePath);
-                            knownPresentIds.add(libraryId);
-                            adopted += 1;
-                        }
-                        if (adopted > 0) {
-                            console.log(
-                                `[watch] ${adopted} file(s) with no id the library knows are ` +
-                                    `already in it, from an earlier upload of the same file`,
-                            );
-                        }
                     }
                 }
 
-                const missingFiles = validFiles.filter((f) => !isAccountedFor(f));
+                // Step 3c: what's left is new to the library. A file without a tag gets
+                // one now, so the upload carries it and later polls find it present.
+                const fileIdMap = new Map<string, string>(); // filePath → subboxId
+                for (const filePath of validFiles) {
+                    if (isAccountedFor(filePath)) continue;
+                    const id = fileTagMap.get(filePath) ?? getOrCreateSubboxId(filePath);
+                    if (id !== null) fileIdMap.set(filePath, id);
+                    else skippedFiles.push(path.basename(filePath));
+                }
+
+                const missingFiles = Array.from(fileIdMap.keys());
                 if (missingFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
