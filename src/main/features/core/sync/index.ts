@@ -2357,22 +2357,28 @@ ipcMain.handle(
                 let uploaded = 0;
                 let failed = 0;
                 let bytesSent = 0;
-                const report = (state: 'done' | 'failed' | 'running') =>
-                    reportUploadJob({
-                        pymixAuth,
-                        pymixUrl,
-                        transfer: {
-                            bytes_sent: bytesSent,
-                            files_failed: failed,
-                            files_sent: uploaded,
-                            state,
-                            ...(state === 'failed' && {
-                                error: 'None of the files could be uploaded.',
-                                error_kind: 'error',
-                            }),
-                        },
-                        uploadId,
-                    });
+                // Reports go one after another. The per-file ones aren't awaited, so
+                // sent side by side the last 'running' could land after 'done' and
+                // overwrite it, and pymix then showed a finished upload as "stopped
+                // before it finished" once it went stale. The counts are taken
+                // when report() is called, not when its turn comes.
+                let reportChain: Promise<void> = Promise.resolve();
+                const report = (state: 'done' | 'failed' | 'running') => {
+                    const transfer = {
+                        bytes_sent: bytesSent,
+                        files_failed: failed,
+                        files_sent: uploaded,
+                        state,
+                        ...(state === 'failed' && {
+                            error: 'None of the files could be uploaded.',
+                            error_kind: 'error',
+                        }),
+                    };
+                    reportChain = reportChain.then(() =>
+                        reportUploadJob({ pymixAuth, pymixUrl, transfer, uploadId }),
+                    );
+                    return reportChain;
+                };
                 for (const filePath of missingFiles) {
                     // A newer watcher has taken over — leave the rest to it.
                     if (!isCurrent()) {
