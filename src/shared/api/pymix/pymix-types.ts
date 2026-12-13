@@ -98,6 +98,9 @@ const beetsImportProgress = z.object({
     // empty on a server that predates it, and on a job completed without a ledger.
     // So absent means "not reported", never "the job did nothing".
     phases: z.array(jobPhase).nullish(),
+    // While `phase` is `queued` (behind another user's import, pymix imports.concurrency):
+    // 1 = next to start. Absent from an older pymix.
+    queue_position: z.number().nullish(),
     reason: z.string(),
     result: z.boolean(),
     // The trash batch that undoes the playlists a re-import replaced (pymix#208),
@@ -1013,6 +1016,10 @@ const uploadJob = z.object({
                     warnings: z.string().nullish(),
                 })
                 .nullish(),
+            // Waiting behind another user's import (pymix imports.concurrency); `state` is
+            // still `waiting`. 1 = next to start. Absent from an older pymix.
+            queue_position: z.number().nullish(),
+            queued: z.boolean().optional(),
         }),
         upload: z.object({
             ...uploadStageBase,

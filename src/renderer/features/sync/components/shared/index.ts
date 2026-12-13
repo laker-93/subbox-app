@@ -8,6 +8,7 @@ export {
     type ImportPhase,
     type ImportProgress,
     type JobPhaseCounts,
+    queuedImportText,
 } from './job-envelope';
 export { JobOutcome } from './job-outcome';
 export { LibraryRootSetting } from './library-root-setting';

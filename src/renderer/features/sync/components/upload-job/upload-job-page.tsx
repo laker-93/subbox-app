@@ -6,6 +6,7 @@ import {
     formatBytes,
     ImportStalled,
     JobOutcome,
+    queuedImportText,
     SyncFlow,
     SyncLoading,
 } from '/@/renderer/features/sync/components/shared';
@@ -378,6 +379,9 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                 upload.state === 'done'
               ? 'Waiting for Sub-box to pick the files up (usually under a minute)'
               : null;
+    // Behind another user's import (pymix imports.concurrency). An older pymix never says so.
+    const libQueued = library.state === 'waiting' && (library.queued || libJob?.phase === 'queued');
+    const libNote = libQueued ? queuedImportText(library.queue_position) : libPhase;
 
     // ── Beat grids: one row for finding beats and checking grids. The bar's lighter fill is
     // beats found, the solid fill grids checked. With no beats from this app (web player, an
@@ -510,12 +514,14 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         state={library.state}
                         testId="library"
                     >
-                        {libPhase && (
+                        {libNote && (
                             <Text c="dimmed" size="xs">
-                                {libPhase}
+                                {libNote}
                             </Text>
                         )}
-                        {run?.step === 'importing' && <ImportStalled movedAt={run.importMovedAt} />}
+                        {run?.step === 'importing' && !libQueued && (
+                            <ImportStalled movedAt={run.importMovedAt} />
+                        )}
                     </StageRow>
                     <StageRow
                         bar={
