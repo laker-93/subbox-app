@@ -18,6 +18,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
+import { probeFacts } from './file-facts';
 import { FRONTEND, MODEL, MODEL_SHA256 } from './frontend';
 import { BeatsPool, Fork } from './pool';
 import { trackBeatsRun } from './progress';
@@ -168,6 +169,7 @@ export function startUploadBeats(args: {
         return Promise.resolve(null);
     }
     const { pymixAuth, pymixUrl } = args;
+    const ffmpeg = resolveAssets()?.ffmpeg;
     const t0 = Date.now();
     const onProgress = trackBeatsRun(args.tracks.length);
     // The tracks pymix has no answer for yet, kept on disk while the run goes.
@@ -212,6 +214,7 @@ export function startUploadBeats(args: {
                     ),
                 )
             ).data,
+        probe: ffmpeg ? (file) => probeFacts(ffmpeg, file) : undefined,
         tracks: args.tracks,
         watchPaths: args.watchPaths,
     })

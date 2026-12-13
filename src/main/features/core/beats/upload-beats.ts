@@ -18,6 +18,7 @@
 // Kept free of electron imports (the pool and the HTTP call are injected) so
 // scripts/check-upload-beats.ts can drive it.
 import type { Features } from './features';
+import type { FileFacts } from './file-facts';
 import type { BeatsOutcome } from './pool';
 
 export interface Analyser {
@@ -29,8 +30,29 @@ export interface Analyser {
 }
 
 export interface BeatsTrack {
+    grid?: GridHint;
     path: string;
     subboxId: string;
+}
+
+/** One anchor of a grid as pymix stores it (pymix model/beatgrid.py BeatgridMarker). */
+export interface GridAnchorWire {
+    battito?: number;
+    beats_till_next?: null | number;
+    bpm?: null | number;
+    metro?: string;
+    position_ms: number;
+}
+
+/**
+ * The grid this upload's import will bring for the track: the Rekordbox XML's, or the Serato
+ * one the app read off the file; [] for a track with none. With it (and the file's facts) pymix
+ * works the track's grid out while the files are still being sent, so it's done when the
+ * import is (subbox-workspace#119 stage 2). Left out where the app doesn't know.
+ */
+export interface GridHint {
+    beatgrid: GridAnchorWire[];
+    clock: 'rekordbox' | 'serato';
 }
 
 /** Throws on failure; an HTTP error carries `status` (or axios's `response.status`). */
@@ -65,6 +87,8 @@ export async function runUploadBeats(args: {
     onSent?: (subboxIds: string[]) => void;
     pool: { analyse(path: string): Promise<BeatsOutcome> };
     post: Post;
+    /** The file's codec, start time and rate (file-facts.ts), sent with its beats; null if unknown. */
+    probe?: (path: string) => Promise<FileFacts | null>;
     tracks: BeatsTrack[];
     /**
      * A drop upload: {subbox_id: the file's path under watch/}. pymix gives each file there
@@ -122,7 +146,9 @@ export async function runUploadBeats(args: {
         beats: number[];
         downs: number[];
         duration_s: number;
+        facts?: FileFacts;
         features?: Features;
+        grid?: GridHint;
         subbox_id: string;
     }> = [];
     // One call at a time, in order; results that finish meanwhile wait for the next call. So a
@@ -169,13 +195,17 @@ export async function runUploadBeats(args: {
                 console.warn(`[beats] ${t.path}: ${r.error}`);
                 continue;
             }
+            // A probe that fails only means pymix works this grid out once the file is there.
+            const facts = args.probe ? await args.probe(t.path).catch(() => null) : null;
             summary.analysed++;
             progress(false);
             batch.push({
                 beats: r.beats,
                 downs: r.downs,
                 duration_s: r.duration_s,
+                ...(facts && { facts }),
                 ...(r.features && { features: r.features }),
+                ...(t.grid && { grid: t.grid }),
                 subbox_id: t.subboxId,
             });
             send();

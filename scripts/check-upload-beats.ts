@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import type { BeatsOutcome } from '../src/main/features/core/beats/pool';
 
+import { parseFfmpegBanner } from '../src/main/features/core/beats/file-facts';
 import { runUploadBeats } from '../src/main/features/core/beats/upload-beats';
 
 // An upload's beats run (subbox-workspace#119) against a fake pool and a fake pymix: the intent
@@ -225,6 +226,74 @@ async function main(): Promise<void> {
         );
         assert.equal(server.calls.length, 0);
     }
+
+    // ── the file's facts and the imported grid go with the beats (#119 stage 2) ───
+    {
+        const server = pymix((route, body) =>
+            route.endsWith('/intent')
+                ? { accepted: true, pending: body.subbox_ids.length }
+                : { accepted: true, rejected: [], stored: body.tracks.length },
+        );
+        const grid = {
+            beatgrid: [{ battito: 1, bpm: 128, metro: '4/4', position_ms: 51.2 }],
+            clock: 'rekordbox' as const,
+        };
+        await runUploadBeats({
+            analyser: () => ANALYSER,
+            pool: okPool(),
+            post: server.post,
+            // A probe that fails costs only the facts.
+            probe: async (path) => {
+                if (path === '/m/1.mp3') throw new Error('spawn ENOENT');
+                return { codec: 'mp3', sample_rate: 44100, start_time_s: 0.025057 };
+            },
+            tracks: [
+                { grid, path: '/m/0.mp3', subboxId: 'id-0' },
+                { path: '/m/1.mp3', subboxId: 'id-1' },
+            ],
+        });
+        const sent = server.calls
+            .filter((c) => c.route === '/analysis/beats')
+            .flatMap((c) => c.body.tracks);
+        const byId = Object.fromEntries(sent.map((t: any) => [t.subbox_id, t]));
+        assert.deepEqual(byId['id-0'].facts, {
+            codec: 'mp3',
+            sample_rate: 44100,
+            start_time_s: 0.025057,
+        });
+        assert.deepEqual(byId['id-0'].grid, grid);
+        assert.equal('facts' in byId['id-1'], false);
+        assert.equal('grid' in byId['id-1'], false);
+    }
+
+    // ── ffmpeg's banner ───
+    assert.deepEqual(
+        parseFfmpegBanner(
+            [
+                "Input #0, mp3, from 'a.mp3':",
+                '  Duration: 00:05:17.61, start: 0.025057, bitrate: 320 kb/s',
+                '  Stream #0:0: Audio: mp3 (mp3float), 44100 Hz, stereo, fltp, 320 kb/s',
+                '  Stream #0:1: Video: mjpeg (Baseline), yuvj420p, 500x500, 90k tbr (attached pic)',
+            ].join('\n'),
+        ),
+        { codec: 'mp3', sample_rate: 44100, start_time_s: 0.025057 },
+    );
+    assert.deepEqual(
+        parseFfmpegBanner(
+            [
+                '  Duration: 00:00:00.30, bitrate: 741 kb/s',
+                '  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 44100 Hz, mono, s16, 705 kb/s',
+            ].join('\n'),
+        ),
+        { codec: 'pcm_s16le', sample_rate: 44100 },
+    );
+    assert.deepEqual(
+        parseFfmpegBanner(
+            '  Stream #0:0[0x1](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo',
+        ),
+        { codec: 'aac', sample_rate: 48000 },
+    );
+    assert.equal(parseFfmpegBanner('a.mp3: Invalid data found when processing input'), null);
 
     console.log('check-upload-beats: all checks passed');
 }
