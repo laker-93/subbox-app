@@ -376,7 +376,8 @@ const runImport = async (
         failedPolls = 0;
         if (useUploadRunStore.getState().runToken !== token) return;
         const position = importPosition(prog);
-        if (position !== lastPosition) {
+        // Time spent queued behind another user's import is not a stall.
+        if (position !== lastPosition || prog.phase === 'queued') {
             lastPosition = position;
             update(token, { importMovedAt: Date.now(), importProgress: prog });
         } else {

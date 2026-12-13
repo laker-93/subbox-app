@@ -5,7 +5,12 @@
  * (`pnpm run check:job-outcome`) — subbox-app has no unit-test runner, and the
  * rule these encode is one a screen must not be allowed to get wrong twice.
  */
-export type ImportPhase = 'applying_metadata' | 'complete' | 'importing_audio' | 'mapping_ids';
+export type ImportPhase =
+    | 'applying_metadata'
+    | 'complete'
+    | 'importing_audio'
+    | 'mapping_ids'
+    | 'queued';
 
 /**
  * A finished or running import job, as /beets/import/progress reports it.
@@ -42,6 +47,8 @@ export interface ImportProgress {
      * never means the job did no work, so nothing here may render a zero from it.
      */
     phases?: JobPhaseCounts[] | null;
+    /** While `phase` is `queued`: 1 = next to start. Absent from an older pymix. */
+    queue_position?: null | number;
     reason: string;
     result: boolean;
     /**
@@ -78,7 +85,17 @@ export const IMPORT_PHASE_LABELS: Record<ImportPhase, string> = {
     complete: 'Finishing up...',
     importing_audio: 'Importing into library...',
     mapping_ids: 'Linking tracks to your library...',
+    queued: 'Waiting for another import to finish — your files are safe',
 };
+
+/**
+ * An import waiting behind another user's (pymix imports.concurrency, phase `queued`).
+ * Nothing is wrong and nothing is lost: it starts on its own.
+ */
+export const queuedImportText = (position?: null | number): string =>
+    position && position > 1
+        ? `${IMPORT_PHASE_LABELS.queued} (${position - 1} ${position === 2 ? 'import' : 'imports'} ahead of yours)`
+        : IMPORT_PHASE_LABELS.queued;
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
