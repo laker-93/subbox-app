@@ -101,3 +101,17 @@ export const autoUpdaterLogInterface = {
         createLog({ message: `[SYSTEM] ${message}`, type: 'warning' });
     },
 };
+
+const RELEASES_URL = 'https://github.com/laker-93/subbox-app/releases/latest';
+
+/**
+ * Where a user fetches the latest release by hand: the installer for this platform and
+ * CPU (GitHub's `latest/download/<asset>` always resolves to the newest release), or the
+ * release page on Linux, where we can't tell a .deb install from a tarball.
+ */
+export const manualDownloadUrl = (): string => {
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+    if (isMacOS()) return `${RELEASES_URL}/download/Subbox-mac-${arch}.dmg`;
+    if (isWindows()) return `${RELEASES_URL}/download/Subbox-win-${arch}.exe`;
+    return RELEASES_URL;
+};

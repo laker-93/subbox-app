@@ -242,6 +242,10 @@ export const queryKeys: Record<
         },
         root: (serverId: string) => [serverId, 'artists'] as const,
     },
+    // Subbox: the oldest desktop client pymix supports. Not per server: it's pymix's.
+    clientPolicy: {
+        root: () => ['clientPolicy'] as const,
+    },
     // Subbox: one track's DJ data (#237), by subbox_id.
     dj: {
         // One track's DJ versions (#241).

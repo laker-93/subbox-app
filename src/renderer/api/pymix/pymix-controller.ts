@@ -346,6 +346,18 @@ export const PymixController = {
     },
 
     // The song table's DJ columns for up to 500 tracks (#240, pymix#269).
+    /** The oldest desktop client version pymix supports, or null for no floor. */
+    getClientPolicy: async (args: PymixClientArgs) => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getClientPolicy();
+
+        if (res.status !== 200) {
+            throw new Error('Failed to get client policy');
+        }
+
+        return res.body.data;
+    },
+
     getDjSummary: async (args: PymixClientArgs & { subboxIds: string[] }): Promise<DjSummary> => {
         const { baseUrl, signal, subboxIds, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getDjSummary({
