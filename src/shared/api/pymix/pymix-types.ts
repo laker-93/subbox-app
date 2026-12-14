@@ -390,6 +390,14 @@ const inviteRequest = z.object({
     status: z.string(),
 });
 
+/**
+ * The oldest desktop client pymix still supports (`GET /client/policy`), or null for no
+ * floor. Unauthenticated: a client too old to log in still has to be told to update.
+ */
+const clientPolicy = z.object({
+    min_version: z.string().nullable(),
+});
+
 const storageCheckParameters = z.object({
     uploadSizeBytes: z.number(),
 });
@@ -1138,6 +1146,7 @@ export const pymixType = {
     },
     _response: {
         beetsImportProgress,
+        clientPolicy,
         create,
         deleteDuplicates,
         deleteSong,

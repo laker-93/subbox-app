@@ -39,10 +39,12 @@ import {
     isLinux,
     isMacOS,
     isWindows,
+    manualDownloadUrl,
 } from './utils';
 import './features';
 
 import { PlayerType, TitleTheme } from '/@/shared/types/types';
+import { UpdateStatus } from '/@/shared/types/update-status';
 
 const ALPHA_UPDATER_CONFIG: {
     bucket: string;
@@ -69,42 +71,70 @@ class AppUpdater {
         const effectiveChannel = store.get('release_channel') as string;
         console.log('Effective update channel:', effectiveChannel);
         if (effectiveChannel === 'alpha') {
-            checkAllChannelsAndGetBest().then(({ result, updater: updaterInstance }) => {
-                updaterInstance.autoInstallOnAppQuit = true;
-                updaterInstance.autoRunAppAfterInstall = true;
-                if (isMacOS()) {
-                    if (result?.isUpdateAvailable) {
-                        getMainWindow()?.webContents.send(
-                            'update-available',
-                            result.updateInfo.version,
-                        );
+            checkAllChannelsAndGetBest()
+                .then(({ result, updater: updaterInstance }) => {
+                    updaterInstance.autoInstallOnAppQuit = true;
+                    updaterInstance.autoRunAppAfterInstall = true;
+                    reportCheckResult(result);
+                    if (!isMacOS() && result?.isUpdateAvailable) {
+                        updaterInstance.downloadUpdate();
                     }
-                } else {
-                    updaterInstance.checkForUpdatesAndNotify();
-                }
-            });
+                })
+                .catch((err) => console.error('Check for updates failed', err));
             return;
         }
 
         configureAndGetUpdater();
-        if (isMacOS()) {
-            autoUpdater.autoDownload = false;
-            autoUpdater
-                .checkForUpdates()
-                .then((result) => {
-                    if (result?.isUpdateAvailable) {
-                        getMainWindow()?.webContents.send(
-                            'update-available',
-                            result.updateInfo.version,
-                        );
-                    }
-                })
-                .catch((err) => console.error('Check for updates failed', err));
-        } else {
-            autoUpdater.checkForUpdatesAndNotify();
-        }
+        // macOS: the build isn't notarized, so it can't install itself; the user is sent
+        // to the .dmg. Elsewhere autoDownload (on by default) fetches the release, and
+        // 'update-downloaded' offers a restart. checkForUpdates rather than
+        // checkForUpdatesAndNotify: the prompt is in-app, so no OS notification as well.
+        autoUpdater.autoDownload = !isMacOS();
+        autoUpdater
+            .checkForUpdates()
+            .then(reportCheckResult)
+            .catch((err) => console.error('Check for updates failed', err));
     }
 }
+
+// The main process holds the update status rather than only pushing it: the launch check
+// finishes before the renderer has mounted its listener, and the push was lost (a 1.10.56
+// install found 1.10.62-1.10.65 on GitHub and never said so). The renderer asks for it
+// on mount (app-get-update-status) and listens for changes (update-status).
+let updateStatus: UpdateStatus = {
+    currentVersion: packageJson.version,
+    downloadUrl: manualDownloadUrl(),
+    latestVersion: null,
+    state: 'none',
+};
+
+function reportCheckResult(result: null | undefined | UpdateCheckResult): void {
+    if (!result?.isUpdateAvailable) return;
+    const version = result.updateInfo.version;
+    // A periodic re-check of a release already downloaded mustn't knock it back.
+    if (updateStatus.latestVersion === version && updateStatus.state !== 'none') return;
+    setUpdateStatus({ latestVersion: version, state: isMacOS() ? 'available' : 'downloading' });
+}
+
+function setUpdateStatus(patch: Partial<UpdateStatus>): void {
+    updateStatus = { ...updateStatus, ...patch };
+    getMainWindow()?.webContents.send('update-status', updateStatus);
+}
+
+function watchUpdaterEvents(updater: UpdaterInstance): void {
+    updater.on('update-downloaded', (info) => {
+        setUpdateStatus({ latestVersion: info.version, state: 'downloaded' });
+    });
+    updater.on('error', (err) => {
+        // A failed check changes nothing; a failed download hands the user the installer.
+        if (updateStatus.state === 'downloading') {
+            log.warn('Update download failed; offering a manual download', err);
+            setUpdateStatus({ state: 'available' });
+        }
+    });
+}
+
+watchUpdaterEvents(autoUpdater);
 
 // When release channel is alpha, check alpha and latest for updates and return
 // the updater + result for the newest version found (so alpha users can receive
@@ -246,15 +276,13 @@ function configureAutoUpdaterForChannel(channel: 'beta' | 'latest'): void {
 }
 
 function createAlphaUpdaterInstance(): AppImageUpdater | MacUpdater | NsisUpdater {
-    if (isMacOS()) {
-        return new MacUpdater(ALPHA_UPDATER_CONFIG);
-    }
-
-    if (isLinux()) {
-        return new AppImageUpdater(ALPHA_UPDATER_CONFIG);
-    }
-
-    return new NsisUpdater(ALPHA_UPDATER_CONFIG);
+    const updater = isMacOS()
+        ? new MacUpdater(ALPHA_UPDATER_CONFIG)
+        : isLinux()
+          ? new AppImageUpdater(ALPHA_UPDATER_CONFIG)
+          : new NsisUpdater(ALPHA_UPDATER_CONFIG);
+    watchUpdaterEvents(updater);
+    return updater;
 }
 
 protocol.registerSchemesAsPrivileged([{ privileges: { bypassCSP: true }, scheme: 'subbox' }]);
@@ -586,12 +614,8 @@ async function createWindow(first = true): Promise<void> {
                 const updateAvailable = result?.isUpdateAvailable ?? false;
                 console.log('Update available:', updateAvailable);
                 if (updateAvailable && store.get('disable_auto_updates') !== true) {
-                    if (isMacOS()) {
-                        getMainWindow()?.webContents.send(
-                            'update-available',
-                            result?.updateInfo?.version,
-                        );
-                    } else {
+                    reportCheckResult(result);
+                    if (!isMacOS() && updateStatus.state === 'downloading') {
                         console.log('Downloading update');
                         updater.downloadUpdate();
                     }
@@ -607,6 +631,8 @@ async function createWindow(first = true): Promise<void> {
             }
         },
     );
+
+    ipcMain.handle('app-get-update-status', (): UpdateStatus => updateStatus);
 
     ipcMain.on('app-restart', () => {
         if (!mayExitDuringUpload(mainWindow, 'quit')) return;
@@ -670,6 +696,7 @@ async function createWindow(first = true): Promise<void> {
     mainWindow.on('closed', () => {
         ipcMain.removeHandler('window-clear-cache');
         ipcMain.removeHandler('app-check-for-updates');
+        ipcMain.removeHandler('app-get-update-status');
         mainWindow = null;
     });
 
@@ -878,6 +905,16 @@ ipcMain.handle('power-save-blocker-stop', () => {
 
 ipcMain.handle('power-save-blocker-is-started', () => {
     return powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId);
+});
+
+// Restart into a release electron-updater has already downloaded (Windows, Linux).
+// before-quit still asks about a running upload, and a "no" there leaves the update to
+// install on the next quit (autoInstallOnAppQuit). exitFromTray so a window set to hide to
+// the tray on close actually closes.
+ipcMain.on('app-install-update', () => {
+    if (updateStatus.state !== 'downloaded') return;
+    exitFromTray = true;
+    autoUpdater.quitAndInstall();
 });
 
 // Registered once, here, rather than in createWindow, which macOS runs again each

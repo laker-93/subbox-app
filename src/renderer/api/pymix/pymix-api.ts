@@ -115,6 +115,16 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    // Unauthenticated, like inviteRequest: the oldest supported client is something a
+    // client must learn even when its login is what's broken.
+    getClientPolicy: {
+        method: 'GET',
+        path: 'client/policy',
+        responses: {
+            200: resultWithHeaders(pymixType._response.clientPolicy),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     getDjSummary: {
         body: pymixType._parameters.djSummary,
         method: 'POST',

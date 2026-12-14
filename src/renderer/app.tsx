@@ -25,9 +25,9 @@ import '/@/shared/styles/global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
 import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
 
-const UpdateAvailableDialog = lazy(() =>
-    import('./update-available-dialog').then((module) => ({
-        default: module.UpdateAvailableDialog,
+const UpdatePrompt = lazy(() =>
+    import('./update-prompt').then((module) => ({
+        default: module.UpdatePrompt,
     })),
 );
 
@@ -173,7 +173,7 @@ export const App = () => {
                 sync actions (logged in) live on opposite sides of the auth boundary. */}
             <RequestInviteModal />
             <Suspense fallback={null}>
-                <UpdateAvailableDialog />
+                <UpdatePrompt />
             </Suspense>
         </MantineProvider>
     );
