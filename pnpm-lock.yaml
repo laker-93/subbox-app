@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  better-sqlite3-multiple-ciphers@13.2.0:
+    hash: a546f30b902f0966c8f087eb44f8d79c8fb6b8cfa2b468af62fc8982ce39f60b
+    path: patches/better-sqlite3-multiple-ciphers@13.2.0.patch
+
 importers:
 
   .:
@@ -74,6 +79,9 @@ importers:
       axios:
         specifier: ^1.13.5
         version: 1.13.5
+      better-sqlite3-multiple-ciphers:
+        specifier: 13.2.0
+        version: 13.2.0(patch_hash=a546f30b902f0966c8f087eb44f8d79c8fb6b8cfa2b468af62fc8982ce39f60b)
       butterchurn:
         specifier: ^3.0.0-beta.5
         version: 3.0.0-beta.5
@@ -2560,6 +2568,10 @@ packages:
     resolution: {integrity: sha512-JMWsdF+O8Orq3EMukbUN1QfbLK9mX2CkUmQBcW2T0s8OmdAUL5LLM/6wFwSrqXzlXB13yhyK9gTKS1rIizOduQ==}
     hasBin: true
 
+  better-sqlite3-multiple-ciphers@13.2.0:
+    resolution: {integrity: sha512-e85mBgBIA79uJqct6E/QwqPEVVLihiEpV2dEH5J9b1L1hyZQOegR1XBfa68l0fbvqk2oCpmPQOz6R44x+BOOLg==}
+    engines: {node: '>=22'}
+
   bind-event-listener@3.0.0:
     resolution: {integrity: sha512-PJvH288AWQhKs2v9zyfYdPzlPqf5bXbGMmhmUIY9x4dAUGIWgomO771oBQNwJnMQSnUIXhKu6sgzpBRXTlvb8Q==}
 
@@ -4478,6 +4490,10 @@ packages:
 
   node-addon-api@1.7.2:
     resolution: {integrity: sha512-ibPK3iA+vaY1eEjESkQkM0BbCqFOaZMiXRTtdB0u7b4djtY6JnsjvPdUHVMg6xQt3B8fpTTWHI9A+ADjM9frzg==}
+
+  node-addon-api@8.9.2:
+    resolution: {integrity: sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg==}
+    engines: {node: ^18 || ^20 || >= 21}
 
   node-api-version@0.2.1:
     resolution: {integrity: sha512-2xP/IGGMmmSQpI1+O/k72jF/ykvZ89JeuKX3TLJAYPDVLUalrshrLHkeVcCCZqG/eEa635cr8IBYzgnDvM2O8Q==}
@@ -8651,6 +8667,10 @@ snapshots:
 
   baseline-browser-mapping@2.8.20: {}
 
+  better-sqlite3-multiple-ciphers@13.2.0(patch_hash=a546f30b902f0966c8f087eb44f8d79c8fb6b8cfa2b468af62fc8982ce39f60b):
+    dependencies:
+      node-addon-api: 8.9.2
+
   bind-event-listener@3.0.0: {}
 
   bindings@1.5.0:
@@ -10883,6 +10903,8 @@ snapshots:
 
   node-addon-api@1.7.2:
     optional: true
+
+  node-addon-api@8.9.2: {}
 
   node-api-version@0.2.1:
     dependencies:
