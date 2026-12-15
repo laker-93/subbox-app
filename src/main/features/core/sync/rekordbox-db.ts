@@ -400,7 +400,7 @@ export function readLibrary(db: SqliteDatabase): RekordboxLibrary {
             skippedTracks.push({
                 id,
                 name: r.Title ?? '',
-                reason: 'no local file (streaming or cloud only)',
+                reason: 'streaming or cloud only, no local file',
             });
             continue;
         }
@@ -511,7 +511,7 @@ function readTree(db: SqliteDatabase, trackIds: Set<string>) {
             } else if (r.Attribute === ATTR_PLAYLIST) {
                 out.push({ entries: entries.get(id) ?? [], id, name, type: 'playlist' });
             } else if (r.Attribute === ATTR_SMART) {
-                skippedPlaylists.push({ id, name, reason: 'smart playlist (not read yet)' });
+                skippedPlaylists.push({ id, name, reason: 'smart playlist, not read yet' });
             } else {
                 skippedPlaylists.push({ id, name, reason: `unknown playlist type ${r.Attribute}` });
             }
@@ -526,7 +526,7 @@ function readTree(db: SqliteDatabase, trackIds: Set<string>) {
             skippedPlaylists.push({
                 id,
                 name: r.Name ?? '',
-                reason: 'its folder no longer exists',
+                reason: 'in a folder that no longer exists',
             });
         }
     }
