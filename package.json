@@ -253,7 +253,10 @@
             "electron-winstaller",
             "esbuild",
             "ffmpeg-static"
-        ]
+        ],
+        "patchedDependencies": {
+            "better-sqlite3-multiple-ciphers@13.2.0": "patches/better-sqlite3-multiple-ciphers@13.2.0.patch"
+        }
     },
     "productName": "subbox"
 }
