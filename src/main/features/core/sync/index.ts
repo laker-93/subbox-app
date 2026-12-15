@@ -62,6 +62,7 @@ import {
     movedTrackEntries,
     recordTrackLocations,
 } from '/@/main/features/core/sync/record-locations';
+import { LIBRARY_XML_PREFIX } from '/@/main/features/core/sync/rekordbox-db-xml';
 import {
     extractPlaylists,
     ParsedPlaylist,
@@ -81,7 +82,7 @@ import {
     nameUploadTracks,
     reportUploadJob,
 } from '/@/main/features/core/sync/upload-jobs';
-import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
+import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 
 /** What pymix calls the Rekordbox XML it writes, in the zip and on its own. */
 const XML_FILENAME = 'subbox_rb_export.xml';
@@ -160,6 +161,59 @@ type TrackEligibility =
     | { artist: string; cleanName: string; key: string; uploadable: true }
     | { reason: string; uploadable: false };
 
+/** The upload screen's playlist list for a Rekordbox XML: an export the user
+ *  picked, or one built from their library (rekordbox-library.ts, #347). */
+export function playlistPreviews(xmlPath: string): PlaylistPreview[] {
+    const result = extractPlaylists(xmlPath);
+    const previews: PlaylistPreview[] = [];
+
+    // Count only what the upload would actually take. The raw XML entry count
+    // (pl.trackCount) would otherwise promise tracks trackEligibility rejects.
+    const buildPreview = (
+        name: string,
+        playlistPath: string[],
+        tracks: ParsedTrack[],
+    ): PlaylistPreview => {
+        const trackKeys = trackKeysForPlaylist({ tracks });
+        return { name, path: playlistPath, trackCount: trackKeys.length, trackKeys };
+    };
+
+    // Collect top-level playlists
+    for (const pl of result.playlists) {
+        previews.push(buildPreview(pl.name, [], pl.tracks));
+    }
+
+    // Recursively collect from folders
+    function collectFromFolder(
+        folder: { name: string; playlists: ParsedPlaylist[]; subfolders: any[] },
+        parentPath: string[],
+    ) {
+        const currentPath = [...parentPath, folder.name];
+        for (const pl of folder.playlists) {
+            previews.push(buildPreview(pl.name, currentPath, pl.tracks));
+        }
+        for (const sub of folder.subfolders) {
+            collectFromFolder(sub, currentPath);
+        }
+    }
+
+    for (const folder of result.folders) {
+        collectFromFolder(folder, []);
+    }
+
+    // Add a synthetic entry for tracks not in any playlist
+    // First, so it isn't lost at the bottom of a long list (#337).
+    const orphanTracks = collectTracksNotInAnyPlaylist(result);
+    if (orphanTracks.length > 0) {
+        previews.unshift({
+            ...buildPreview(NOPLAYLIST_NAME, [], orphanTracks),
+            unplaylisted: true,
+        });
+    }
+
+    return previews;
+}
+
 /**
  * Best human-readable identifier for a track being reported as dropped: its tags when it
  * has usable ones, otherwise the filename — for a track dropped precisely *because* its
@@ -220,6 +274,8 @@ function trackEligibility(track: ParsedTrack): TrackEligibility {
     return { artist, cleanName, key: `${artist} - ${cleanName}`, uploadable: true };
 }
 
+// ── Parse XML → return playlist previews ───────────────────────────────────
+
 function trackKeysForPlaylist(pl: { tracks: ParsedTrack[] }): string[] {
     return pl.tracks.reduce<string[]>((keys, track) => {
         const eligibility = trackEligibility(track);
@@ -228,60 +284,9 @@ function trackKeysForPlaylist(pl: { tracks: ParsedTrack[] }): string[] {
     }, []);
 }
 
-// ── Parse XML → return playlist previews ───────────────────────────────────
-
 ipcMain.handle(
     'sync:parse-rekordbox-xml',
-    async (_event, xmlPath: string): Promise<PlaylistPreview[]> => {
-        const result = extractPlaylists(xmlPath);
-        const previews: PlaylistPreview[] = [];
-
-        // Count only what the upload would actually take. The raw XML entry count
-        // (pl.trackCount) would otherwise promise tracks trackEligibility rejects.
-        const buildPreview = (
-            name: string,
-            playlistPath: string[],
-            tracks: ParsedTrack[],
-        ): PlaylistPreview => {
-            const trackKeys = trackKeysForPlaylist({ tracks });
-            return { name, path: playlistPath, trackCount: trackKeys.length, trackKeys };
-        };
-
-        // Collect top-level playlists
-        for (const pl of result.playlists) {
-            previews.push(buildPreview(pl.name, [], pl.tracks));
-        }
-
-        // Recursively collect from folders
-        function collectFromFolder(
-            folder: { name: string; playlists: ParsedPlaylist[]; subfolders: any[] },
-            parentPath: string[],
-        ) {
-            const currentPath = [...parentPath, folder.name];
-            for (const pl of folder.playlists) {
-                previews.push(buildPreview(pl.name, currentPath, pl.tracks));
-            }
-            for (const sub of folder.subfolders) {
-                collectFromFolder(sub, currentPath);
-            }
-        }
-
-        for (const folder of result.folders) {
-            collectFromFolder(folder, []);
-        }
-
-        // Add a synthetic entry for tracks not in any playlist
-        // First, so it isn't lost at the bottom of a long list (#337).
-        const orphanTracks = collectTracksNotInAnyPlaylist(result);
-        if (orphanTracks.length > 0) {
-            previews.unshift({
-                ...buildPreview(NOPLAYLIST_NAME, [], orphanTracks),
-                unplaylisted: true,
-            });
-        }
-
-        return previews;
-    },
+    async (_event, xmlPath: string): Promise<PlaylistPreview[]> => playlistPreviews(xmlPath),
 );
 
 // ── Upload selected playlists ──────────────────────────────────────────────
@@ -442,6 +447,11 @@ handleKeepingAwake(
 
         // Step 1: Upload XML file to filebrowser
         const xmlFileName = path.basename(xmlPath);
+        // Which source the XML came from (#347). The name carries it to pymix too, whose
+        // XmlArchive keeps every uploaded XML: rekordbox-library-*.xml was read from master.db.
+        uploadLog.info(
+            `rekordbox source: ${xmlFileName.startsWith(LIBRARY_XML_PREFIX) ? 'library (master.db)' : 'exported xml'}`,
+        );
         const xmlResourcePath = `${filebrowserUrl}/api/resources/uploads/${xmlFileName}?override=true`;
         const xmlContents = fs.readFileSync(xmlPath);
 

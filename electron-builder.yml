@@ -25,6 +25,11 @@ win:
     # (this OS's other arch still ships: an afterPack hook would drop it)
     files:
         - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,darwin}/**'
+        # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
+        # at run time: drop its SQLite C sources (14 MB) and the other OSes' binaries.
+        - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build}/**'
+        - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
+        - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linux,linuxmusl}-*.node'
     target:
         - target: zip
           arch:
@@ -49,6 +54,11 @@ mac:
     files:
         - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
         - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.1.31.1.dylib'
+        # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
+        # at run time: drop its SQLite C sources (14 MB) and the other OSes' binaries.
+        - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build}/**'
+        - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
+        - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl,win32}-*.node'
     target:
         - target: dmg
           arch:
@@ -73,6 +83,11 @@ linux:
     # (this OS's other arch still ships: an afterPack hook would drop it)
     files:
         - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**'
+        # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
+        # at run time: drop its SQLite C sources (14 MB) and the other OSes' binaries.
+        - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src,build}/**'
+        - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
+        - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin,linuxmusl,win32}-*.node'
     target:
         - AppImage
         - deb

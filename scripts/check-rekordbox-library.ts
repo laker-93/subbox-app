@@ -371,7 +371,7 @@ check('deleted rows are left out; a track with no file path is skipped with a re
     );
     assert.deepEqual(
         lib.skippedTracks.map((s) => [s.id, s.reason]),
-        [['104', 'no local file (streaming or cloud only)']],
+        [['104', 'streaming or cloud only, no local file']],
     );
 });
 
@@ -456,8 +456,8 @@ check('the tree: Seq order, three folders deep, duplicate entries kept, order by
 
 check('smart and orphaned playlists are left out with a reason; deleted ones silently', () => {
     assert.deepEqual(lib.skippedPlaylists.map((s) => [s.name, s.reason]).sort(), [
-        ['Orphan', 'its folder no longer exists'],
-        ['Smart', 'smart playlist (not read yet)'],
+        ['Orphan', 'in a folder that no longer exists'],
+        ['Smart', 'smart playlist, not read yet'],
     ]);
 });
 

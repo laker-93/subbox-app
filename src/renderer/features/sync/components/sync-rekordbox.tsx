@@ -1,9 +1,12 @@
 import isElectron from 'is-electron';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { urlConfig } from '/@/renderer/config/url-config';
 import {
+    DestinationPath,
     LibraryRootSetting,
+    PathText,
     SelectableList,
     SyncFlow,
     SyncFlowFill,
@@ -14,7 +17,11 @@ import {
     useSelection,
 } from '/@/renderer/features/sync/components/shared';
 import { startRekordboxUpload } from '/@/renderer/features/sync/store/upload-run-store';
-import { useCurrentServerWithCredential } from '/@/renderer/store';
+import {
+    useCurrentServerWithCredential,
+    useRekordboxLibraryFolder,
+    useSetRekordboxLibraryFolder,
+} from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Text } from '/@/shared/components/text/text';
@@ -22,6 +29,21 @@ import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
 
 const ipc = isElectron() ? window.api.ipc : null;
+
+/** What reading the library left out, shown on the preview so nothing goes missing silently. */
+interface LibraryReadNotes {
+    skippedPlaylists: Skipped[];
+    skippedTracks: Skipped[];
+    warnings: string[];
+}
+
+/** What main says about the user's Rekordbox library (#347). */
+interface LibraryStatus {
+    /** pymix serves the database key, so the library can be read. */
+    available: boolean;
+    /** The folder holding master.db; null when none was found. */
+    path: null | string;
+}
 
 interface PlaylistPreview {
     name: string;
@@ -35,6 +57,12 @@ interface PlaylistPreview {
 /** The screens before an upload starts. Once one does, its job page shows it (#119). */
 type PreRunStep = 'idle' | 'parsing' | 'preview';
 
+interface Skipped {
+    id: string;
+    name: string;
+    reason: string;
+}
+
 interface SyncRekordboxProps {
     /**
      * The Rekordbox/Serato control, rendered on the first screen. Supplied by
@@ -44,10 +72,23 @@ interface SyncRekordboxProps {
     formatControl?: ReactNode;
 }
 
+/** main prefixes a library error with its code ("[unsupported-version] …"); split it off. */
+function libraryError(message: string): { code: null | string; text: string } {
+    const m = /\[([a-z-]+)\]\s*(.*)$/s.exec(message);
+    return m ? { code: m[1], text: m[2] } : { code: null, text: message };
+}
+
 // JSON rather than a '/' join: names are the raw Rekordbox names and may contain '/',
 // which would let folder "A" > playlist "B" and a top-level playlist "A/B" share a key.
 function playlistKey(pl: PlaylistPreview): string {
     return JSON.stringify([...pl.path, pl.name]);
+}
+
+/** "2 tracks (streaming or cloud only)" etc., grouped by reason. */
+function summariseSkipped(items: Skipped[], noun: string): string[] {
+    const byReason = new Map<string, number>();
+    for (const i of items) byReason.set(i.reason, (byReason.get(i.reason) ?? 0) + 1);
+    return [...byReason].map(([reason, n]) => `${n} ${noun}${n === 1 ? '' : 's'}: ${reason}`);
 }
 
 export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
@@ -57,6 +98,12 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
 
     const [localStep, setLocalStep] = useState<PreRunStep>('idle');
     const [xmlPath, setXmlPath] = useState<null | string>(null);
+    // Where the XML came from: the user's library (built from master.db) or a file they picked.
+    const [source, setSource] = useState<'library' | 'xml'>('xml');
+    const [libraryStatus, setLibraryStatus] = useState<LibraryStatus | null>(null);
+    const [readNotes, setReadNotes] = useState<LibraryReadNotes | null>(null);
+    const pickedLibraryFolder = useRekordboxLibraryFolder();
+    const setPickedLibraryFolder = useSetRekordboxLibraryFolder();
     const [playlists, setPlaylists] = useState<PlaylistPreview[]>([]);
     const {
         selectAll,
@@ -71,6 +118,97 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
     const step = localStep;
     const error = localError;
 
+    const pymixArgs = currentServer
+        ? {
+              pymixUrl: urlConfig.pymix,
+              serverId: currentServer.id,
+              username: currentServer.username,
+          }
+        : null;
+
+    // Is there a Rekordbox library on this machine, and will the server give us the
+    // key to read it? Either answer being no shows today's XML screen and nothing
+    // else: no key is the server switching library reads off, not an error (#347).
+    const refreshLibraryStatus = useCallback(
+        async (picked: null | string) => {
+            if (!ipc || !pymixArgs) return;
+            try {
+                const status: LibraryStatus = await ipc.invoke('sync:rekordbox-library-status', {
+                    ...pymixArgs,
+                    picked,
+                });
+                setLibraryStatus(status);
+            } catch {
+                setLibraryStatus({ available: false, path: null });
+            }
+        },
+        // pymixArgs is rebuilt every render; its parts are what matter.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [currentServer?.id, currentServer?.username],
+    );
+
+    useEffect(() => {
+        refreshLibraryStatus(pickedLibraryFolder);
+    }, [pickedLibraryFolder, refreshLibraryStatus]);
+
+    const libraryReady = !!(libraryStatus?.available && libraryStatus.path);
+
+    const handleReadLibrary = useCallback(async () => {
+        if (!ipc || !pymixArgs || !libraryStatus?.path) return;
+        setLocalStep('parsing');
+        setLocalError(null);
+        setSource('library');
+        try {
+            const read: LibraryReadNotes & { previews: PlaylistPreview[]; xmlPath: string } =
+                await ipc.invoke('sync:read-rekordbox-library', {
+                    ...pymixArgs,
+                    libraryDir: libraryStatus.path,
+                });
+            setXmlPath(read.xmlPath);
+            setPlaylists(read.previews);
+            setReadNotes({
+                skippedPlaylists: read.skippedPlaylists,
+                skippedTracks: read.skippedTracks,
+                warnings: read.warnings,
+            });
+            selectAll(read.previews.map((p) => playlistKey(p)));
+            setLocalStep('preview');
+        } catch (err: any) {
+            const { code, text } = libraryError(
+                String(err?.message || '').replace(
+                    /^Error invoking remote method '[^']+': (Error: )?/,
+                    '',
+                ),
+            );
+            // The key went away between the status check and the read: the server has
+            // switched library reads off. Fall back to the XML screen, as at mount.
+            if (code === 'key-unavailable')
+                setLibraryStatus((s) => (s ? { ...s, available: false } : s));
+            setLocalError(
+                `${text || 'Could not read your Rekordbox library'}. You can still upload an XML exported from Rekordbox (File → Export Collection in xml format).`,
+            );
+            setLocalStep('idle');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentServer?.id, currentServer?.username, libraryStatus?.path, selectAll]);
+
+    const handleChooseLibrary = useCallback(async () => {
+        if (!ipc) return;
+        try {
+            const folder: null | string = await ipc.invoke('sync:select-rekordbox-library');
+            if (!folder) return;
+            setPickedLibraryFolder(folder);
+            setLocalError(null);
+        } catch (err: any) {
+            setLocalError(
+                String(err?.message || 'Failed to open that folder').replace(
+                    /^Error invoking remote method '[^']+': (Error: )?/,
+                    '',
+                ),
+            );
+        }
+    }, [setPickedLibraryFolder]);
+
     const handleSelectXml = useCallback(async () => {
         if (!ipc) return;
         try {
@@ -82,6 +220,8 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             if (!filePath) return;
 
             setXmlPath(filePath);
+            setSource('xml');
+            setReadNotes(null);
             setLocalStep('parsing');
             setLocalError(null);
 
@@ -140,6 +280,7 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
     const handleReset = useCallback(() => {
         setLocalStep('idle');
         setXmlPath(null);
+        setReadNotes(null);
         setPlaylists([]);
         setSelectedPlaylists(new Set());
         setLocalError(null);
@@ -163,28 +304,48 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             <SyncFlow
                 error={error}
                 footer={
-                    <Button
-                        fullWidth
-                        onClick={handleSelectXml}
-                        size="md"
-                        tooltip={{
-                            label: t('page.sync.rekordbox.selectXmlTooltip', {
-                                defaultValue:
-                                    'In Rekordbox, go to File → Export Collection in xml format, then choose that .xml file here. Sub-box reads your playlists and tracks from it.',
-                            }),
-                            multiline: true,
-                            openDelay: 300,
-                            w: 300,
-                        }}
-                        variant="filled"
-                    >
-                        {/* No titleCase: it lowercases the acronym, and "Select Xml
+                    libraryReady ? (
+                        <Button
+                            fullWidth
+                            onClick={handleReadLibrary}
+                            size="md"
+                            tooltip={{
+                                label: 'Read the playlists in your Rekordbox library. Nothing is uploaded until you choose what to send on the next screen.',
+                                multiline: true,
+                                openDelay: 300,
+                                w: 300,
+                            }}
+                            variant="filled"
+                        >
+                            {t('page.sync.rekordbox.readLibrary', {
+                                defaultValue: 'Read Library',
+                                postProcess: 'titleCase',
+                            })}
+                        </Button>
+                    ) : (
+                        <Button
+                            fullWidth
+                            onClick={handleSelectXml}
+                            size="md"
+                            tooltip={{
+                                label: t('page.sync.rekordbox.selectXmlTooltip', {
+                                    defaultValue:
+                                        'In Rekordbox, go to File → Export Collection in xml format, then choose that .xml file here. Sub-box reads your playlists and tracks from it.',
+                                }),
+                                multiline: true,
+                                openDelay: 300,
+                                w: 300,
+                            }}
+                            variant="filled"
+                        >
+                            {/* No titleCase: it lowercases the acronym, and "Select Xml
                             File" across a full-width button is now the most
                             prominent thing on the screen. */}
-                        {t('page.sync.rekordbox.selectXml', {
-                            defaultValue: 'Select XML File',
-                        })}
-                    </Button>
+                            {t('page.sync.rekordbox.selectXml', {
+                                defaultValue: 'Select XML File',
+                            })}
+                        </Button>
+                    )
                 }
                 headerAction={
                     isElectron() ? (
@@ -196,10 +357,15 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                         {/* The how-to (File → Export Collection) is on the button's
                             tooltip, where it is wanted at the moment of clicking
                             rather than before it. */}
-                        {t('page.sync.rekordbox.description', {
-                            defaultValue:
-                                'Sub-box reads a collection XML exported from Rekordbox: your playlists and tracks, cue points and all.',
-                        })}
+                        {libraryReady
+                            ? t('page.sync.rekordbox.libraryDescription', {
+                                  defaultValue:
+                                      'Sub-box reads your Rekordbox library: your playlists and tracks, cue points, beat grids and all. No export needed.',
+                              })
+                            : t('page.sync.rekordbox.description', {
+                                  defaultValue:
+                                      'Sub-box reads a collection XML exported from Rekordbox: your playlists and tracks, cue points and all.',
+                              })}
                     </Text>
                 }
                 title={t('page.sync.rekordbox.title', {
@@ -208,6 +374,26 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                 })}
             >
                 {formatControl}
+
+                {/* Which library is about to be read, as on the Serato screen: an
+                    answer to confirm, found for the user, with its chooser behind the
+                    cog. The XML picker stays, as the way in for anyone whose library
+                    can't be read (#342). */}
+                {libraryReady && (
+                    <>
+                        <PathText placeholder="" value={libraryStatus?.path ?? null} />
+                        <Button
+                            onClick={handleSelectXml}
+                            size="xs"
+                            style={{ alignSelf: 'flex-start' }}
+                            variant="subtle"
+                        >
+                            {t('page.sync.rekordbox.useXmlInstead', {
+                                defaultValue: 'Use an exported XML file instead',
+                            })}
+                        </Button>
+                    </>
+                )}
                 <SyncFlowFill />
 
                 <SyncSettingsModal
@@ -218,6 +404,17 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                     {/* This device's own library folder (#219): an upload records each
                         track's path under it, for other devices to find it. */}
                     <LibraryRootSetting />
+                    {/* Only where the server offers library reads; otherwise there is
+                        nothing to choose a library for. */}
+                    {libraryStatus?.available !== false && (
+                        <DestinationPath
+                            emptyLabel="No Rekordbox library found. Choose the folder that holds master.db"
+                            label="Rekordbox Library"
+                            onChoose={handleChooseLibrary}
+                            path={libraryStatus?.path ?? null}
+                            tooltip="The folder Rekordbox keeps its library in (master.db). Found for you in the usual place: Library/Pioneer/rekordbox in your home folder on a Mac, AppData\\Roaming\\Pioneer\\rekordbox on Windows."
+                        />
+                    )}
                 </SyncSettingsModal>
             </SyncFlow>
         );
@@ -227,9 +424,15 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
     if (step === 'parsing') {
         return (
             <SyncLoading
-                label={t('page.sync.rekordbox.parsing', {
-                    defaultValue: 'Parsing Rekordbox XML...',
-                })}
+                label={
+                    source === 'library'
+                        ? t('page.sync.rekordbox.readingLibrary', {
+                              defaultValue: 'Reading your Rekordbox library...',
+                          })
+                        : t('page.sync.rekordbox.parsing', {
+                              defaultValue: 'Parsing Rekordbox XML...',
+                          })
+                }
             />
         );
     }
@@ -269,7 +472,9 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                 onBack={handleReset}
                 subtitle={
                     <Text c="dimmed" size="sm">
-                        {xmlPath}
+                        {source === 'library'
+                            ? `Your Rekordbox library (${libraryStatus?.path ?? ''})`
+                            : xmlPath}
                     </Text>
                 }
                 title={t('page.sync.rekordbox.previewTitle', {
@@ -286,6 +491,26 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                         { label: `${totalSelectedTracks} tracks` },
                     ]}
                 />
+
+                {/* What reading the library left out, so it isn't a silent gap the
+                    user finds later. Tracks with no file never reach the upload. */}
+                {readNotes &&
+                    (readNotes.skippedTracks.length > 0 ||
+                        readNotes.skippedPlaylists.length > 0 ||
+                        readNotes.warnings.length > 0) && (
+                        <Text c="dimmed" size="xs">
+                            {[
+                                ...summariseSkipped(readNotes.skippedTracks, 'track'),
+                                ...summariseSkipped(readNotes.skippedPlaylists, 'playlist'),
+                                ...(readNotes.warnings.length
+                                    ? [
+                                          `${readNotes.warnings.length} cue${readNotes.warnings.length === 1 ? '' : 's'} or beat grid${readNotes.warnings.length === 1 ? '' : 's'} could not be read`,
+                                      ]
+                                    : []),
+                            ].join(' · ')}
+                            {' — left out.'}
+                        </Text>
+                    )}
 
                 <SelectableList
                     items={playlists.map((pl) => ({
