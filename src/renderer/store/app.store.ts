@@ -29,6 +29,7 @@ export interface AppSlice extends AppState {
         setLibraryFormat: (direction: SyncDirection, format: LibraryFormat) => void;
         setPageSidebar: (key: string, value: boolean) => void;
         setPrivateMode: (enabled: boolean) => void;
+        setRekordboxLibraryFolder: (folder: null | string) => void;
         setSeratoFolder: (folder: null | string) => void;
         setSeratoOverwrite: (key: 'beatgrid' | 'cues', value: boolean) => void;
         setShowTimeRemaining: (enabled: boolean) => void;
@@ -71,6 +72,11 @@ export interface AppState {
     pageSidebar: Record<string, boolean>;
     platform: Platform;
     privateMode: boolean;
+    /**
+     * The Rekordbox library folder (the one holding master.db) the user chose, when it
+     * isn't the default one (#347). Null means "look in the default place".
+     */
+    rekordboxLibraryFolder: null | string;
     /**
      * The user's `_Serato_` library folder, remembered across sessions.
      *
@@ -242,6 +248,11 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                             state.privateMode = privateMode;
                         });
                     },
+                    setRekordboxLibraryFolder: (folder) => {
+                        set((state) => {
+                            state.rekordboxLibraryFolder = folder;
+                        });
+                    },
                     setSeratoFolder: (folder) => {
                         set((state) => {
                             state.seratoFolder = folder;
@@ -331,6 +342,7 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                 privateMode: false,
                 // No migrate branch: `merge(currentState, persistedState)` fills a key
                 // the persisted state has never heard of from the initial state.
+                rekordboxLibraryFolder: null,
                 seratoFolder: null,
                 seratoOverwrite: {
                     beatgrid: false,
@@ -439,6 +451,11 @@ export const useLibraryFormat = (direction: SyncDirection) =>
     useAppStore((state) => state.libraryFormat[direction]);
 
 export const useSetLibraryFormat = () => useAppStore((state) => state.actions.setLibraryFormat);
+
+export const useRekordboxLibraryFolder = () => useAppStore((state) => state.rekordboxLibraryFolder);
+
+export const useSetRekordboxLibraryFolder = () =>
+    useAppStore((state) => state.actions.setRekordboxLibraryFolder);
 
 export const useSeratoFolder = () => useAppStore((state) => state.seratoFolder);
 

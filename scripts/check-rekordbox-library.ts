@@ -34,6 +34,14 @@ import {
     readRekordboxLibrary,
     RekordboxLibraryError,
 } from '../src/main/features/core/sync/rekordbox-db';
+import {
+    buildRekordboxXml,
+    LIBRARY_XML_PREFIX,
+    locationOf,
+    writeRekordboxLibraryXml,
+    xmlAttr,
+} from '../src/main/features/core/sync/rekordbox-db-xml';
+import { extractPlaylists } from '../src/main/features/core/sync/rekordbox-xml';
 
 const TEST_KEY = 'subboxtestkey0123456789abcdef';
 
@@ -214,7 +222,8 @@ function buildFixture(file: string, opts: { dbVersion?: string; key?: string } =
             AlbumID VARCHAR(255), GenreID VARCHAR(255), KeyID VARCHAR(255), ComposerID VARCHAR(255), RemixerID VARCHAR(255),
             LabelID VARCHAR(255), BPM INTEGER, Length INTEGER, Rating INTEGER, TrackNo INTEGER, DiscNo INTEGER,
             ReleaseYear INTEGER, Commnt TEXT, FileType INTEGER, FileSize INTEGER, BitRate INTEGER, SampleRate INTEGER,
-            StockDate VARCHAR(255), ColorID VARCHAR(255), DJPlayCount INTEGER, AnalysisDataPath VARCHAR(255), ${common});
+            StockDate VARCHAR(255), ColorID VARCHAR(255), DJPlayCount INTEGER, AnalysisDataPath VARCHAR(255),
+            Subtitle VARCHAR(255), ${common});
         CREATE TABLE djmdArtist (ID VARCHAR(255), Name VARCHAR(255), ${common});
         CREATE TABLE djmdAlbum (ID VARCHAR(255), Name VARCHAR(255), ${common});
         CREATE TABLE djmdGenre (ID VARCHAR(255), Name VARCHAR(255), ${common});
@@ -294,6 +303,8 @@ function buildFixture(file: string, opts: { dbVersion?: string; key?: string } =
         ID: '105',
         Title: 'File gone',
     });
+    // The export's Mix is djmdContent.Subtitle.
+    db.prepare("UPDATE djmdContent SET Subtitle = 'Original Mix' WHERE ID = '101'").run();
     const cue = db.prepare(
         'INSERT INTO djmdCue (ID, ContentID, InMsec, OutMsec, Kind, Color, ColorTableIndex, Comment, rb_local_deleted) VALUES (?, ?, ?, ?, ?, -1, NULL, ?, ?)',
     );
@@ -360,7 +371,7 @@ check('deleted rows are left out; a track with no file path is skipped with a re
     );
     assert.deepEqual(
         lib.skippedTracks.map((s) => [s.id, s.reason]),
-        [['104', 'no local file (streaming or cloud only)']],
+        [['104', 'streaming or cloud only, no local file']],
     );
 });
 
@@ -445,8 +456,8 @@ check('the tree: Seq order, three folders deep, duplicate entries kept, order by
 
 check('smart and orphaned playlists are left out with a reason; deleted ones silently', () => {
     assert.deepEqual(lib.skippedPlaylists.map((s) => [s.name, s.reason]).sort(), [
-        ['Orphan', 'its folder no longer exists'],
-        ['Smart', 'smart playlist (not read yet)'],
+        ['Orphan', 'in a folder that no longer exists'],
+        ['Smart', 'smart playlist, not read yet'],
     ]);
 });
 
@@ -520,6 +531,127 @@ check("a copy taken with a live WAL sees the WAL's writes", () => {
     } finally {
         writer.close();
     }
+});
+
+// ── The XML built from it (#346) ──────────────────────────────────────────────
+
+console.log('XML from master.db (#346)');
+
+check(
+    "Location: file://localhost + FolderPath, encoded like Rekordbox (& and ' too, lower-case hex)",
+    () => {
+        assert.equal(
+            locationOf("//Users/me/Mus ic/F\u00e1bio & Co's [x].mp3"),
+            'file://localhost//Users/me/Mus%20ic/F%c3%a1bio%20%26%20Co%27s%20%5bx%5d.mp3',
+        );
+        assert.equal(locationOf('C:/Music/a.mp3'), 'file://localhost/C:/Music/a.mp3');
+        assert.equal(locationOf('C:\\Music\\a b.mp3'), 'file://localhost/C:/Music/a%20b.mp3');
+    },
+);
+
+check('attribute escaping as the export writes it', () => {
+    assert.equal(xmlAttr(`a&b<c>"d'e`), 'a&amp;b&lt;c&gt;&quot;d&apos;e');
+});
+
+const anlzDir = path.join(libDir, 'share', 'PIONEER', 'USBANLZ', 'abc', 'def');
+fs.mkdirSync(anlzDir, { recursive: true });
+fs.writeFileSync(path.join(anlzDir, 'ANLZ0000.DAT'), anlz([pqtzTag(beatsAt(120, 12000, 32, 64))]));
+const built = buildRekordboxXml(lib, libDir);
+const xmlFile = path.join(work, 'built.xml');
+fs.writeFileSync(xmlFile, built.xml);
+
+check("the TRACK carries every attribute, converted back to the XML's units", () => {
+    const open = built.xml.split('\n').find((l) => l.includes('TrackID="101"'))!;
+    for (const want of [
+        'Name="Bassline Dub"',
+        'Artist="Skee Mask"',
+        'Composer="A Composer"',
+        'Album="C"',
+        'Genre="Techno"',
+        'Kind="MP3 File"',
+        'TotalTime="300"',
+        'AverageBpm="120.00"',
+        'DateAdded="2026-02-02"',
+        'Rating="153"',
+        'Comments="line oneline two"',
+        'Mix="Original Mix"',
+        'Tonality="8A"',
+        'Label="Ilian Tape"',
+        'Remixer="A Remixer"',
+        'PlayCount="7"',
+        `Location="${locationOf(lib.tracks[0].folderPath)}"`,
+    ]) {
+        assert.ok(open.includes(want), `missing ${want}`);
+    }
+});
+
+check('TEMPO from ANLZ, then the cues with default colours (none on memory cues)', () => {
+    const block = built.xml.slice(
+        built.xml.indexOf('TrackID="101"'),
+        built.xml.indexOf('</TRACK>'),
+    );
+    assert.ok(block.includes('<TEMPO Inizio="0.032" Bpm="120.00" Metro="4/4" Battito="1"/>'));
+    assert.ok(
+        block.includes(
+            '<POSITION_MARK Name="mycue1" Type="0" Start="0.500" Num="0" Red="40" Green="226" Blue="20"/>',
+        ),
+    );
+    assert.ok(
+        block.includes(
+            '<POSITION_MARK Name="a loop" Type="4" Start="3.000" End="5.000" Num="2" Red="255" Green="140" Blue="0"/>',
+        ),
+    );
+    assert.ok(block.includes('<POSITION_MARK Name="memory" Type="0" Start="4.000" Num="-1"/>'));
+    assert.ok(
+        block.includes('<POSITION_MARK Name="" Type="4" Start="4.500" End="6.500" Num="-1"/>'),
+    );
+    assert.ok(block.indexOf('<TEMPO') < block.indexOf('<POSITION_MARK'));
+});
+
+check('a track without ANLZ gets no TEMPO; an unreadable ANLZ is a warning, not a failure', () => {
+    assert.ok(
+        !built.xml
+            .slice(built.xml.indexOf('TrackID="102"'))
+            .split('</TRACK>')[0]
+            .includes('<TEMPO'),
+    );
+    fs.writeFileSync(path.join(anlzDir, 'ANLZ0000.DAT'), Buffer.from('not anlz'));
+    const broken = buildRekordboxXml(lib, libDir);
+    assert.ok(broken.warnings.some((w) => /track 101 .*beat grid not read/.test(w)));
+    assert.ok(broken.xml.includes('TrackID="101"'));
+});
+
+check('the client parses it: ROOT, a 3-deep folder, playlist order and duplicates', () => {
+    const parsed = extractPlaylists(xmlFile);
+    assert.deepEqual(
+        parsed.playlists.map((p) => p.name),
+        ['Top list'],
+    );
+    assert.deepEqual(
+        parsed.playlists[0].tracks.map((t) => t.name),
+        ['Bassline Dub', 'B and C', 'B and C'],
+    );
+    const deep = parsed.folders[0].subfolders[0].subfolders[0];
+    assert.equal(deep.name, 'Folder 3');
+    assert.deepEqual(
+        deep.playlists[0].tracks.map((t) => t.name),
+        ['File gone'],
+    );
+    const grid = parsed.playlists[0].tracks[0].beatgrid!;
+    assert.deepEqual(grid, [{ battito: 1, bpm: 120, metro: '4/4', position_ms: 32 }]);
+});
+
+check('written as rekordbox-library-<UTC stamp>.xml', () => {
+    const out = writeRekordboxLibraryXml(
+        lib,
+        libDir,
+        path.join(work, 'out'),
+        new Date('2026-12-14T10:01:02.345Z'),
+    );
+    assert.equal(path.basename(out.file), `${LIBRARY_XML_PREFIX}20261214T100102Z.xml`);
+    assert.ok(
+        fs.readFileSync(out.file, 'utf8').startsWith('<?xml version="1.0" encoding="UTF-8"?>'),
+    );
 });
 
 fs.rmSync(work, { force: true, recursive: true });

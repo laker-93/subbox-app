@@ -104,6 +104,8 @@ export interface RbTrack {
     label: string;
     /** The file as a path this machine can open (doubled slashes collapsed). */
     localPath: string;
+    /** `Subtitle`: what the export writes as `Mix`. */
+    mix: string;
     playCount: number;
     /** 0–5 stars. */
     rating: number;
@@ -240,6 +242,7 @@ type ContentRow = {
     SampleRate: null | number;
     ScaleName: null | string;
     StockDate: null | string;
+    Subtitle: null | string;
     Title: null | string;
     TrackNo: null | number;
 };
@@ -371,7 +374,7 @@ export function readLibrary(db: SqliteDatabase): RekordboxLibrary {
     const rows = db
         .prepare(
             `SELECT c.ID, c.Title, c.FolderPath, c.AnalysisDataPath, c.BPM, c.Length, c.Rating, c.TrackNo, c.DiscNo,
-                    c.ReleaseYear, c.Commnt, c.FileType, c.FileSize, c.BitRate, c.SampleRate, c.StockDate, c.ColorID,
+                    c.ReleaseYear, c.Commnt, c.FileType, c.FileSize, c.BitRate, c.SampleRate, c.StockDate, c.ColorID, c.Subtitle,
                     c.DJPlayCount,
                     ar.Name AS ArtistName, al.Name AS AlbumName, g.Name AS GenreName, k.ScaleName,
                     co.Name AS ComposerName, rm.Name AS RemixerName, lb.Name AS LabelName
@@ -384,7 +387,7 @@ export function readLibrary(db: SqliteDatabase): RekordboxLibrary {
              ${name('djmdArtist', 'rm', 'RemixerID')}
              ${name('djmdLabel', 'lb', 'LabelID')}
              WHERE c.rb_local_deleted = 0
-             ORDER BY c.ID`,
+             ORDER BY c.rowid`,
         )
         .all() as ContentRow[];
 
@@ -397,7 +400,7 @@ export function readLibrary(db: SqliteDatabase): RekordboxLibrary {
             skippedTracks.push({
                 id,
                 name: r.Title ?? '',
-                reason: 'no local file (streaming or cloud only)',
+                reason: 'streaming or cloud only, no local file',
             });
             continue;
         }
@@ -419,6 +422,7 @@ export function readLibrary(db: SqliteDatabase): RekordboxLibrary {
             kind: FILE_KINDS[r.FileType ?? -1] ?? '',
             label: r.LabelName ?? '',
             localPath: localPathOf(folderPath),
+            mix: r.Subtitle ?? '',
             playCount: r.DJPlayCount ?? 0,
             rating: r.Rating ?? 0,
             remixer: r.RemixerName ?? '',
@@ -507,7 +511,7 @@ function readTree(db: SqliteDatabase, trackIds: Set<string>) {
             } else if (r.Attribute === ATTR_PLAYLIST) {
                 out.push({ entries: entries.get(id) ?? [], id, name, type: 'playlist' });
             } else if (r.Attribute === ATTR_SMART) {
-                skippedPlaylists.push({ id, name, reason: 'smart playlist (not read yet)' });
+                skippedPlaylists.push({ id, name, reason: 'smart playlist, not read yet' });
             } else {
                 skippedPlaylists.push({ id, name, reason: `unknown playlist type ${r.Attribute}` });
             }
@@ -522,7 +526,7 @@ function readTree(db: SqliteDatabase, trackIds: Set<string>) {
             skippedPlaylists.push({
                 id,
                 name: r.Name ?? '',
-                reason: 'its folder no longer exists',
+                reason: 'in a folder that no longer exists',
             });
         }
     }

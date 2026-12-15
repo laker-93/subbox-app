@@ -6,3 +6,4 @@ import './settings';
 import './discord-rpc';
 import './sync';
 import './sync/serato';
+import './sync/rekordbox-library';
