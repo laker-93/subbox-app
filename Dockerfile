@@ -4,6 +4,9 @@ WORKDIR /app
 
 # Copy package.json first to cache node_modules
 COPY package.json pnpm-lock.yaml .
+# pnpm applies these during install (package.json pnpm.patchedDependencies), so they
+# must be here before it: better-sqlite3-multiple-ciphers' binding.gyp patch (#367).
+COPY patches ./patches
 
 RUN npm install -g pnpm@10.32.1
 
