@@ -13,6 +13,7 @@ import {
 import { useDropRun } from '/@/renderer/features/sync/store/drop-upload-store';
 import { gridSummary, useUploadJob } from '/@/renderer/features/sync/store/upload-jobs-store';
 import {
+    type RekordboxArtworkState,
     startRekordboxUpload,
     startSeratoUpload,
     type UploadRun,
@@ -100,6 +101,48 @@ const STATE_WORD: Record<StageState, string> = {
     running: '',
     skipped: 'Skipped',
     waiting: 'Waiting',
+};
+
+/** Covers read from Rekordbox's database after the import (#376); this run only. */
+const ArtworkRow = ({ artwork }: { artwork: RekordboxArtworkState }) => {
+    if (artwork.state === 'running') {
+        return <StageRow name="Artwork" state="running" testId="artwork" />;
+    }
+    if (artwork.state === 'failed') {
+        return <StageRow error={artwork.error} name="Artwork" state="failed" testId="artwork" />;
+    }
+    const added = artwork.embedded;
+    const count = artwork.unavailable
+        ? 'Skipped'
+        : added > 0
+          ? `${added} cover${added === 1 ? '' : 's'} added`
+          : 'Nothing to add';
+    const note = artwork.unavailable
+        ? `Rekordbox artwork wasn't read: ${artwork.unavailable}.`
+        : artwork.withArt === 0
+          ? 'None of these tracks has artwork in Rekordbox.'
+          : artwork.needed === 0
+            ? 'Every track with artwork in Rekordbox already has a cover in your library.'
+            : null;
+    return (
+        <StageRow
+            count={count}
+            error={
+                artwork.failed.length
+                    ? `${artwork.failed.length} cover${artwork.failed.length === 1 ? '' : 's'} could not be added`
+                    : null
+            }
+            name="Artwork"
+            state={artwork.unavailable ? 'skipped' : 'done'}
+            testId="artwork"
+        >
+            {note && (
+                <Text c="dimmed" size="xs">
+                    {note}
+                </Text>
+            )}
+        </StageRow>
+    );
 };
 
 const StageRow = ({
@@ -523,6 +566,9 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                             <ImportStalled movedAt={run.importMovedAt} />
                         )}
                     </StageRow>
+                    {run?.format === 'rekordbox' && run.artwork && (
+                        <ArtworkRow artwork={run.artwork} />
+                    )}
                     <StageRow
                         bar={
                             gridTotal

@@ -263,6 +263,9 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                 playlistNames: playlists
                     .filter((p) => selectedPlaylists.has(playlistKey(p)))
                     .map((p) => p.name),
+                // Where the artwork step reads covers from (#376): the library this
+                // screen found or the user picked.
+                rekordboxLibraryDir: libraryStatus?.path ?? null,
                 // In metadata-only mode with nothing selected, null tells the backend
                 // to process all tracks.
                 selectedPlaylistPaths:
@@ -275,7 +278,7 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             },
             currentServer,
         );
-    }, [currentServer, metadataOnly, playlists, selectedPlaylists, xmlPath]);
+    }, [currentServer, libraryStatus?.path, metadataOnly, playlists, selectedPlaylists, xmlPath]);
 
     const handleReset = useCallback(() => {
         setLocalStep('idle');
