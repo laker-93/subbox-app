@@ -164,6 +164,14 @@ export function anlzFilePath(libraryDir: string, analysisDataPath: string): stri
     return path.join(analysisRoot(libraryDir), ...analysisDataPath.split('/').filter(Boolean));
 }
 
+/**
+ * An artwork path from the database → a file on this machine. `ImagePath` is
+ * relative to the same `share` folder as `AnalysisDataPath`: `/PIONEER/Artwork/…`.
+ */
+export function artworkFilePath(libraryDir: string, imagePath: string): string {
+    return path.join(analysisRoot(libraryDir), ...imagePath.split(/[\\/]/).filter(Boolean));
+}
+
 /** Where Rekordbox 6 and 7 keep master.db on this OS; null where there's no Rekordbox (Linux). */
 export function defaultRekordboxFolder(
     platform: NodeJS.Platform = process.platform,
@@ -208,6 +216,66 @@ export function localPathOf(
     if (platform === 'win32')
         return path.win32.normalize(folderPath.replace(/^\/+(?=[A-Za-z]:)/, ''));
     return folderPath.replace(/^\/{2,}/, '/');
+}
+
+/** {XML location → image file}, for each XML track Rekordbox has a cover for. */
+export function matchArtwork(
+    locations: string[],
+    art: Map<string, string>,
+    exists: (file: string) => boolean = fs.existsSync,
+): Map<string, string> {
+    const matched = new Map<string, string>();
+    for (const location of locations) {
+        const image = art.get(pathKey(location));
+        if (image && exists(image)) matched.set(location, image);
+    }
+    return matched;
+}
+
+/**
+ * A file path as a lookup key: the same file spelt by master.db (`FolderPath`) and
+ * by the XML (`Location`) gives the same key. Windows paths are compared without
+ * case, as the file system does; Unicode is NFC on both sides (macOS hands out NFD).
+ */
+export function pathKey(p: string, platform: NodeJS.Platform = process.platform): string {
+    const nfc = p.normalize('NFC');
+    return platform === 'win32'
+        ? path.win32.normalize(nfc).toLowerCase()
+        : path.posix.normalize(nfc.replace(/^\/{2,}/, '/'));
+}
+
+/**
+ * Each track's Rekordbox artwork (subbox-app#376): {pathKey of the track's file →
+ * the image file}. Rekordbox doesn't write art into WAVs, so the cover a user sees
+ * there is only in its database (`djmdContent.ImagePath`), never in the file.
+ * Read-only, against a copy, like `readRekordboxLibrary`.
+ */
+export function readRekordboxArtwork(libraryDir: string, key: string): Map<string, string> {
+    const copyDir = copyLibraryDb(libraryDir);
+    try {
+        const db = openLibraryDb(path.join(copyDir, MASTER_DB), key);
+        try {
+            const rows = db
+                .prepare(
+                    `SELECT FolderPath, ImagePath FROM djmdContent
+                     WHERE rb_local_deleted = 0 AND FolderPath != '' AND ImagePath != ''`,
+                )
+                .all() as Array<{ FolderPath: null | string; ImagePath: null | string }>;
+            const art = new Map<string, string>();
+            for (const r of rows) {
+                if (!r.FolderPath || !r.ImagePath) continue;
+                art.set(
+                    pathKey(localPathOf(r.FolderPath)),
+                    artworkFilePath(libraryDir, r.ImagePath),
+                );
+            }
+            return art;
+        } finally {
+            db.close();
+        }
+    } finally {
+        fs.rmSync(copyDir, { force: true, recursive: true });
+    }
 }
 
 const FILE_KINDS: Record<number, string> = {

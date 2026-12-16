@@ -24,13 +24,17 @@ import {
 // export of it (#343): every field, cue, playlist and grid matched.
 import {
     anlzFilePath,
+    artworkFilePath,
     findRekordboxLibrary,
     hotCueNum,
     localPathOf,
     MASTER_DB,
+    matchArtwork,
+    pathKey,
     RbFolder,
     RbNode,
     RbPlaylist,
+    readRekordboxArtwork,
     readRekordboxLibrary,
     RekordboxLibraryError,
 } from '../src/main/features/core/sync/rekordbox-db';
@@ -223,7 +227,7 @@ function buildFixture(file: string, opts: { dbVersion?: string; key?: string } =
             LabelID VARCHAR(255), BPM INTEGER, Length INTEGER, Rating INTEGER, TrackNo INTEGER, DiscNo INTEGER,
             ReleaseYear INTEGER, Commnt TEXT, FileType INTEGER, FileSize INTEGER, BitRate INTEGER, SampleRate INTEGER,
             StockDate VARCHAR(255), ColorID VARCHAR(255), DJPlayCount INTEGER, AnalysisDataPath VARCHAR(255),
-            Subtitle VARCHAR(255), ${common});
+            Subtitle VARCHAR(255), ImagePath VARCHAR(255), ${common});
         CREATE TABLE djmdArtist (ID VARCHAR(255), Name VARCHAR(255), ${common});
         CREATE TABLE djmdAlbum (ID VARCHAR(255), Name VARCHAR(255), ${common});
         CREATE TABLE djmdGenre (ID VARCHAR(255), Name VARCHAR(255), ${common});
@@ -338,6 +342,14 @@ function buildFixture(file: string, opts: { dbVersion?: string; key?: string } =
     entry.run('e5', 'p-top', '104', 5, 0); // a streaming-only track
     entry.run('e6', 'p-top', '101', 6, 1); // a deleted entry
     entry.run('e7', 'p-deep', '105', 1, 0);
+    // Artwork (#376): 101's image is on disk, 102's is not; 105 has none.
+    db.prepare(
+        "UPDATE djmdContent SET ImagePath = '/PIONEER/Artwork/00a/b101.jpg' WHERE ID = '101'",
+    ).run();
+    db.prepare(
+        "UPDATE djmdContent SET ImagePath = '/PIONEER/Artwork/00b/b102.jpg' WHERE ID = '102'",
+    ).run();
+    db.prepare("UPDATE djmdContent SET ImagePath = '' WHERE ID = '105'").run();
     db.close();
 }
 
@@ -639,6 +651,63 @@ check('the client parses it: ROOT, a 3-deep folder, playlist order and duplicate
     );
     const grid = parsed.playlists[0].tracks[0].beatgrid!;
     assert.deepEqual(grid, [{ battito: 1, bpm: 120, metro: '4/4', position_ms: 32 }]);
+});
+
+check('artwork (#376): ImagePath resolves under share/, keyed by the track file', () => {
+    const art = readRekordboxArtwork(libDir, TEST_KEY);
+    const a = lib.tracks.find((t) => t.id === '101')!;
+    const b = lib.tracks.find((t) => t.id === '102')!;
+    assert.equal(
+        art.get(pathKey(a.localPath)),
+        path.join(libDir, 'share', 'PIONEER', 'Artwork', '00a', 'b101.jpg'),
+    );
+    assert.ok(art.has(pathKey(b.localPath)));
+    // No ImagePath, a deleted row and a streaming track are not in the map.
+    assert.equal(art.size, 2);
+    assert.equal(
+        artworkFilePath('/lib', '/PIONEER/Artwork/00a/x.jpg'),
+        path.join('/lib', 'share', 'PIONEER', 'Artwork', '00a', 'x.jpg'),
+    );
+});
+
+check(
+    "artwork (#376): an XML Location finds its track's image; a missing image is left out",
+    () => {
+        const art = readRekordboxArtwork(libDir, TEST_KEY);
+        const image = art.get(pathKey(lib.tracks.find((t) => t.id === '101')!.localPath))!;
+        fs.mkdirSync(path.dirname(image), { recursive: true });
+        fs.writeFileSync(image, Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+        try {
+            // The XML the upload sends, parsed the way the upload parses it: the paths
+            // pymix keys each track on.
+            const out = writeRekordboxLibraryXml(
+                lib,
+                libDir,
+                path.join(work, 'art-xml'),
+                new Date(),
+            );
+            const locations = extractPlaylists(out.file).tracks.map((t) => t.location);
+            const matched = matchArtwork(locations, art);
+            assert.deepEqual([...matched.values()], [image]);
+            const a = lib.tracks.find((t) => t.id === '101')!;
+            assert.equal(pathKey([...matched.keys()][0]), pathKey(a.localPath));
+        } finally {
+            fs.rmSync(path.join(libDir, 'share'), { force: true, recursive: true });
+        }
+    },
+);
+
+check('artwork (#376): pathKey spells one file one way', () => {
+    assert.equal(pathKey('//Users/me/a.wav', 'darwin'), pathKey('/Users/me/a.wav', 'darwin'));
+    assert.equal(pathKey('D:\\Music\\A.wav', 'win32'), pathKey('d:\\music\\a.WAV', 'win32'));
+    assert.equal(pathKey('D:/Music/A.wav', 'win32'), pathKey('D:\\Music\\A.wav', 'win32'));
+    // NFD (as macOS hands out) and NFC are the same file.
+    assert.equal(
+        pathKey('/m/Ti\u0065\u0301sto.wav', 'darwin'),
+        pathKey('/m/Ti\u00e9sto.wav', 'darwin'),
+    );
+    // macOS paths keep their case.
+    assert.notEqual(pathKey('/m/A.wav', 'darwin'), pathKey('/m/a.wav', 'darwin'));
 });
 
 check('written as rekordbox-library-<UTC stamp>.xml', () => {

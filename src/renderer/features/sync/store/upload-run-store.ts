@@ -42,6 +42,18 @@ import { toast } from '/@/shared/components/toast/toast';
 
 const ipc = isElectron() ? window.api.ipc : null;
 
+/** What the main process's `sync:upload-rekordbox-artwork` answers (rekordbox-artwork.ts). */
+export interface RekordboxArtworkResult {
+    alreadyHadArt: number;
+    embedded: number;
+    failed: Array<{ location: string; reason: string }>;
+    needed: number;
+    notInLibrary: number;
+    unavailable?: string;
+    withArt: number;
+    xmlTracks: number;
+}
+
 export interface RekordboxUploadProgress {
     activeTracks?: string[];
     bytesSent?: number;
@@ -57,6 +69,9 @@ export interface RekordboxUploadRequest {
     metadataOnly: boolean;
     /** Leaf names, for the main process's upload. */
     playlistNames: string[];
+    /** The Rekordbox library folder (with master.db) the screen found or the user
+     *  picked; the artwork step reads covers from it (#376). Null: the default. */
+    rekordboxLibraryDir?: null | string;
     /** Full paths for pymix, or null for "every track" (metadata-only, none selected). */
     selectedPlaylistPaths: null | string[][];
     xmlPath: string;
@@ -148,7 +163,17 @@ interface TrackProblem {
     trackName: string;
 }
 
+const ARTWORK_REFRESH_MS = [5_000, 20_000];
+
+/** Rekordbox artwork sent after the import (#376): live on this run only. */
+export type RekordboxArtworkState =
+    | (RekordboxArtworkResult & { state: 'done' })
+    | { error: string; state: 'failed' }
+    | { state: 'running' };
+
 interface UploadRunBase {
+    /** Rekordbox runs only: covers read from Rekordbox once the import is done. */
+    artwork?: RekordboxArtworkState;
     error: null | string;
     /** When the import's phase or counts last changed (ms since epoch), so the
      *  screen can say when it has stopped moving (laker-93/subbox-app#296). */
@@ -317,11 +342,13 @@ const failUpload = (token: number, err: any, reporter: Reporter) => {
 };
 
 /** Start the pymix import and poll it to the end. */
+/** Start the import and follow it to the end. True once it has finished, even with a
+ *  failed verdict (what did land is in the library); false if it never got there. */
 const runImport = async (
     token: number,
     serverId: string,
     startImport: () => Promise<undefined | { job_id?: null | string; reason?: null | string }>,
-) => {
+): Promise<boolean> => {
     let jobId: string;
     try {
         const importResult = await startImport();
@@ -339,7 +366,7 @@ const runImport = async (
         } else {
             update(token, { error: importErr?.message || 'Import failed', step: 'done' });
         }
-        return;
+        return false;
     }
 
     // Poll even when nothing was uploaded: pymix runs the playlist and metadata
@@ -358,7 +385,7 @@ const runImport = async (
                 query: { job_id: jobId, public: false },
             })) as ImportProgress;
         } catch (err: any) {
-            if (useUploadRunStore.getState().runToken !== token) return;
+            if (useUploadRunStore.getState().runToken !== token) return false;
             failingSince ??= Date.now();
             failedPolls += 1;
             if (Date.now() - failingSince >= IMPORT_POLL_GIVE_UP_MS) {
@@ -366,7 +393,7 @@ const runImport = async (
                     error: err?.message || 'Failed to check import progress',
                     step: 'done',
                 });
-                return;
+                return false;
             }
             const backoff = Math.min(IMPORT_POLL_MS * 2 ** failedPolls, IMPORT_POLL_MAX_BACKOFF_MS);
             await new Promise((resolve) => setTimeout(resolve, backoff));
@@ -374,7 +401,7 @@ const runImport = async (
         }
         failingSince = null;
         failedPolls = 0;
-        if (useUploadRunStore.getState().runToken !== token) return;
+        if (useUploadRunStore.getState().runToken !== token) return false;
         const position = importPosition(prog);
         // Time spent queued behind another user's import is not a stall.
         if (position !== lastPosition || prog.phase === 'queued') {
@@ -399,7 +426,7 @@ const runImport = async (
                 // is the only other place this would ever be said.
                 toast.error({ message: `Import failed: ${reason}` });
             }
-            return;
+            return true;
         }
         await new Promise((resolve) => setTimeout(resolve, IMPORT_POLL_MS));
     }
@@ -589,12 +616,48 @@ export const startRekordboxUpload = async (
         stopListening();
     }
 
-    await runImport(token, server.id, () =>
+    const imported = await runImport(token, server.id, () =>
         PymixController.rbImport({
             baseUrl: urlConfig.pymix,
             body: { playlistNames: request.selectedPlaylistPaths, xmlName: xmlFileName },
         }),
     );
+    if (imported) await addRekordboxArtwork(token, server, request);
+};
+
+/**
+ * Covers from the user's Rekordbox library for the tracks this run imported (#376).
+ * Rekordbox keeps them in its database, not in the files, so the upload itself never
+ * carried them. Best effort: a failure here leaves the import exactly as it was.
+ */
+const addRekordboxArtwork = async (
+    token: number,
+    server: UploadRunServer,
+    request: RekordboxUploadRequest,
+) => {
+    if (!ipc) return;
+    update(token, { artwork: { state: 'running' } });
+    try {
+        const result: RekordboxArtworkResult = await ipc.invoke('sync:upload-rekordbox-artwork', {
+            libraryDir: request.rekordboxLibraryDir ?? null,
+            pymixUrl: urlConfig.pymix,
+            serverId: server.id,
+            username: server.username,
+            xmlPath: request.xmlPath,
+        });
+        update(token, { artwork: { ...result, state: 'done' } });
+        if (result.embedded > 0) {
+            // pymix rescans the folders it wrote to in the background: refetch the
+            // lists (whose cover ids change with the rescan) once it has had time.
+            for (const ms of ARTWORK_REFRESH_MS) {
+                setTimeout(() => invalidateTrackLists(queryClient, server.id), ms);
+            }
+        }
+    } catch (err: any) {
+        update(token, {
+            artwork: { error: err?.message || 'Could not add artwork', state: 'failed' },
+        });
+    }
 };
 
 export const startSeratoUpload = async (
