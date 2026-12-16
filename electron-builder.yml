@@ -4,6 +4,10 @@ artifactName: ${productName}-${os}-${arch}.${ext}
 electronVersion: 39.4.0
 directories:
     buildResources: assets
+# Only the built app goes into app.asar (production node_modules are added by electron-builder's
+# own dependency collector). Each platform below repeats these two lines: a platform-level `files`
+# list replaces this one rather than adding to it, and a list of nothing but `!` excludes makes
+# electron-builder fall back to `**/*`, which packed the whole repo (src/, docs/, .env.*, ...).
 files:
     - 'out/**/*'
     - 'package.json'
@@ -24,6 +28,8 @@ win:
     # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
     # (this OS's other arch still ships: an afterPack hook would drop it)
     files:
+        - 'out/**/*'
+        - 'package.json'
         - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,darwin}/**'
         # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
         # at run time: drop its SQLite C sources (14 MB) and the other OSes' binaries.
@@ -52,6 +58,8 @@ mac:
     # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
     # (this OS's other arch still ships: an afterPack hook would drop it)
     files:
+        - 'out/**/*'
+        - 'package.json'
         - '!node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**'
         - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.1.31.1.dylib'
         # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
@@ -82,6 +90,8 @@ linux:
     # subbox-workspace#119: onnxruntime-node ships every platform's binaries (~350 MB): drop the other OSes'
     # (this OS's other arch still ships: an afterPack hook would drop it)
     files:
+        - 'out/**/*'
+        - 'package.json'
         - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**'
         # subbox-app#348: better-sqlite3-multiple-ciphers needs only lib/ and its own OS's prebuilt .node
         # at run time: drop its SQLite C sources (14 MB) and the other OSes' binaries.
