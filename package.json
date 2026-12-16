@@ -76,6 +76,7 @@
         "check:record-locations": "tsx scripts/check-record-locations.ts",
         "check:tracks-in-place": "tsx scripts/check-tracks-in-place.ts",
         "check:drive-compare": "tsx scripts/check-drive-compare.ts",
+        "check:dj-summary-batcher": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-summary-batcher.ts",
         "check:dj-edit": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-edit.ts",
         "check:dj-offset": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-offset.ts",
         "check:shown-bpm": "tsx scripts/check-shown-bpm.ts",
