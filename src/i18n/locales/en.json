@@ -1140,10 +1140,10 @@
             "clicksOn": "On"
         },
         "artworkReview": {
-            "applied_one": "Artwork set on {{count}} track.",
-            "applied_other": "Artwork set on {{count}} tracks.",
             "appliedWithFailures_one": "Artwork set on {{count}} track; {{failed}} failed.",
             "appliedWithFailures_other": "Artwork set on {{count}} tracks; {{failed}} failed.",
+            "applied_one": "Artwork set on {{count}} track.",
+            "applied_other": "Artwork set on {{count}} tracks.",
             "applyPage_one": "Apply page ({{count}})",
             "applyPage_other": "Apply page ({{count}})",
             "applyPage_zero": "Apply page",
@@ -1172,10 +1172,13 @@
             "noCandidatesOne": "No covers found for this track. Upload your own above.",
             "noTag": "(no tag)",
             "nothing": "Nothing to review.",
+            "onlySelected_one": "Showing the {{count}} track you searched.",
+            "onlySelected_other": "Showing the {{count}} tracks you searched.",
             "previous": "Previous match",
             "previousPage": "Previous",
             "searchAgain": "Search again",
             "searchingOne": "Searching for covers…",
+            "showAll": "Show all",
             "showing": "{{from}}–{{to}} of {{total}}",
             "source": {
                 "caa": "Cover Art Archive",
@@ -1190,8 +1193,8 @@
             },
             "title": "review artwork",
             "unavailable": "Couldn't load the artwork suggestions.",
-            "unignore": "Undo ignore",
             "undoing": "Undoing…",
+            "unignore": "Undo ignore",
             "upload": "Upload",
             "use": "Use this",
             "why": {

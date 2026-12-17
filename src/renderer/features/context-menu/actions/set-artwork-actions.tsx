@@ -1,3 +1,5 @@
+import type { ArtworkReviewState } from '/@/renderer/features/metadata-edit/routes/artwork-review-route';
+
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -31,9 +33,10 @@ export const TrackArtworkActions = ({ items }: { items: Song[] }) => {
                     openModal({
                         children: (
                             <FindArtworkModal
-                                onReview={() => {
+                                onReview={(subboxIds) => {
                                     closeAllModals();
-                                    navigate(AppRoute.LIBRARY_HEALTH_ARTWORK);
+                                    const state: ArtworkReviewState = { subboxIds };
+                                    navigate(AppRoute.LIBRARY_HEALTH_ARTWORK, { state });
                                 }}
                                 songs={items}
                             />

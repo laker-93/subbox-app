@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import styles from '../components/artwork-review.module.css';
 
@@ -51,13 +51,20 @@ const PAGE_SIZE = 25;
 const CONFIDENCES: SuggestionConfidence[] = ['high', 'medium', 'low', 'none'];
 const UNDO_WINDOW_MS = 30_000;
 
-/** Whether a tile has left the open list on the server. */
+/** Whether a tile has left the open list on the server (an upload marks it applied). */
 const leftOpenList = (status?: TileStatus) =>
-    status?.kind === 'applied' || status?.kind === 'ignored';
+    status?.kind === 'applied' || status?.kind === 'ignored' || status?.kind === 'uploaded';
+
+/** Navigation state that limits the grid to some tracks (multi-select Find artwork). */
+export interface ArtworkReviewState {
+    subboxIds?: string[];
+}
 
 const ArtworkReviewRoute = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const location = useLocation();
+    const onlyIds = (location.state as ArtworkReviewState | null)?.subboxIds;
     const queryClient = useQueryClient();
     const serverId = useCurrentServerId();
     // pymix refuses writes from the read-only demo login: it sees the grid, not the actions.
@@ -75,8 +82,9 @@ const ArtworkReviewRoute = () => {
             limit: PAGE_SIZE,
             offset,
             state: 'open' as const,
+            ...(onlyIds?.length ? { subbox_id: onlyIds } : {}),
         }),
-        [filter, offset],
+        [filter, offset, onlyIds],
     );
     const list = useSuggestions(query, filter.length > 0);
     const items = useMemo(() => list.data?.items ?? [], [list.data]);
@@ -203,13 +211,11 @@ const ArtworkReviewRoute = () => {
                 back.map((item) => item.id),
                 undefined,
             );
-            // The reverted tracks are without art again: put their suggestions back in
-            // the open list so they can be applied or ignored from here.
+            // pymix sets a reverted batch's suggestions back to open itself.
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.artwork.suggestions(serverId),
+            });
             if (back.length) {
-                await PymixController.reopenSuggestions({
-                    baseUrl: urlConfig.pymix,
-                    suggestionIds: back.map((item) => item.id),
-                }).catch(() => undefined);
                 refreshAfterArtworkWrites({
                     queryClient,
                     serverId,
@@ -363,6 +369,23 @@ const ArtworkReviewRoute = () => {
                             ? t('page.artworkReview.explainerReadOnly')
                             : t('page.artworkReview.explainer')}
                     </Text>
+                    {onlyIds?.length ? (
+                        <Group gap="xs">
+                            <Text size="sm">
+                                {t('page.artworkReview.onlySelected', { count: onlyIds.length })}
+                            </Text>
+                            <Button
+                                onClick={() => {
+                                    setOffset(0);
+                                    navigate(AppRoute.LIBRARY_HEALTH_ARTWORK, { replace: true });
+                                }}
+                                size="compact-sm"
+                                variant="subtle"
+                            >
+                                {t('page.artworkReview.showAll')}
+                            </Button>
+                        </Group>
+                    ) : null}
                     <Group gap="xs">
                         <Text size="sm">{t('page.artworkReview.filter')}</Text>
                         {CONFIDENCES.map((c) => (

@@ -242,23 +242,16 @@ export const artworkFormData = (source: ArtworkSource, subboxIds?: string[]): Fo
 /** A search job's id: pymix's job ids are ints in job_table, but the client never does math on them. */
 export type ArtworkSearchJobId = number | string;
 
-/**
- * The search job's counts. The contract names them ("an outcome summary of …") but not
- * their key, so read `summary`, then `outcome`.
- */
-export const artworkSearchSummaryOf = (job: ArtworkSearchJob | null | undefined) => {
-    if (!job) return null;
-    const raw = job.summary ?? (job as { outcome?: unknown }).outcome;
-    return raw && typeof raw === 'object' ? (raw as ArtworkSearchSummary) : null;
-};
+/** The search job's counts, under `summary`. */
+export const artworkSearchSummaryOf = (
+    job: ArtworkSearchJob | null | undefined,
+): ArtworkSearchSummary | null => job?.summary ?? null;
 
+// 409 `{detail: {message, job_id}}`: the search already running.
 const searchConflictJobId = (data: unknown): ArtworkSearchJobId | null => {
-    const top = (data as null | { job_id?: unknown })?.job_id;
-    if (typeof top === 'string' || typeof top === 'number') return top;
     const detail = (data as null | { detail?: unknown })?.detail;
-    const nested = (detail as null | { job_id?: unknown })?.job_id;
-    if (typeof nested === 'string' || typeof nested === 'number') return nested;
-    return null;
+    const jobId = (detail as null | { job_id?: unknown })?.job_id;
+    return typeof jobId === 'string' || typeof jobId === 'number' ? jobId : null;
 };
 
 export const PymixController = {

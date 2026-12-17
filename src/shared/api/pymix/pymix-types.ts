@@ -1155,7 +1155,8 @@ const suggestionListParameters = z.object({
     limit: z.number().optional(),
     offset: z.number().optional(),
     state: z.enum(['open', 'applied', 'ignored']).optional(),
-    subbox_id: z.string().optional(),
+    // Repeated (up to 200): the suggestions of just these tracks.
+    subbox_id: z.union([z.string(), z.array(z.string())]).optional(),
     type: z.literal('artwork').optional(),
 });
 
@@ -1169,11 +1170,11 @@ const libraryHealth = z
                 ignored: z.number().nullish(),
                 last_scan_at: z.string().nullish(),
                 open_suggestions: z.number().nullish(),
-                // Not in the stage 2 contract: read if a pymix sends it, so a search
-                // started elsewhere (another device, a reload) can be followed.
-                running_job_id: z.union([z.string(), z.number()]).nullish(),
             })
             .passthrough(),
+        // The user's running artwork search, so one started elsewhere (another device,
+        // before a reload) can be followed.
+        running_job_id: z.union([z.string(), z.number()]).nullish(),
     })
     .passthrough();
 
@@ -1181,12 +1182,12 @@ const artworkSearchParameters = z.object({ subbox_ids: z.array(z.string()).optio
 
 const artworkSearchStarted = z.object({ job_id: z.union([z.string(), z.number()]) }).passthrough();
 
-// 409: a search is already running for this user. FastAPI may put the job id at the top
-// level or inside `detail`.
+// 409: a search is already running for this user.
 const artworkSearchConflict = z
     .object({
-        detail: z.unknown().optional(),
-        job_id: z.union([z.string(), z.number()]).optional(),
+        detail: z
+            .object({ job_id: z.union([z.string(), z.number()]), message: z.string().nullish() })
+            .passthrough(),
     })
     .passthrough();
 
@@ -1228,8 +1229,6 @@ const artworkSearchJob = z
             .nullish(),
         reason: z.string().nullish(),
         result: z.boolean().nullish(),
-        // The contract names the counts but not their key: `summary` first, `outcome`
-        // as a fallback (see artworkSearchSummaryOf in the controller).
         summary: artworkSearchSummary.nullish(),
         warnings: z.string().nullish(),
     })

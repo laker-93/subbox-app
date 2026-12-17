@@ -70,8 +70,8 @@ export const useArtworkSearchJob = () => {
     const health = useLibraryHealth();
     const setJobId = useArtworkSearchStore((s) => s.setJobId);
 
-    // A job pymix reports running (another device, before a reload), if it says so.
-    const runningElsewhere = health.data?.missing_artwork.running_job_id;
+    // A job pymix reports running (another device, before a reload): follow it.
+    const runningElsewhere = health.data?.running_job_id;
     useEffect(() => {
         if (jobId === null && runningElsewhere !== null && runningElsewhere !== undefined) {
             setJobId(runningElsewhere);

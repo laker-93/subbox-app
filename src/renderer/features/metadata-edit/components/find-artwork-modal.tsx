@@ -18,13 +18,19 @@ import { Song } from '/@/shared/types/domain-types';
 // Subbox-only: the track table's multi-select "Find artwork" (subbox-app#380,
 // design-metadata-editing.md §5.2). Runs the library's search job over just the selected
 // tracks (POST /artwork/search with their subbox_ids), shows its progress, then sends the
-// user to the review grid. Only one search runs per user: if one already is, this follows
-// that one and says the selection wasn't searched.
+// user to the review grid, filtered to those tracks. Only one search runs per user: if one
+// already is, this follows that one and says the selection wasn't searched.
 
-/** pymix takes the ids in one JSON body; keep it to a sane size. */
-const MAX_SELECTION = 1000;
+/** GET /suggestions filters on at most this many subbox_ids, so the review can show them. */
+const MAX_SELECTION = 200;
 
-export const FindArtworkModal = ({ onReview, songs }: { onReview: () => void; songs: Song[] }) => {
+export const FindArtworkModal = ({
+    onReview,
+    songs,
+}: {
+    onReview: (subboxIds: string[]) => void;
+    songs: Song[];
+}) => {
     const { t } = useTranslation();
     const start = useStartArtworkSearch();
     const search = useArtworkSearchJob();
@@ -76,7 +82,7 @@ export const FindArtworkModal = ({ onReview, songs }: { onReview: () => void; so
                 <Button onClick={() => closeAllModals()} variant="default">
                     {t('common.close', { postProcess: 'titleCase' })}
                 </Button>
-                <Button disabled={!done} onClick={onReview} variant="filled">
+                <Button disabled={!done} onClick={() => onReview(subboxIds)} variant="filled">
                     {t('page.libraryHealth.review')}
                 </Button>
             </Group>
