@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import z from 'zod';
 
 import { api } from '/@/renderer/api';
+import { useArtworkVersion } from '/@/renderer/features/metadata-edit/artwork-version.store';
 import {
     GeneralSettingsSchema,
     getServerById,
@@ -91,6 +92,8 @@ interface UseItemImageUrlProps {
 export const useItemImageUrl = (args: UseItemImageUrlProps) => {
     const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
     const serverId = useCurrentServerId();
+    // Subbox: recompute the URL when this cover is edited (artwork-version.store.ts).
+    const artworkVersion = useArtworkVersion(id);
 
     const imageRes = useImageRes();
     const sizeByType: number | undefined = type ? imageRes[type] : undefined;
@@ -119,12 +122,25 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
                 query: { id, itemType, size: size ?? sizeByType },
             }) || undefined
         );
-    }, [args.serverId, id, imageUrl, itemType, serverId, size, sizeByType, useRemoteUrl]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the controller reads the version itself
+    }, [
+        args.serverId,
+        artworkVersion,
+        id,
+        imageUrl,
+        itemType,
+        serverId,
+        size,
+        sizeByType,
+        useRemoteUrl,
+    ]);
 };
 
 export const useItemImageRequest = (args: UseItemImageUrlProps) => {
     const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
     const serverId = useCurrentServerId();
+    // Subbox: recompute the URL when this cover is edited (artwork-version.store.ts).
+    const artworkVersion = useArtworkVersion(id);
 
     const imageRes = useImageRes();
     const sizeByType: number | undefined = type ? imageRes[type] : undefined;
@@ -156,7 +172,18 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
                 query: { id, itemType, size: size ?? sizeByType },
             }) || undefined
         );
-    }, [args.serverId, id, imageUrl, itemType, serverId, size, sizeByType, useRemoteUrl]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the controller reads the version itself
+    }, [
+        args.serverId,
+        artworkVersion,
+        id,
+        imageUrl,
+        itemType,
+        serverId,
+        size,
+        sizeByType,
+        useRemoteUrl,
+    ]);
 };
 
 export function getItemImageRequest(args: UseItemImageUrlProps) {

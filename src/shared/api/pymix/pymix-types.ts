@@ -974,6 +974,103 @@ export type DjTrackSummary = z.infer<typeof djTrackSummary>;
 export type GridCorrection = z.infer<typeof gridCorrection>;
 export type GridCorrections = z.infer<typeof gridCorrections>;
 
+// --- Artwork and edit history (subbox-app#379, pymix#389) ---
+//
+// design-metadata-editing.md §4.1–§4.3. Every write goes into the file through one
+// pymix write path keyed by subbox_id, and is recorded as a `file_edit` row that can be
+// reverted. Kept loose (nullish, passthrough) like the other pymix shapes, so a newer
+// pymix adding a field doesn't make an older client drop the response.
+
+const artworkLastEdit = z
+    .object({ created_at: z.string(), id: z.number(), source: z.string() })
+    .passthrough();
+
+const artworkInfo = z
+    .object({
+        bytes: z.number().nullish(),
+        has_art: z.boolean(),
+        height: z.number().nullish(),
+        last_edit: artworkLastEdit.nullish(),
+        mime: z.string().nullish(),
+        // Of the bytes actually embedded (pymix downscales anything over 3000²).
+        sha256: z.string().nullish(),
+        subbox_id: z.string(),
+        width: z.number().nullish(),
+    })
+    .passthrough();
+
+const fileEdit = z
+    .object({
+        // For artwork, a sha256 or null.
+        after: z.string().nullish(),
+        batch_id: z.string(),
+        before: z.string().nullish(),
+        created_at: z.string(),
+        field: z.string(),
+        id: z.number(),
+        provenance: z.record(z.string(), z.unknown()).nullish(),
+        reverted_by: z.number().nullish(),
+        // user_upload | user_url | rekordbox | revert:<id> | suggestion:<id> | local
+        source: z.string(),
+        subbox_id: z.string(),
+    })
+    .passthrough();
+
+const trackEditResult = z
+    .object({
+        edit_id: z.number().nullish(),
+        outcome: z.enum(['written', 'unchanged', 'failed']),
+        reason: z.string().nullish(),
+        subbox_id: z.string(),
+    })
+    .passthrough();
+
+const trackArtworkWritten = z.object({
+    artwork: artworkInfo,
+    batch_id: z.string(),
+    result: trackEditResult,
+});
+
+const tracksArtworkWritten = z.object({
+    batch_id: z.string(),
+    results: z.array(trackEditResult),
+});
+
+const trackEdits = z.object({ edits: z.array(fileEdit) });
+
+// Exactly one of the two.
+const revertEditsParameters = z.object({
+    batch_id: z.string().optional(),
+    edit_ids: z.array(z.number()).optional(),
+});
+
+const revertResult = z
+    .object({
+        edit_id: z.number(),
+        new_edit_id: z.number().nullish(),
+        // `refused`: the file's value is no longer the edit's `after`, so reverting it
+        // would overwrite a newer change.
+        outcome: z.enum(['reverted', 'refused', 'failed']),
+        reason: z.string().nullish(),
+        subbox_id: z.string(),
+    })
+    .passthrough();
+
+const editsReverted = z.object({
+    batch_id: z.string().nullish(),
+    results: z.array(revertResult),
+});
+
+export type ArtworkInfo = z.infer<typeof artworkInfo>;
+export type EditsReverted = z.infer<typeof editsReverted>;
+export type FileEdit = z.infer<typeof fileEdit>;
+export type RevertEditsBody = z.infer<typeof revertEditsParameters>;
+export type RevertResult = z.infer<typeof revertResult>;
+export type TrackArtworkWritten = z.infer<typeof trackArtworkWritten>;
+export type TrackEditResult = z.infer<typeof trackEditResult>;
+export type TrackEdits = z.infer<typeof trackEdits>;
+export type TracksArtworkWritten = z.infer<typeof tracksArtworkWritten>;
+
 // --- Upload jobs (subbox-workspace#119 UI items 2 + 4) ---
 
 // One upload, whatever it came from, and where each of its four stages is, counted over
@@ -1125,6 +1222,7 @@ export const pymixType = {
         login: loginParameters,
         matchTracks: matchTracksParameters,
         rbImport: rbImportParameters,
+        revertEdits: revertEditsParameters,
         seratoExport: seratoExportParameters,
         seratoImport: seratoImportParameters,
         storageCheck: storageCheckParameters,
@@ -1145,6 +1243,7 @@ export const pymixType = {
         wishlistUpdate: wishlistUpdateParameters,
     },
     _response: {
+        artworkInfo,
         beetsImportProgress,
         clientPolicy,
         create,
@@ -1155,6 +1254,7 @@ export const pymixType = {
         djSummary,
         djTrack,
         download,
+        editsReverted,
         error,
         exportJob,
         gridCorrections,
@@ -1177,6 +1277,9 @@ export const pymixType = {
         syncPlan,
         syncPlaylists,
         syncTracks: syncPlaylists,
+        trackArtworkWritten,
+        trackEdits,
+        tracksArtworkWritten,
         trashList,
         trashPurged,
         trashRestored,
