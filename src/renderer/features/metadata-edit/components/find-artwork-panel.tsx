@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './artwork-review.module.css';
 
-import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
+import { PymixArtworkError, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
 import { errorMessage } from '/@/renderer/features/metadata-edit/components/artwork-editor';
 import {
@@ -40,7 +40,12 @@ export const FindArtworkPanel = ({ busy, onUse, subboxId }: FindArtworkPanelProp
     const search = useMutation({
         mutationFn: () =>
             PymixController.searchTrackArtwork({ baseUrl: urlConfig.pymix, subboxId }),
-        onError: (err) => setError(errorMessage(err, t)),
+        onError: (err) =>
+            setError(
+                err instanceof PymixArtworkError && err.status === 502
+                    ? t('page.artworkReview.providersUnreachable')
+                    : errorMessage(err, t),
+            ),
     });
 
     // Search as soon as the panel opens (once per track, StrictMode's double effect aside).

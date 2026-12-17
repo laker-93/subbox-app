@@ -279,22 +279,26 @@ const ArtworkReviewRoute = () => {
             setStatuses((current) => ({ ...current, ...next }));
             const written = res.results
                 .filter((r) => r.outcome === 'written')
-                .map((r) => r.subbox_id);
-            if (written.length) {
+                .map((r) => r.subbox_id)
+                .filter((id): id is string => Boolean(id));
+            // pymix sends no batch when nothing could be applied.
+            const batchId = res.batch_id;
+            if (written.length && batchId) {
                 refreshAfterArtworkWrites({
                     queryClient,
                     serverId,
                     songs: songs.data,
                     subboxIds: written,
-                    version: res.batch_id,
+                    version: batchId,
                 });
             }
             void refreshHealth();
             showAppliedToast({
                 applied: applied.length,
                 failed: failed.length,
-                onUndo: written.length ? () => void undoBatch(res.batch_id, applied) : undefined,
-                toastId: `artwork-apply-${res.batch_id}`,
+                onUndo:
+                    written.length && batchId ? () => void undoBatch(batchId, applied) : undefined,
+                toastId: `artwork-apply-${batchId ?? Date.now()}`,
             });
         } catch (err) {
             setStatus(

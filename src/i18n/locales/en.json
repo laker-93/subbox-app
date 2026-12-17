@@ -1176,6 +1176,7 @@
             "onlySelected_other": "Showing the {{count}} tracks you searched.",
             "previous": "Previous match",
             "previousPage": "Previous",
+            "providersUnreachable": "Couldn't reach the artwork providers, try again.",
             "searchAgain": "Search again",
             "searchingOne": "Searching for covers…",
             "showAll": "Show all",
@@ -1218,9 +1219,9 @@
             "missingArtwork": "Missing artwork",
             "notScanned": "not checked yet",
             "phase": {
-                "applying": "Setting high-confidence covers…",
-                "scanning": "Finding tracks without artwork…",
-                "searching": "Searching for covers…"
+                "auto_apply": "Setting high-confidence covers…",
+                "scan": "Finding tracks without artwork…",
+                "search": "Searching for covers…"
             },
             "review": "Review",
             "reviewCount": "Review ({{count}})",

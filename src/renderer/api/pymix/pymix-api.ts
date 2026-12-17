@@ -476,6 +476,8 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.artworkSuggestion),
             ...artworkErrorResponses,
+            // Every artwork provider failed.
+            502: resultWithHeaders(pymixType._response.error),
         },
     },
     seratoExport: {

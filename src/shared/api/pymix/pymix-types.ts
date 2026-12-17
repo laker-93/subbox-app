@@ -1207,9 +1207,11 @@ const artworkSearchSummary = z
     .partial()
     .passthrough();
 
+// pymix's _job_out (routers/suggestions.py), snake_case like /beets/import/progress.
 const artworkSearchJob = z
     .object({
         in_progress: z.boolean(),
+        job_id: z.union([z.string(), z.number()]).nullish(),
         n_tracks_processed: z.number().nullish(),
         n_tracks_to_process: z.number().nullish(),
         percentage_complete: z.number().nullish(),
@@ -1238,9 +1240,13 @@ const applySuggestionsParameters = z.object({
     items: z.array(z.object({ candidate_index: z.number().optional(), suggestion_id: z.number() })),
 });
 
+// `batch_id` is null when nothing could be applied; a result for an unknown suggestion
+// has no `subbox_id`.
 const suggestionsApplied = z.object({
-    batch_id: z.string(),
-    results: z.array(trackEditResult.extend({ suggestion_id: z.number() })),
+    batch_id: z.string().nullable(),
+    results: z.array(
+        trackEditResult.extend({ subbox_id: z.string().nullable(), suggestion_id: z.number() }),
+    ),
 });
 
 const suggestionIdsParameters = z.object({ suggestion_ids: z.array(z.number()) });
