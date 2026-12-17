@@ -17,9 +17,11 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 
-// A track's artwork edits, newest first, each with Revert (design-metadata-editing.md
-// §4.2). Revert writes the edit's `before` back as a new edit; pymix refuses it when the
-// file has changed since, and that reason is shown on the row.
+// A track's artwork edits, newest first (design-metadata-editing.md §4.2). Revert writes
+// an edit's `before` back as a new edit. pymix refuses it when the file has changed since,
+// which is the case for every edit but the newest one not already reverted, so only that
+// row's Revert is enabled (reverting a revert row is a redo). A refusal that still comes
+// back, from an edit made elsewhere since the list loaded, is shown on the row.
 
 const Thumb = ({ sha256 }: { sha256: null | string | undefined }) => {
     const blob = useArtworkBlobUrl(sha256);
@@ -39,11 +41,14 @@ const Thumb = ({ sha256 }: { sha256: null | string | undefined }) => {
 const HistoryRow = ({
     busy,
     edit,
+    latest,
     onRevert,
     readOnly,
 }: {
     busy: boolean;
     edit: FileEdit;
+    /** The newest edit for this track and field: the only one pymix would revert. */
+    latest: boolean;
     onRevert: (editId: number) => Promise<null | string>;
     readOnly?: boolean;
 }) => {
@@ -69,7 +74,7 @@ const HistoryRow = ({
                     </Text>
                 ) : readOnly ? null : (
                     <Button
-                        disabled={busy}
+                        disabled={busy || !latest}
                         leftSection={<Icon icon="undo" />}
                         loading={pending}
                         onClick={async () => {
@@ -79,6 +84,9 @@ const HistoryRow = ({
                             setPending(false);
                         }}
                         size="compact-sm"
+                        tooltip={
+                            latest ? undefined : { label: t('page.artworkEdit.revertLatestOnly') }
+                        }
                         variant="default"
                     >
                         {t('page.artworkEdit.revert')}
@@ -127,6 +135,8 @@ export const ArtworkHistory = ({
         );
     }
 
+    const newestId = Math.max(...artworkEdits.map((e) => e.id));
+
     return (
         <Stack gap="xs">
             {artworkEdits.map((edit) => (
@@ -134,6 +144,7 @@ export const ArtworkHistory = ({
                     busy={busy}
                     edit={edit}
                     key={edit.id}
+                    latest={edit.id === newestId}
                     onRevert={onRevert}
                     readOnly={readOnly}
                 />

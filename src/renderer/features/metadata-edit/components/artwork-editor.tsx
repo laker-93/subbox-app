@@ -218,12 +218,11 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
                                         setNotice(t('page.artworkEdit.reverted'));
                                         resolve(null);
                                     } else {
-                                        resolve(
-                                            r.reason ||
-                                                (r.outcome === 'refused'
-                                                    ? t('page.artworkEdit.revertRefused')
-                                                    : t('page.artworkEdit.errorGeneric')),
-                                        );
+                                        const message =
+                                            r.outcome === 'refused'
+                                                ? t('page.artworkEdit.revertRefused')
+                                                : t('page.artworkEdit.revertFailed');
+                                        resolve(r.reason ? `${message} (${r.reason})` : message);
                                     }
                                 },
                             });

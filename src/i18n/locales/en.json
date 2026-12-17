@@ -619,6 +619,8 @@
             "pasteHint": "Paste an image or an image link from the clipboard",
             "remove": "Remove",
             "revert": "Revert",
+            "revertFailed": "Couldn't revert this change.",
+            "revertLatestOnly": "Only the latest change can be reverted",
             "revertRefused": "The artwork has changed since this edit, so it wasn't reverted.",
             "reverted": "Reverted. The cover updates across the app in a few seconds.",
             "revertedBadge": "Reverted",
@@ -636,6 +638,7 @@
             "undoPartial_one": "{{count}} track wasn't reverted.",
             "undoPartial_other": "{{count}} tracks weren't reverted.",
             "unchanged": "That's already this track's cover.",
+            "undone": "Undone. The cover updates across the app in a few seconds.",
             "upload": "Upload…",
             "useUrl": "Use"
         },

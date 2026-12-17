@@ -161,7 +161,7 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
             if (refused.length) {
                 setError(
                     t('page.artworkEdit.undoPartial', { count: refused.length }) +
-                        (refused[0]?.reason ? ` ${refused[0].reason}` : ''),
+                        (refused[0]?.reason ? ` (${refused[0].reason})` : ''),
                 );
             }
             if (data.results.some((r) => r.outcome === 'reverted')) {
@@ -201,7 +201,7 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
                     </Text>
                 )}
                 <Text isMuted size="xs">
-                    {t('page.artworkEdit.saved')}
+                    {undone ? t('page.artworkEdit.undone') : t('page.artworkEdit.saved')}
                 </Text>
                 <Group justify="flex-end">
                     {!undone && result.results.some((r) => r.outcome === 'written') && (
