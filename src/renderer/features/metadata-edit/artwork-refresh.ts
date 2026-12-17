@@ -29,12 +29,15 @@ import { getServerById } from '/@/renderer/store';
 // the song, it also waits for each album's image to change: the native album's
 // `imageHash`, or `imageAbsent` for a removal, against what it was when the refresh
 // started. Capped at ALBUM_MAX_WAIT_MS, for an album whose cover comes from another
-// track and so never changes.
+// track, or that Navidrome never gives one ("[Unknown Album]"), and so never changes.
+// The songs' own covers are bumped as soon as their rescan is seen, except after a
+// removal, when they wait with their albums.
 
 const POLL_MS = 2_000;
 const MAX_WAIT_MS = 60_000;
 /** When the song's current `updatedAt` isn't known, wait this long instead of polling. */
 const BLIND_WAIT_MS = 8_000;
+const REMOVAL_PREFIX = 'none-';
 const ALBUM_POLL_MS = 1_000;
 const ALBUM_MAX_WAIT_MS = 20_000;
 /** When an album's image state couldn't be read before the scan, wait this long instead. */
@@ -170,11 +173,22 @@ export const refreshCoversAfterEdit = async (args: {
         ...new Set(targets.map((t) => t.albumId).filter((id): id is string => Boolean(id))),
     ];
 
+    const songIds = targets.map((t) => t.songId);
+    // A song whose cover was removed shows its album's, so it waits for the album too.
+    const removal = version.startsWith(REMOVAL_PREFIX);
+
     let seen = false;
+    let songsBumped = false;
     try {
         // Before the scan lands: pymix answers before its queued scan runs (~2 s on dev).
         const albumBaselines = await readAlbumImageKeys(serverId, albumIds, controller.signal);
         seen = await waitForRescan(serverId, probe, controller.signal);
+        if (seen && !removal) {
+            // The song's own cover is right as soon as its rescan is seen.
+            bumpArtworkVersions(songIds, version);
+            songsBumped = true;
+            await queryClient.invalidateQueries({ queryKey: queryKeys.songs.detail(serverId) });
+        }
         if (seen) await waitForAlbumArtwork(serverId, albumBaselines, controller.signal);
     } catch {
         return false; // superseded by a newer edit of the same track
@@ -182,7 +196,10 @@ export const refreshCoversAfterEdit = async (args: {
         if (inFlight.get(probe.songId) === controller) inFlight.delete(probe.songId);
     }
 
-    bumpArtworkVersions([...targets.map((t) => t.songId), ...albumIds], version);
+    // Songs bumped early get a second version: a song whose removal the caller couldn't
+    // tell apart (an album batch, an undo) showed its album's stale cover meanwhile.
+    bumpArtworkVersions(songIds, songsBumped ? `${version}.1` : version);
+    bumpArtworkVersions(albumIds, version);
 
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.songs.detail(serverId) }),
@@ -194,4 +211,4 @@ export const refreshCoversAfterEdit = async (args: {
 
 /** The cover version for a write: the new image's hash, or a one-off for a removal. */
 export const coverVersionFor = (sha256: null | string | undefined) =>
-    sha256 ? sha256.slice(0, 16) : `none-${Date.now().toString(36)}`;
+    sha256 ? sha256.slice(0, 16) : `${REMOVAL_PREFIX}${Date.now().toString(36)}`;
