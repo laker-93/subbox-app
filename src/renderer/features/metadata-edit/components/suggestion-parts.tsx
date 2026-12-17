@@ -25,7 +25,16 @@ const CONFIDENCE_COLOR: Record<SuggestionConfidence, string> = {
 export const ConfidenceBadge = ({ confidence }: { confidence: SuggestionConfidence }) => {
     const { t } = useTranslation();
     return (
-        <Badge color={CONFIDENCE_COLOR[confidence]} size="sm" variant="filled">
+        // The shared Badge paints every filled badge in the primary colour, so the
+        // confidence colour is set here, or high and low look the same.
+        <Badge
+            size="sm"
+            style={{
+                background: `var(--mantine-color-${CONFIDENCE_COLOR[confidence]}-filled)`,
+                color: 'var(--mantine-color-white)',
+            }}
+            variant="filled"
+        >
             {t(`page.artworkReview.confidence.${confidence}`)}
         </Badge>
     );

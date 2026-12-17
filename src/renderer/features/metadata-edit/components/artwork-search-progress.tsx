@@ -87,6 +87,13 @@ export const ArtworkSearchProgress = ({ job }: { job: ArtworkSearchJob | null | 
     }
 
     const summary = artworkSearchSummaryOf(job);
+    // Why "Searched 0" can follow a click on Find artwork: the scan only searches tracks
+    // with no art, and a track already in review (library-wide) or ignored is not searched
+    // again. Say so, rather than leave the user guessing.
+    const hadArt = summary ? Math.max(0, (summary.scanned ?? 0) - (summary.without_art ?? 0)) : 0;
+    const notSearched = summary
+        ? Math.max(0, (summary.without_art ?? 0) - (summary.searched ?? 0) - (summary.failed ?? 0))
+        : 0;
     return (
         <Stack gap={2}>
             {summary && (
@@ -98,6 +105,16 @@ export const ArtworkSearchProgress = ({ job }: { job: ArtworkSearchJob | null | 
                         none: summary.none ?? 0,
                         searched: summary.searched ?? 0,
                     })}
+                </Text>
+            )}
+            {summary && hadArt > 0 && (
+                <Text isMuted size="sm">
+                    {t('page.libraryHealth.searchHadArt', { count: hadArt })}
+                </Text>
+            )}
+            {summary && notSearched > 0 && (
+                <Text isMuted size="sm">
+                    {t('page.libraryHealth.searchSkipped', { count: notSearched })}
                 </Text>
             )}
             {summary && (summary.auto_applied ?? 0) > 0 && (

@@ -27,6 +27,7 @@ import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-e
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServerId } from '/@/renderer/store';
 import { ArtworkSuggestion, SuggestionConfidence } from '/@/shared/api/pymix/pymix-types';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
@@ -353,13 +354,17 @@ const ArtworkReviewRoute = () => {
                         </LibraryHeaderBar.Title>
                     </LibraryHeaderBar>
                     <Group style={{ flexShrink: 0 }} wrap="nowrap">
-                        <Button
-                            leftSection={<Icon icon="arrowLeftS" />}
+                        {/* Icon only: with its label, the header's buttons ran under the
+                            Library/Sync toggle at the default window width. */}
+                        <ActionIcon
+                            aria-label={t('page.libraryHealth.title', { postProcess: 'titleCase' })}
+                            icon="arrowLeftS"
                             onClick={() => navigate(AppRoute.LIBRARY_HEALTH)}
+                            tooltip={{
+                                label: t('page.libraryHealth.title', { postProcess: 'titleCase' }),
+                            }}
                             variant="default"
-                        >
-                            {t('page.libraryHealth.title', { postProcess: 'titleCase' })}
-                        </Button>
+                        />
                         {!readOnly && (
                             <Button
                                 disabled={!toApply.length || applying}
