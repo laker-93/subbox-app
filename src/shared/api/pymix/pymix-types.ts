@@ -1021,6 +1021,8 @@ const trackEditResult = z
         edit_id: z.number().nullish(),
         outcome: z.enum(['written', 'unchanged', 'failed']),
         reason: z.string().nullish(),
+        // Of the image now embedded (pymix#393); absent from an older pymix.
+        sha256: z.string().nullish(),
         subbox_id: z.string(),
     })
     .passthrough();

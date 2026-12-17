@@ -133,8 +133,12 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
         onError: (err) => setError(errorMessage(err, t)),
         onSuccess: (data) => {
             setResult(data);
-            if (data.results.some((r) => r.outcome === 'written')) {
-                refresh(coverVersionFor(data.batch_id));
+            const written = data.results.filter((r) => r.outcome === 'written');
+            if (written.length) {
+                // One image for every track, so any written track's hash names it. An
+                // older pymix sends none (and a removal has none): fall back to the batch.
+                const sha = written.find((r) => r.sha256)?.sha256;
+                refresh(sha ? coverVersionFor(sha) : coverVersionFor(data.batch_id));
             }
             for (const { subboxId } of tagged) {
                 queryClient.invalidateQueries({
