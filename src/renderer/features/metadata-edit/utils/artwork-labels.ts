@@ -1,5 +1,11 @@
-// What made an edit, in words (FileEdit.source, design-metadata-editing.md §4.2).
-export const artworkSourceLabel = (source: string, t: (key: string) => string): string => {
+// What made an edit, in words (FileEdit.source, design-metadata-editing.md §4.2). pymix
+// records a removal as `user_upload` with provenance `{action: "remove"}` (pymix#393).
+export const artworkSourceLabel = (
+    source: string,
+    t: (key: string) => string,
+    provenance?: null | Record<string, unknown>,
+): string => {
+    if (provenance?.action === 'remove') return t('page.artworkEdit.sourceRemoved');
     const kind = source.split(':')[0];
     switch (kind) {
         case 'local':

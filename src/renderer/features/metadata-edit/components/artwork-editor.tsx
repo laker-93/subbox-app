@@ -5,6 +5,7 @@ import styles from './artwork-editor.module.css';
 
 import { ArtworkSource, isUploadForbidden } from '/@/renderer/api/pymix/pymix-controller';
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useIsDemoSession } from '/@/renderer/config/demo-config';
 import { subboxIdOf } from '/@/renderer/features/dj/utils/subbox-id';
 import { ArtworkHistory } from '/@/renderer/features/metadata-edit/components/artwork-history';
 import {
@@ -95,6 +96,9 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
     const [error, setError] = useState<null | string>(null);
     const [notice, setNotice] = useState<null | string>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
+    // pymix only lets an uploader session write (pymix#393); the public demo login can
+    // look but not edit. Any other read-only account gets the 403 as a message.
+    const readOnly = useIsDemoSession();
 
     const busy = write.isPending || revert.isPending;
     const info = artwork.data;
@@ -119,7 +123,7 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
         [t, write],
     );
 
-    const drop = useArtworkDrop({ disabled: busy, onError: setError, onSource: apply });
+    const drop = useArtworkDrop({ disabled: busy || readOnly, onError: setError, onSource: apply });
 
     if (artwork.isSuccess && !info) {
         return (
@@ -147,28 +151,36 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
                     {info && (
                         <Text isMuted size="xs">
                             {lastEdit
-                                ? `${artworkSourceLabel(lastEdit.source, t)} · ${formatDateRelative(lastEdit.created_at)}`
+                                ? `${artworkSourceLabel(lastEdit.source, t, lastEdit.provenance as null | Record<string, unknown> | undefined)} · ${formatDateRelative(lastEdit.created_at)}`
                                 : t('page.artworkEdit.sourceFile')}
                         </Text>
                     )}
-                    <ArtworkSourceControls
-                        disabled={busy || !info}
-                        extra={
-                            <Button
-                                disabled={busy || !info?.has_art}
-                                leftSection={<Icon icon="delete" />}
-                                onClick={() => apply({ kind: 'remove' })}
-                                size="compact-sm"
-                            >
-                                {t('page.artworkEdit.remove')}
-                            </Button>
-                        }
-                        onError={setError}
-                        onSource={apply}
-                    />
-                    <Text isMuted size="xs">
-                        {t('page.artworkEdit.dropHint')}
-                    </Text>
+                    {readOnly ? (
+                        <Text isMuted size="sm">
+                            {t('page.artworkEdit.errorForbidden')}
+                        </Text>
+                    ) : (
+                        <ArtworkSourceControls
+                            disabled={busy || !info}
+                            extra={
+                                <Button
+                                    disabled={busy || !info?.has_art}
+                                    leftSection={<Icon icon="delete" />}
+                                    onClick={() => apply({ kind: 'remove' })}
+                                    size="compact-sm"
+                                >
+                                    {t('page.artworkEdit.remove')}
+                                </Button>
+                            }
+                            onError={setError}
+                            onSource={apply}
+                        />
+                    )}
+                    {!readOnly && (
+                        <Text isMuted size="xs">
+                            {t('page.artworkEdit.dropHint')}
+                        </Text>
+                    )}
                     {error && (
                         <Text c="var(--theme-colors-state-error)" size="sm">
                             {error}
@@ -217,6 +229,7 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
                             });
                         })
                     }
+                    readOnly={readOnly}
                     subboxId={subboxId}
                 />
             )}

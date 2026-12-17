@@ -105,7 +105,7 @@ export const useArtworkEdit = (song: Song, subboxId: string) => {
     const write = useMutation({
         mutationFn: (source: ArtworkSource): Promise<TrackArtworkWritten> =>
             PymixController.setTrackArtwork({ baseUrl: urlConfig.pymix, source, subboxId }),
-        onSuccess: (data) => settle(data.artwork, data.result.outcome === 'written'),
+        onSuccess: (data) => settle(data.artwork ?? null, data.result.outcome === 'written'),
     });
 
     const revert = useMutation({

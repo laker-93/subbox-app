@@ -1026,7 +1026,8 @@ const trackEditResult = z
     .passthrough();
 
 const trackArtworkWritten = z.object({
-    artwork: artworkInfo,
+    // null when pymix couldn't read the file back after the write.
+    artwork: artworkInfo.nullish(),
     batch_id: z.string(),
     result: trackEditResult,
 });

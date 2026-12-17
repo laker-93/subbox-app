@@ -40,10 +40,12 @@ const HistoryRow = ({
     busy,
     edit,
     onRevert,
+    readOnly,
 }: {
     busy: boolean;
     edit: FileEdit;
     onRevert: (editId: number) => Promise<null | string>;
+    readOnly?: boolean;
 }) => {
     const { t } = useTranslation();
     const [reason, setReason] = useState<null | string>(null);
@@ -56,7 +58,7 @@ const HistoryRow = ({
                 <Icon icon="arrowRight" />
                 <Thumb sha256={edit.after} />
                 <div className={styles['history-text']}>
-                    <Text size="sm">{artworkSourceLabel(edit.source, t)}</Text>
+                    <Text size="sm">{artworkSourceLabel(edit.source, t, edit.provenance)}</Text>
                     <Text isMuted size="xs">
                         {formatDateRelative(edit.created_at)}
                     </Text>
@@ -65,7 +67,7 @@ const HistoryRow = ({
                     <Text isMuted size="xs">
                         {t('page.artworkEdit.revertedBadge')}
                     </Text>
-                ) : (
+                ) : readOnly ? null : (
                     <Button
                         disabled={busy}
                         leftSection={<Icon icon="undo" />}
@@ -95,11 +97,13 @@ const HistoryRow = ({
 export const ArtworkHistory = ({
     busy,
     onRevert,
+    readOnly,
     subboxId,
 }: {
     busy: boolean;
     /** Resolves to null on success, else the reason to show on the row. */
     onRevert: (editId: number) => Promise<null | string>;
+    readOnly?: boolean;
     subboxId: string;
 }) => {
     const { t } = useTranslation();
@@ -126,7 +130,13 @@ export const ArtworkHistory = ({
     return (
         <Stack gap="xs">
             {artworkEdits.map((edit) => (
-                <HistoryRow busy={busy} edit={edit} key={edit.id} onRevert={onRevert} />
+                <HistoryRow
+                    busy={busy}
+                    edit={edit}
+                    key={edit.id}
+                    onRevert={onRevert}
+                    readOnly={readOnly}
+                />
             ))}
         </Stack>
     );
