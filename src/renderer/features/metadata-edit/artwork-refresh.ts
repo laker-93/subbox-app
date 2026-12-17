@@ -1,8 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
+import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { bumpArtworkVersions } from '/@/renderer/features/metadata-edit/artwork-version.store';
+import { getServerById } from '/@/renderer/store';
 
 // Subbox-only: making a cover edit show up everywhere without a reload (subbox-app#379,
 // design-metadata-editing.md §5.4).
@@ -17,11 +19,26 @@ import { bumpArtworkVersions } from '/@/renderer/features/metadata-edit/artwork-
 //
 // If the scan isn't seen within MAX_WAIT_MS, it bumps anyway: the worst case is the
 // pre-edit behaviour, a stale cover until the next reload.
+//
+// The song's `updatedAt` moving is not enough on its own. Navidrome 0.64 recomputes an
+// album's image after the scan, in its artwork pass, and until that lands it answers
+// `getCoverArt` for the album with the *old* image or its placeholder (measured on dev,
+// 2026-12-17: 0.2–4.6 s after the song's `updatedAt` moved; a busy pool can take
+// longer). A removed cover is worse: the song's own cover falls back to the album's.
+// Bumping then caches the stale image under the new version until a reload. So, after
+// the song, it also waits for each album's image to change: the native album's
+// `imageHash`, or `imageAbsent` for a removal, against what it was when the refresh
+// started. Capped at ALBUM_MAX_WAIT_MS, for an album whose cover comes from another
+// track and so never changes.
 
 const POLL_MS = 2_000;
 const MAX_WAIT_MS = 60_000;
 /** When the song's current `updatedAt` isn't known, wait this long instead of polling. */
 const BLIND_WAIT_MS = 8_000;
+const ALBUM_POLL_MS = 1_000;
+const ALBUM_MAX_WAIT_MS = 20_000;
+/** When an album's image state couldn't be read before the scan, wait this long instead. */
+const ALBUM_BLIND_WAIT_MS = 5_000;
 
 export interface CoverRefreshTarget {
     albumId?: null | string;
@@ -79,6 +96,57 @@ const waitForRescan = async (
     return false;
 };
 
+// What Navidrome's artwork pass has decided for an album's image; undefined if unknown
+// (the read failed, or a Navidrome without these fields).
+const readAlbumImageKey = async (
+    serverId: string,
+    albumId: string,
+    signal: AbortSignal,
+): Promise<string | undefined> => {
+    try {
+        const res = await ndApiClient({ server: getServerById(serverId), signal }).getAlbumDetail({
+            params: { id: albumId },
+        });
+        if (res.status !== 200) return undefined;
+        const album = res.body.data as { imageAbsent?: boolean; imageHash?: string };
+        if (album.imageAbsent) return 'absent';
+        return album.imageHash || undefined;
+    } catch (err) {
+        if (signal.aborted) throw err;
+        return undefined;
+    }
+};
+
+const readAlbumImageKeys = async (serverId: string, albumIds: string[], signal: AbortSignal) =>
+    new Map(
+        await Promise.all(
+            albumIds.map(
+                async (id) => [id, await readAlbumImageKey(serverId, id, signal)] as const,
+            ),
+        ),
+    );
+
+const waitForAlbumArtwork = async (
+    serverId: string,
+    baselines: Map<string, string | undefined>,
+    signal: AbortSignal,
+) => {
+    const pending = [...baselines].filter(([, key]) => key !== undefined).map(([id]) => id);
+    if (pending.length < baselines.size) {
+        await sleep(ALBUM_BLIND_WAIT_MS, signal);
+    }
+    const deadline = Date.now() + ALBUM_MAX_WAIT_MS;
+    while (pending.length > 0 && Date.now() < deadline) {
+        const keys = await readAlbumImageKeys(serverId, pending, signal);
+        for (const [id, key] of keys) {
+            if (key !== undefined && key !== baselines.get(id)) {
+                pending.splice(pending.indexOf(id), 1);
+            }
+        }
+        if (pending.length > 0) await sleep(ALBUM_POLL_MS, signal);
+    }
+};
+
 /**
  * After an artwork write: wait for Navidrome to rescan, then refresh every cover of
  * `targets`. `version` should identify the new image (its sha256), so going back to an
@@ -98,16 +166,22 @@ export const refreshCoversAfterEdit = async (args: {
     const controller = new AbortController();
     inFlight.set(probe.songId, controller);
 
+    const albumIds = [
+        ...new Set(targets.map((t) => t.albumId).filter((id): id is string => Boolean(id))),
+    ];
+
     let seen = false;
     try {
+        // Before the scan lands: pymix answers before its queued scan runs (~2 s on dev).
+        const albumBaselines = await readAlbumImageKeys(serverId, albumIds, controller.signal);
         seen = await waitForRescan(serverId, probe, controller.signal);
+        if (seen) await waitForAlbumArtwork(serverId, albumBaselines, controller.signal);
     } catch {
         return false; // superseded by a newer edit of the same track
     } finally {
         if (inFlight.get(probe.songId) === controller) inFlight.delete(probe.songId);
     }
 
-    const albumIds = targets.map((t) => t.albumId).filter((id): id is string => Boolean(id));
     bumpArtworkVersions([...targets.map((t) => t.songId), ...albumIds], version);
 
     await Promise.all([
