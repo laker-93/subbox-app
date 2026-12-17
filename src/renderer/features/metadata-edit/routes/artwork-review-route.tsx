@@ -49,6 +49,8 @@ import { toast } from '/@/shared/components/toast/toast';
 
 const PAGE_SIZE = 25;
 const CONFIDENCES: SuggestionConfidence[] = ['high', 'medium', 'low', 'none'];
+// Low and no-match suggestions are mostly wrong or empty: off until the user turns them on.
+const DEFAULT_FILTER: SuggestionConfidence[] = ['high', 'medium'];
 const UNDO_WINDOW_MS = 30_000;
 
 /** Whether a tile has left the open list on the server (an upload marks it applied). */
@@ -70,7 +72,7 @@ const ArtworkReviewRoute = () => {
     // pymix refuses writes from the read-only demo login: it sees the grid, not the actions.
     const readOnly = useIsDemoSession();
 
-    const [filter, setFilter] = useState<SuggestionConfidence[]>(CONFIDENCES);
+    const [filter, setFilter] = useState<SuggestionConfidence[]>(DEFAULT_FILTER);
     const [offset, setOffset] = useState(0);
     const [statuses, setStatuses] = useState<Record<number, TileStatus>>({});
     const [chosen, setChosen] = useState<Record<number, number>>({});
@@ -335,6 +337,11 @@ const ArtworkReviewRoute = () => {
     };
 
     const counts = list.data?.counts;
+    // The counts cover every confidence, so an empty page can say what the filter hides.
+    const hiddenByFilter = CONFIDENCES.filter((c) => !filter.includes(c)).reduce(
+        (sum, c) => sum + (counts?.[c] ?? 0),
+        0,
+    );
 
     return (
         <AnimatedPage>
@@ -408,7 +415,13 @@ const ArtworkReviewRoute = () => {
                     {list.isError && <Text isMuted>{t('page.artworkReview.unavailable')}</Text>}
                     {list.isSuccess && items.length === 0 && (
                         <Stack align="center" gap="xs" py="xl">
-                            <Text isMuted>{t('page.artworkReview.nothing')}</Text>
+                            <Text isMuted>
+                                {hiddenByFilter > 0
+                                    ? t('page.artworkReview.nothingFiltered', {
+                                          count: hiddenByFilter,
+                                      })
+                                    : t('page.artworkReview.nothing')}
+                            </Text>
                             <Button
                                 onClick={() => navigate(AppRoute.LIBRARY_HEALTH)}
                                 variant="default"
