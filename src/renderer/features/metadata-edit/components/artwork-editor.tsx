@@ -12,6 +12,7 @@ import {
     ArtworkSourceControls,
     useArtworkDrop,
 } from '/@/renderer/features/metadata-edit/components/artwork-source-controls';
+import { FindArtworkPanel } from '/@/renderer/features/metadata-edit/components/find-artwork-panel';
 import {
     useArtworkBlobUrl,
     useArtworkEdit,
@@ -92,15 +93,16 @@ export const ArtworkEditor = ({ song }: { song: Song }) => {
 const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }) => {
     const { t } = useTranslation();
     const artwork = useTrackArtwork(subboxId);
-    const { revert, write } = useArtworkEdit(song, subboxId);
+    const { applyCandidate, revert, write } = useArtworkEdit(song, subboxId);
     const [error, setError] = useState<null | string>(null);
     const [notice, setNotice] = useState<null | string>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [findOpen, setFindOpen] = useState(false);
     // pymix only lets an uploader session write (pymix#393); the public demo login can
     // look but not edit. Any other read-only account gets the 403 as a message.
     const readOnly = useIsDemoSession();
 
-    const busy = write.isPending || revert.isPending;
+    const busy = write.isPending || revert.isPending || applyCandidate.isPending;
     const info = artwork.data;
 
     const apply = useCallback(
@@ -193,7 +195,46 @@ const TrackArtworkEditor = ({ song, subboxId }: { song: Song; subboxId: string }
                     )}
                 </Stack>
             </Group>
+            {findOpen && (
+                <FindArtworkPanel
+                    busy={busy}
+                    onUse={(args) =>
+                        new Promise((resolve) => {
+                            setError(null);
+                            setNotice(null);
+                            applyCandidate.mutate(args, {
+                                onError: (err) => resolve(errorMessage(err, t)),
+                                onSuccess: (data) => {
+                                    const r = data.results[0];
+                                    if (r?.outcome === 'failed') {
+                                        resolve(r.reason || t('page.artworkEdit.errorGeneric'));
+                                        return;
+                                    }
+                                    setNotice(
+                                        r?.outcome === 'unchanged'
+                                            ? t('page.artworkEdit.unchanged')
+                                            : t('page.artworkEdit.saved'),
+                                    );
+                                    resolve(null);
+                                },
+                            });
+                        })
+                    }
+                    subboxId={subboxId}
+                />
+            )}
             <Group>
+                {!readOnly && (
+                    <Button
+                        disabled={!info}
+                        leftSection={<Icon icon={findOpen ? 'arrowUpS' : 'search'} />}
+                        onClick={() => setFindOpen((open) => !open)}
+                        size="compact-sm"
+                        variant="subtle"
+                    >
+                        {t('page.artworkReview.findArtwork')}
+                    </Button>
+                )}
                 <Button
                     leftSection={<Icon icon={historyOpen ? 'arrowUpS' : 'arrowDownS'} />}
                     onClick={() => setHistoryOpen((open) => !open)}

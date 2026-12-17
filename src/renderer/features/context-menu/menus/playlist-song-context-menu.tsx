@@ -9,6 +9,7 @@ import { PlayAction } from '/@/renderer/features/context-menu/actions/play-actio
 import { PlayTrackRadioAction } from '/@/renderer/features/context-menu/actions/play-track-radio-action';
 import { PrepTrackAction } from '/@/renderer/features/context-menu/actions/prep-track-action';
 import { RemoveFromPlaylistAction } from '/@/renderer/features/context-menu/actions/remove-from-playlist-action';
+import { TrackArtworkActions } from '/@/renderer/features/context-menu/actions/set-artwork-actions';
 import { SetFavoriteAction } from '/@/renderer/features/context-menu/actions/set-favorite-action';
 import { SetRatingAction } from '/@/renderer/features/context-menu/actions/set-rating-action';
 import { ShareAction } from '/@/renderer/features/context-menu/actions/share-action';
@@ -43,6 +44,7 @@ export const PlaylistSongContextMenu = ({ items, list, type }: PlaylistSongConte
             <ContextMenu.Divider />
             <SetFavoriteAction ids={ids} itemType={type} />
             <SetRatingAction ids={ids} itemType={type} />
+            <TrackArtworkActions items={items} />
             <ContextMenu.Divider />
             <DownloadAction ids={ids} />
             <DeleteSongAction items={items} />

@@ -1074,6 +1074,192 @@ export type TrackEditResult = z.infer<typeof trackEditResult>;
 export type TrackEdits = z.infer<typeof trackEdits>;
 export type TracksArtworkWritten = z.infer<typeof tracksArtworkWritten>;
 
+// --- Artwork search, suggestions and review (subbox-app#380, pymix#383) ---
+//
+// design-metadata-editing.md §4.5, §5.2. pymix searches Deezer, iTunes and the CAA for
+// covers of tracks without one, scores the candidates and stores them as a suggestion per
+// track. The client reviews them in pages and applies the chosen candidate through the
+// stage 1 write path, so every apply is a `file_edit` batch that can be reverted. Loose
+// like the stage 1 shapes, so a newer pymix adding fields doesn't break an older client.
+
+const confidence = z.enum(['high', 'medium', 'low']);
+
+const artworkCandidate = z
+    .object({
+        album: z.string().nullish(),
+        artist: z.string().nullish(),
+        confidence,
+        height: z.number().nullish(),
+        index: z.number(),
+        link: z.string().nullish(),
+        // Why it scored as it did: did an artist match, how close the title and album
+        // are (0..1), whether a remix in the title was allowed for, and whether the
+        // artist came from the original filename rather than the tags.
+        parts: z
+            .object({
+                album: z.number().nullish(),
+                artist: z.boolean().nullish(),
+                filename_artist: z.boolean().nullish(),
+                remix_ok: z.boolean().nullish(),
+                title: z.number().nullish(),
+            })
+            .passthrough()
+            .nullish(),
+        source: z.string(),
+        title: z.string().nullish(),
+        width: z.number().nullish(),
+    })
+    .passthrough();
+
+const artworkSuggestion = z
+    .object({
+        applied_edit_id: z.number().nullish(),
+        candidates: z.array(artworkCandidate),
+        chosen: z.number(),
+        // Of candidates[chosen]; `none` when there are no candidates.
+        confidence: z.enum(['high', 'medium', 'low', 'none']),
+        created_at: z.string(),
+        id: z.number(),
+        state: z.enum(['open', 'applied', 'ignored']),
+        subbox_id: z.string(),
+        track: z
+            .object({
+                album: z.string().nullish(),
+                artist: z.string().nullish(),
+                // The basename of where the file was first uploaded from.
+                filename: z.string().nullish(),
+                title: z.string().nullish(),
+            })
+            .passthrough(),
+        type: z.string(),
+        updated_at: z.string(),
+    })
+    .passthrough();
+
+const suggestionCounts = z.object({
+    high: z.number(),
+    low: z.number(),
+    medium: z.number(),
+    none: z.number(),
+});
+
+const suggestionList = z.object({
+    counts: suggestionCounts.partial().passthrough(),
+    items: z.array(artworkSuggestion),
+    total: z.number(),
+});
+
+const suggestionListParameters = z.object({
+    // Comma-separated: high,medium,low,none.
+    confidence: z.string().optional(),
+    limit: z.number().optional(),
+    offset: z.number().optional(),
+    state: z.enum(['open', 'applied', 'ignored']).optional(),
+    subbox_id: z.string().optional(),
+    type: z.literal('artwork').optional(),
+});
+
+const libraryHealth = z
+    .object({
+        auto_apply: z.boolean().nullish(),
+        missing_artwork: z
+            .object({
+                // null until a scan has run.
+                count: z.number().nullish(),
+                ignored: z.number().nullish(),
+                last_scan_at: z.string().nullish(),
+                open_suggestions: z.number().nullish(),
+                // Not in the stage 2 contract: read if a pymix sends it, so a search
+                // started elsewhere (another device, a reload) can be followed.
+                running_job_id: z.union([z.string(), z.number()]).nullish(),
+            })
+            .passthrough(),
+    })
+    .passthrough();
+
+const artworkSearchParameters = z.object({ subbox_ids: z.array(z.string()).optional() });
+
+const artworkSearchStarted = z.object({ job_id: z.union([z.string(), z.number()]) }).passthrough();
+
+// 409: a search is already running for this user. FastAPI may put the job id at the top
+// level or inside `detail`.
+const artworkSearchConflict = z
+    .object({
+        detail: z.unknown().optional(),
+        job_id: z.union([z.string(), z.number()]).optional(),
+    })
+    .passthrough();
+
+// The job envelope (job-envelope.ts `ImportProgress`), plus the search's own counts.
+const artworkSearchSummary = z
+    .object({
+        auto_applied: z.number(),
+        failed: z.number(),
+        high: z.number(),
+        low: z.number(),
+        medium: z.number(),
+        none: z.number(),
+        scanned: z.number(),
+        searched: z.number(),
+        without_art: z.number(),
+    })
+    .partial()
+    .passthrough();
+
+const artworkSearchJob = z
+    .object({
+        in_progress: z.boolean(),
+        n_tracks_processed: z.number().nullish(),
+        n_tracks_to_process: z.number().nullish(),
+        percentage_complete: z.number().nullish(),
+        phase: z.string().nullish(),
+        phase_n_processed: z.number().nullish(),
+        phase_n_total: z.number().nullish(),
+        phases: z
+            .array(
+                z.object({
+                    failed: z.number(),
+                    ok: z.number(),
+                    phase: z.string(),
+                    skipped: z.number(),
+                    total: z.number(),
+                }),
+            )
+            .nullish(),
+        reason: z.string().nullish(),
+        result: z.boolean().nullish(),
+        // The contract names the counts but not their key: `summary` first, `outcome`
+        // as a fallback (see artworkSearchSummaryOf in the controller).
+        summary: artworkSearchSummary.nullish(),
+        warnings: z.string().nullish(),
+    })
+    .passthrough();
+
+const applySuggestionsParameters = z.object({
+    items: z.array(z.object({ candidate_index: z.number().optional(), suggestion_id: z.number() })),
+});
+
+const suggestionsApplied = z.object({
+    batch_id: z.string(),
+    results: z.array(trackEditResult.extend({ suggestion_id: z.number() })),
+});
+
+const suggestionIdsParameters = z.object({ suggestion_ids: z.array(z.number()) });
+const patchSuggestionParameters = z.object({ chosen: z.number() });
+const suggestionsIgnored = z.object({ ignored: z.number() }).passthrough();
+const suggestionsReopened = z.object({ reopened: z.number() }).passthrough();
+
+export type ArtworkCandidate = z.infer<typeof artworkCandidate>;
+export type ArtworkSearchJob = z.infer<typeof artworkSearchJob>;
+export type ArtworkSearchSummary = z.infer<typeof artworkSearchSummary>;
+export type ArtworkSuggestion = z.infer<typeof artworkSuggestion>;
+export type CandidateConfidence = z.infer<typeof confidence>;
+export type LibraryHealth = z.infer<typeof libraryHealth>;
+export type SuggestionConfidence = ArtworkSuggestion['confidence'];
+export type SuggestionList = z.infer<typeof suggestionList>;
+export type SuggestionListQuery = z.infer<typeof suggestionListParameters>;
+export type SuggestionsApplied = z.infer<typeof suggestionsApplied>;
+
 // --- Upload jobs (subbox-workspace#119 UI items 2 + 4) ---
 
 // One upload, whatever it came from, and where each of its four stages is, counted over
@@ -1187,6 +1373,10 @@ export type UploadJobTransfer = z.infer<typeof uploadTransfer>;
 // design-dj-ui §5.7: DJ mode hides or shows the DJ surfaces, and nothing else reads it.
 // `dj_mode_offered` is set once the app has offered DJ mode, so it is offered only once.
 const userSettings = z.object({
+    // Stage 2 of metadata editing (pymix#383): apply `high` artwork matches by itself,
+    // to tracks still without art, after a search or an import. Absent from an older
+    // pymix; off by default.
+    artwork_auto_apply: z.boolean().optional(),
     dj_mode: z.boolean(),
     dj_mode_offered: z.boolean(),
 });
@@ -1205,6 +1395,8 @@ export type UserSettings = z.infer<typeof userSettings>;
 
 export const pymixType = {
     _parameters: {
+        applySuggestions: applySuggestionsParameters,
+        artworkSearch: artworkSearchParameters,
         create: createParameters,
         createPlaylistFolder: createPlaylistFolderParameters,
         createPlaylistInFolder: createPlaylistInFolderParameters,
@@ -1224,11 +1416,14 @@ export const pymixType = {
         isValidToken: isValidTokenParameters,
         login: loginParameters,
         matchTracks: matchTracksParameters,
+        patchSuggestion: patchSuggestionParameters,
         rbImport: rbImportParameters,
         revertEdits: revertEditsParameters,
         seratoExport: seratoExportParameters,
         seratoImport: seratoImportParameters,
         storageCheck: storageCheckParameters,
+        suggestionIds: suggestionIdsParameters,
+        suggestionList: suggestionListParameters,
         sync: syncParameters,
         syncPlan: syncPlanParameters,
         syncPlaylists: syncPlaylistsParameters,
@@ -1247,6 +1442,10 @@ export const pymixType = {
     },
     _response: {
         artworkInfo,
+        artworkSearchConflict,
+        artworkSearchJob,
+        artworkSearchStarted,
+        artworkSuggestion,
         beetsImportProgress,
         clientPolicy,
         create,
@@ -1265,6 +1464,7 @@ export const pymixType = {
         importJob,
         inviteRequest,
         isValidToken,
+        libraryHealth,
         librarySize,
         login,
         matchMetadataResponse,
@@ -1276,6 +1476,10 @@ export const pymixType = {
         playlistTree,
         seratoExport,
         storageCheck,
+        suggestionList,
+        suggestionsApplied,
+        suggestionsIgnored,
+        suggestionsReopened,
         sync,
         syncPlan,
         syncPlaylists,

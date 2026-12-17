@@ -246,8 +246,19 @@ export const queryKeys: Record<
     artwork: {
         // Image bytes by content hash: immutable, so never refetched.
         blob: (serverId: string, sha256: string) => [serverId, 'artwork', 'blob', sha256] as const,
+        // A suggestion's candidate cover, via pymix's proxy (#380). Immutable per index.
+        candidateImage: (serverId: string, suggestionId: number, index: number, size: string) =>
+            [serverId, 'artwork', 'candidate', suggestionId, index, size] as const,
         edits: (serverId: string, subboxId: string) =>
             [serverId, 'artwork', 'edits', subboxId] as const,
+        // Library → Health's counts (#380).
+        health: (serverId: string) => [serverId, 'artwork', 'health'] as const,
+        searchJob: (serverId: string, jobId: string) =>
+            [serverId, 'artwork', 'searchJob', jobId] as const,
+        suggestions: (serverId: string, query?: Record<string, unknown>) =>
+            query
+                ? ([serverId, 'artwork', 'suggestions', query] as const)
+                : ([serverId, 'artwork', 'suggestions'] as const),
         track: (serverId: string, subboxId: string) =>
             [serverId, 'artwork', 'track', subboxId] as const,
     },
