@@ -1100,6 +1100,8 @@ const artworkCandidate = z
                 album: z.number().nullish(),
                 artist: z.boolean().nullish(),
                 filename_artist: z.boolean().nullish(),
+                // The candidate names a different mix than the track (capped at medium).
+                mix_differs: z.boolean().nullish(),
                 remix_ok: z.boolean().nullish(),
                 title: z.number().nullish(),
             })

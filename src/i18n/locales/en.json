@@ -1144,16 +1144,20 @@
             "appliedWithFailures_other": "Artwork set on {{count}} tracks; {{failed}} failed.",
             "applied_one": "Artwork set on {{count}} track.",
             "applied_other": "Artwork set on {{count}} tracks.",
-            "applyPage_one": "Apply page ({{count}})",
-            "applyPage_other": "Apply page ({{count}})",
-            "applyPage_zero": "Apply page",
+            "applyOne": "Apply",
+            "applyPageOnlyLow": "Nothing on this page is a high or medium match. Apply a low match from its own tile.",
+            "applyPageSkips_one": "Applies the high and medium matches on this page. {{count}} low match is skipped: apply it from its own tile.",
+            "applyPageSkips_other": "Applies the high and medium matches on this page. {{count}} low matches are skipped: apply one from its own tile.",
+            "applyPage_one": "Apply {{count}}",
+            "applyPage_other": "Apply {{count}}",
+            "applyPage_zero": "Apply",
             "confidence": {
                 "high": "High",
                 "low": "Low",
                 "medium": "Medium",
                 "none": "No match"
             },
-            "explainer": "Each tile is the cover subbox would use, under the track's own tags and its original filename. Check the covers, use the arrows to pick another match, upload your own, or ignore a track, then apply the page. Applying replaces the track's artwork in the file, and Undo puts it back.",
+            "explainer": "Each tile is the cover subbox would use, under the track's own tags and its original filename. Check the covers, use the arrows to pick another match, upload your own, or ignore a track, then apply the page. Apply takes the page's high and medium matches; a low match is applied from its own tile. Applying replaces the track's artwork in the file, and Undo puts it back.",
             "explainerReadOnly": "Each tile is the cover subbox would use, under the track's own tags. This account can look but not change artwork.",
             "filter": "Confidence:",
             "findAlreadyRunning": "An artwork search was already running, so these tracks weren't searched. This shows that search; try again once it's done.",
@@ -1205,6 +1209,7 @@
                 "artist": "artist matches",
                 "artistFromFilename": "artist matches the filename",
                 "noArtist": "artist doesn't match",
+                "mixDiffers": "different mix",
                 "remix": "remix allowed",
                 "title": "title {{value}}"
             }

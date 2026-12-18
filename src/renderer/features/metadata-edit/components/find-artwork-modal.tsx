@@ -18,8 +18,10 @@ import { Song } from '/@/shared/types/domain-types';
 // Subbox-only: the track table's multi-select "Find artwork" (subbox-app#380,
 // design-metadata-editing.md §5.2). Runs the library's search job over just the selected
 // tracks (POST /artwork/search with their subbox_ids), shows its progress, then sends the
-// user to the review grid, filtered to those tracks. Only one search runs per user: if one
-// already is, this follows that one and says the selection wasn't searched.
+// user to the review grid, filtered to those tracks and showing every confidence. pymix
+// searches each named track again, reopening one the user had ignored, as Get Info's Find
+// artwork does. Only one search runs per user: if one already is, this follows that one
+// and says the selection wasn't searched.
 
 /** GET /suggestions filters on at most this many subbox_ids, so the review can show them. */
 const MAX_SELECTION = 200;

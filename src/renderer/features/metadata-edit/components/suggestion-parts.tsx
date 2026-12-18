@@ -105,7 +105,8 @@ export const CandidateWhy = ({ candidate }: { candidate: ArtworkCandidate }) => 
     if (title) bits.push(t('page.artworkReview.why.title', { value: title }));
     const album = pct(parts.album);
     if (album) bits.push(t('page.artworkReview.why.album', { value: album }));
-    if (parts.remix_ok) bits.push(t('page.artworkReview.why.remix'));
+    if (parts.mix_differs) bits.push(t('page.artworkReview.why.mixDiffers'));
+    else if (parts.remix_ok) bits.push(t('page.artworkReview.why.remix'));
     if (candidate.width && candidate.height) bits.push(`${candidate.width}×${candidate.height}`);
     return (
         <Text isMuted lineClamp={2} size="xs" title={bits.join(' · ')}>

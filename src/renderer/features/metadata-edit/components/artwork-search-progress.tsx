@@ -88,8 +88,9 @@ export const ArtworkSearchProgress = ({ job }: { job: ArtworkSearchJob | null | 
 
     const summary = artworkSearchSummaryOf(job);
     // Why "Searched 0" can follow a click on Find artwork: the scan only searches tracks
-    // with no art, and a track already in review (library-wide) or ignored is not searched
-    // again. Say so, rather than leave the user guessing.
+    // with no art, and library-wide, a track already in review or ignored is not searched
+    // again (a search of named tracks searches them all and reopens ignored ones, pymix#383).
+    // Say so, rather than leave the user guessing.
     const hadArt = summary ? Math.max(0, (summary.scanned ?? 0) - (summary.without_art ?? 0)) : 0;
     const notSearched = summary
         ? Math.max(0, (summary.without_art ?? 0) - (summary.searched ?? 0) - (summary.failed ?? 0))

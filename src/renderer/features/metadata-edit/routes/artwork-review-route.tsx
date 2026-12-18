@@ -44,6 +44,9 @@ import { toast } from '/@/shared/components/toast/toast';
 // (another candidate, their own image, or Ignore) and applies the rest of the page at
 // once. An apply is one pymix batch, so the toast's Undo reverts it as a unit.
 //
+// Apply takes only the page's high and medium matches (decided 2026-12-18): a low match is
+// mostly wrong, so it is applied from its own tile, one at a time, even with Low shown.
+//
 // A page stays as it was fetched while the user works through it: applied, uploaded and
 // ignored tiles stay on screen, marked. Next page then reads the list again from where the
 // still-open tiles of this page end, since the applied and ignored ones have left it.
@@ -51,7 +54,11 @@ import { toast } from '/@/shared/components/toast/toast';
 const PAGE_SIZE = 25;
 const CONFIDENCES: SuggestionConfidence[] = ['high', 'medium', 'low', 'none'];
 // Low and no-match suggestions are mostly wrong or empty: off until the user turns them on.
+// A review of tracks the user picked (multi-select Find artwork) shows every confidence:
+// they asked about those tracks, so a low or no-match result is the answer, not noise.
 const DEFAULT_FILTER: SuggestionConfidence[] = ['high', 'medium'];
+// What Apply takes from a page: the confidence of the candidate the tile shows.
+const PAGE_APPLIES: SuggestionConfidence[] = ['high', 'medium'];
 const UNDO_WINDOW_MS = 30_000;
 
 /** Whether a tile has left the open list on the server (an upload marks it applied). */
@@ -73,7 +80,10 @@ const ArtworkReviewRoute = () => {
     // pymix refuses writes from the read-only demo login: it sees the grid, not the actions.
     const readOnly = useIsDemoSession();
 
-    const [filter, setFilter] = useState<SuggestionConfidence[]>(DEFAULT_FILTER);
+    // The route is keyed on the navigation (below), so a new selection starts afresh.
+    const [filter, setFilter] = useState<SuggestionConfidence[]>(
+        onlyIds?.length ? CONFIDENCES : DEFAULT_FILTER,
+    );
     const [offset, setOffset] = useState(0);
     const [statuses, setStatuses] = useState<Record<number, TileStatus>>({});
     const [chosen, setChosen] = useState<Record<number, number>>({});
@@ -186,11 +196,16 @@ const ArtworkReviewRoute = () => {
 
     // --- Per page ---
 
-    const toApply = items.filter(
+    const undecided = items.filter(
         (item) =>
             item.candidates.length > 0 &&
             (!statuses[item.id] || statuses[item.id].kind === 'failed'),
     );
+    const confidenceOf = (item: ArtworkSuggestion): SuggestionConfidence =>
+        item.candidates[chosenOf(item)]?.confidence ?? 'none';
+    const toApply = undecided.filter((item) => PAGE_APPLIES.includes(confidenceOf(item)));
+    // Low matches still to decide: Apply skips them; each tile has its own Apply.
+    const skipped = undecided.length - toApply.length;
 
     const undoBatch = async (batchId: string, applied: ArtworkSuggestion[]) => {
         const id = `artwork-apply-${batchId}`;
@@ -246,10 +261,10 @@ const ArtworkReviewRoute = () => {
         }
     };
 
-    const applyPage = async () => {
-        if (!toApply.length) return;
-        const batch = toApply;
-        setApplying(true);
+    /** Apply these tiles' chosen covers as one batch (the page, or one tile). */
+    const applyItems = async (batch: ArtworkSuggestion[], whole: boolean) => {
+        if (!batch.length) return;
+        if (whole) setApplying(true);
         setStatus(
             batch.map((item) => item.id),
             { kind: 'busy' },
@@ -310,7 +325,7 @@ const ArtworkReviewRoute = () => {
             );
             toast.error({ message: errorMessage(err, t) });
         } finally {
-            setApplying(false);
+            if (whole) setApplying(false);
         }
     };
 
@@ -319,7 +334,7 @@ const ArtworkReviewRoute = () => {
     const stillOpen = items.filter((item) => !leftOpenList(statuses[item.id])).length;
     const total = list.data?.total ?? 0;
     const hasNext = offset + stillOpen < total;
-    const pageResolved = items.length > 0 && toApply.length === 0;
+    const pageResolved = items.length > 0 && undecided.length === 0;
 
     const goTo = (nextOffset: number) => {
         setOffset(Math.max(0, nextOffset));
@@ -367,9 +382,25 @@ const ArtworkReviewRoute = () => {
                         />
                         {!readOnly && (
                             <Button
-                                disabled={!toApply.length || applying}
+                                // Only low matches left: looks disabled but still takes the
+                                // pointer, so its tooltip can say why (a disabled button
+                                // gets no hover). Clicking it applies nothing.
+                                data-disabled={!toApply.length && skipped > 0 ? true : undefined}
+                                disabled={(!toApply.length && skipped === 0) || applying}
                                 loading={applying}
-                                onClick={() => void applyPage()}
+                                onClick={() => void applyItems(toApply, true)}
+                                tooltip={
+                                    skipped > 0
+                                        ? {
+                                              label: toApply.length
+                                                  ? t('page.artworkReview.applyPageSkips', {
+                                                        count: skipped,
+                                                    })
+                                                  : t('page.artworkReview.applyPageOnlyLow'),
+                                              w: 280,
+                                          }
+                                        : undefined
+                                }
                                 variant="filled"
                             >
                                 {t('page.artworkReview.applyPage', { count: toApply.length })}
@@ -391,10 +422,9 @@ const ArtworkReviewRoute = () => {
                                 {t('page.artworkReview.onlySelected', { count: onlyIds.length })}
                             </Text>
                             <Button
-                                onClick={() => {
-                                    setOffset(0);
-                                    navigate(AppRoute.LIBRARY_HEALTH_ARTWORK, { replace: true });
-                                }}
+                                onClick={() =>
+                                    navigate(AppRoute.LIBRARY_HEALTH_ARTWORK, { replace: true })
+                                }
                                 size="compact-sm"
                                 variant="subtle"
                             >
@@ -441,6 +471,7 @@ const ArtworkReviewRoute = () => {
                                 <ArtworkReviewTile
                                     chosen={chosenOf(item)}
                                     key={item.id}
+                                    onApply={() => void applyItems([item], false)}
                                     onChoose={(index) => choose(item, index)}
                                     onError={(message) => toast.error({ message })}
                                     onIgnore={() => void ignore(item)}
@@ -520,10 +551,15 @@ const showAppliedToast = (args: {
     });
 };
 
-const ArtworkReviewRouteWithBoundary = () => (
-    <PageErrorBoundary>
-        <ArtworkReviewRoute />
-    </PageErrorBoundary>
-);
+const ArtworkReviewRouteWithBoundary = () => {
+    // Keyed on the navigation: the targeted review and the library-wide one ("Show all")
+    // each start with their own filter and page.
+    const location = useLocation();
+    return (
+        <PageErrorBoundary>
+            <ArtworkReviewRoute key={location.key} />
+        </PageErrorBoundary>
+    );
+};
 
 export default ArtworkReviewRouteWithBoundary;

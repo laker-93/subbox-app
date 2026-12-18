@@ -26,7 +26,9 @@ import { Text } from '/@/shared/components/text/text';
 // contact-sheet cell from the remus run (scripts/prod/artwork-remus-1217/sheet.py): the
 // chosen cover, the tag artist and title, the original filename, then the candidate's
 // source, artist, title and album, and the confidence. Arrows pick another candidate;
-// Upload puts the user's own image on the track at once; Ignore is for good.
+// Apply writes this tile's cover alone (the only way a low match is applied: the page's
+// Apply skips them); Upload puts the user's own image on the track at once; Ignore is for
+// good.
 
 /** What has happened to a tile on this screen. Absent: still to decide. */
 export type TileStatus =
@@ -38,6 +40,7 @@ export type TileStatus =
 
 interface ArtworkReviewTileProps {
     chosen: number;
+    onApply: () => void;
     onChoose: (index: number) => void;
     onError: (message: string) => void;
     onIgnore: () => void;
@@ -50,6 +53,7 @@ interface ArtworkReviewTileProps {
 
 export const ArtworkReviewTile = ({
     chosen,
+    onApply,
     onChoose,
     onError,
     onIgnore,
@@ -173,6 +177,17 @@ export const ArtworkReviewTile = ({
                         </Button>
                     ) : (
                         <>
+                            {candidate && (
+                                <Button
+                                    disabled={decided}
+                                    leftSection={<Icon icon="check" />}
+                                    onClick={onApply}
+                                    size="compact-xs"
+                                    variant="subtle"
+                                >
+                                    {t('page.artworkReview.applyOne')}
+                                </Button>
+                            )}
                             <Button
                                 disabled={decided}
                                 leftSection={<Icon icon="upload" />}
