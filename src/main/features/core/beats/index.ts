@@ -19,7 +19,7 @@ import os from 'os';
 import path from 'path';
 
 import { probeFacts } from './file-facts';
-import { FRONTEND, MODEL, MODEL_SHA256 } from './frontend';
+import { FRONTEND, MODEL, MODEL_SHA256 } from './analyser';
 import { BeatsPool, Fork } from './pool';
 import { trackBeatsRun } from './progress';
 import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from './upload-beats';
