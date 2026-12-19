@@ -8,6 +8,7 @@ import md5 from 'md5';
 import { z } from 'zod';
 
 import { contract, ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
+import { getArtworkVersion } from '/@/renderer/features/metadata-edit/artwork-version.store';
 import { randomString } from '/@/renderer/utils';
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
@@ -51,15 +52,27 @@ const getSubsonicImageRequest = ({
         return null;
     }
 
+    // Subbox: set after an artwork edit has been rescanned, so the new cover isn't
+    // served from a cache under the old URL (artwork-version.store.ts).
+    const artworkVersion = getArtworkVersion(id);
+
     return {
-        cacheKey: ['subsonic', server.id, baseUrl || '', id, imageSize || ''].join(':'),
+        cacheKey: [
+            'subsonic',
+            server.id,
+            baseUrl || '',
+            id,
+            imageSize || '',
+            artworkVersion || '',
+        ].join(':'),
         url:
             `${url}/rest/getCoverArt.view` +
             `?id=${id}` +
             `&${server.credential}` +
             '&v=1.13.0' +
             '&c=Subbox' +
-            (imageSize ? `&size=${imageSize}` : ''),
+            (imageSize ? `&size=${imageSize}` : '') +
+            (artworkVersion ? `&_v=${encodeURIComponent(artworkVersion)}` : ''),
     };
 };
 

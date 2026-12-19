@@ -13,6 +13,16 @@ import { resultWithHeaders } from '/@/shared/api/utils';
 
 const c = initContract();
 
+// Artwork and edit-history routes (subbox-app#379, pymix#389; design-metadata-editing.md
+// §4.3). Every artwork call the client makes is declared here and wrapped in
+// PymixController, so a change to the pymix contract is a change in these two places.
+const artworkErrorResponses = {
+    404: resultWithHeaders(pymixType._response.error),
+    413: resultWithHeaders(pymixType._response.error),
+    422: resultWithHeaders(pymixType._response.error),
+    500: resultWithHeaders(pymixType._response.error),
+};
+
 export const contract = c.router({
     addUploadJobTracks: {
         body: pymixType._parameters.uploadJobTracks,
@@ -88,6 +98,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    deleteTrackArtwork: {
+        body: null,
+        method: 'DELETE',
+        path: 'track/:subboxId/artwork',
+        responses: {
+            200: resultWithHeaders(pymixType._response.trackArtworkWritten),
+            ...artworkErrorResponses,
+        },
+    },
     // Streams a file /sync/playlists or /rekordbox/export already wrote to the
     // (session-resolved) user's downloads dir, using the pymix session cookie
     // instead of a separate filebrowser credential — see issue #66: the `demo`
@@ -112,6 +131,17 @@ export const contract = c.router({
         path: 'trash',
         responses: {
             200: resultWithHeaders(pymixType._response.trashPurged),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    // The bytes of an image this user's edit history references (for History thumbnails
+    // and for showing a just-written cover before Navidrome has rescanned).
+    getArtworkBlob: {
+        method: 'GET',
+        path: 'artwork/blob/:sha256',
+        responses: {
+            200: resultWithHeaders(z.any()),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -159,6 +189,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    getTrackArtwork: {
+        method: 'GET',
+        path: 'track/:subboxId/artwork',
+        responses: {
+            200: resultWithHeaders(pymixType._response.artworkInfo),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     getTrackDj: {
         method: 'GET',
         path: 'track/:subboxId/dj',
@@ -172,6 +211,15 @@ export const contract = c.router({
         path: 'track/:subboxId/dj/history',
         responses: {
             200: resultWithHeaders(pymixType._response.djHistory),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getTrackEdits: {
+        method: 'GET',
+        path: 'track/:subboxId/edits',
+        responses: {
+            200: resultWithHeaders(pymixType._response.trackEdits),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -316,6 +364,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    revertEdits: {
+        body: pymixType._parameters.revertEdits,
+        method: 'POST',
+        path: 'edits/revert',
+        responses: {
+            200: resultWithHeaders(pymixType._response.editsReverted),
+            ...artworkErrorResponses,
+        },
+    },
     revertGridCorrections: {
         body: pymixType._parameters.gridCorrectionsAction,
         method: 'POST',
@@ -352,6 +409,28 @@ export const contract = c.router({
             200: resultWithHeaders(pymixType._response.importJob),
             403: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    // multipart: `file` or `url` (exactly one).
+    setTrackArtwork: {
+        body: c.type<FormData>(),
+        contentType: 'multipart/form-data',
+        method: 'PUT',
+        path: 'track/:subboxId/artwork',
+        responses: {
+            200: resultWithHeaders(pymixType._response.trackArtworkWritten),
+            ...artworkErrorResponses,
+        },
+    },
+    // multipart: repeated `subbox_ids` (≤ 500), plus one of `file`, `url`, `action=remove`.
+    setTracksArtwork: {
+        body: c.type<FormData>(),
+        contentType: 'multipart/form-data',
+        method: 'POST',
+        path: 'tracks/artwork',
+        responses: {
+            200: resultWithHeaders(pymixType._response.tracksArtworkWritten),
+            ...artworkErrorResponses,
         },
     },
     storageCheck: {
@@ -674,11 +753,21 @@ export const pymixApiClient = (args: {
         api: async ({ body, headers, method, path }) => {
             const { params, path: api } = parsePath(path);
 
+            // A multipart body must not carry the JSON base header: dropping it lets the
+            // browser set `multipart/form-data` with its boundary.
+            const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+            const requestHeaders: Record<string, string> = { ...headers };
+            if (isFormData) {
+                for (const key of Object.keys(requestHeaders)) {
+                    if (key.toLowerCase() === 'content-type') delete requestHeaders[key];
+                }
+            }
+
             try {
                 const result = await axiosClient.request({
                     data: body,
                     headers: {
-                        ...headers,
+                        ...requestHeaders,
                         ...(token && { Authorization: `Bearer ${token}` }),
                     },
                     method: method as Method,

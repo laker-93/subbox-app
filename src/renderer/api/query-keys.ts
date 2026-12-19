@@ -242,6 +242,15 @@ export const queryKeys: Record<
         },
         root: (serverId: string) => [serverId, 'artists'] as const,
     },
+    // Subbox: a track's artwork and edit history from pymix (#379), by subbox_id.
+    artwork: {
+        // Image bytes by content hash: immutable, so never refetched.
+        blob: (serverId: string, sha256: string) => [serverId, 'artwork', 'blob', sha256] as const,
+        edits: (serverId: string, subboxId: string) =>
+            [serverId, 'artwork', 'edits', subboxId] as const,
+        track: (serverId: string, subboxId: string) =>
+            [serverId, 'artwork', 'track', subboxId] as const,
+    },
     // Subbox: the oldest desktop client pymix supports. Not per server: it's pymix's.
     clientPolicy: {
         root: () => ['clientPolicy'] as const,

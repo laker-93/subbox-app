@@ -2,13 +2,19 @@ import { z } from 'zod';
 
 import { pymixApiClient } from '/@/renderer/api/pymix/pymix-api';
 import {
+    ArtworkInfo,
     DjHistory,
     DjPatch,
     DjSummary,
     DjTrack,
+    EditsReverted,
+    FileEdit,
     GridCorrections,
     PlaylistTree,
     pymixType,
+    RevertEditsBody,
+    TrackArtworkWritten,
+    TracksArtworkWritten,
     UpdatePlaylistNodeBody,
     UploadJob,
     UserSettings,
@@ -168,7 +174,67 @@ const djWriteResult = (res: { body: unknown; status: number }, fallback: string)
     throw new Error(typeof detail === 'string' ? detail : fallback);
 };
 
+/** What to set a track's cover to: an image the user picked, a URL pymix fetches, or none. */
+export type ArtworkSource =
+    | { file: Blob; filename?: string; kind: 'file' }
+    | { kind: 'remove' }
+    | { kind: 'url'; url: string };
+
+/**
+ * pymix refused an artwork write or revert. `message` is pymix's reason, written for the
+ * user ("not a JPEG or PNG", "over 5 MB", "that URL points at a private address"), or a
+ * generic one when it sent none. `status` tells a refusal (413/422) from a failure.
+ */
+export class PymixArtworkError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'PymixArtworkError';
+        this.status = status;
+    }
+}
+
+// FastAPI sends `{detail: "..."}` for an HTTPException and `{detail: [{msg}, ...]}` for
+// a validation error.
+export const pymixErrorDetail = (data: unknown): null | string => {
+    const detail = (data as null | { detail?: unknown })?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+        const msgs = detail
+            .map((d) => (d as null | { msg?: unknown })?.msg)
+            .filter((m): m is string => typeof m === 'string');
+        if (msgs.length) return msgs.join('; ');
+    }
+    return null;
+};
+
+const artworkFailure = (
+    res: { body: unknown; status: number },
+    fallback: string,
+): PymixArtworkError | PymixUploadForbiddenError => {
+    if (res.status === 403) return new PymixUploadForbiddenError('edit artwork');
+    const data = (res.body as null | { data?: unknown })?.data;
+    const detail = pymixErrorDetail(data);
+    if (res.status === 413) {
+        return new PymixArtworkError(detail || 'That image is over the 5 MB limit', 413);
+    }
+    return new PymixArtworkError(detail || fallback, res.status);
+};
+
+/** The multipart body for PUT /track/{id}/artwork and POST /tracks/artwork. */
+export const artworkFormData = (source: ArtworkSource, subboxIds?: string[]): FormData => {
+    const form = new FormData();
+    for (const id of subboxIds ?? []) form.append('subbox_ids', id);
+    if (source.kind === 'file') form.append('file', source.file, source.filename || 'cover');
+    else if (source.kind === 'url') form.append('url', source.url);
+    else form.append('action', 'remove');
+    return form;
+};
+
 export const PymixController = {
+    // --- Artwork and edit history (subbox-app#379, pymix#389) ---
+
     // The restorable batches, newest first (#150; the Trash screen is #152).
     // Upload jobs (subbox-workspace#119 UI items 2 + 4). Each returns null from a pymix
     // without them (404), so an upload goes on without a job page there.
@@ -256,7 +322,6 @@ export const PymixController = {
         if (res.status !== 200) throw new Error('Failed to start the upload');
         return res.body.data.upload_id;
     },
-
     deleteDuplicates: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).deleteDuplicates();
@@ -345,6 +410,21 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // The image bytes for a hash this user's edit history references; null when it
+    // doesn't (pymix 404s), so the caller can fall back to Navidrome's cover.
+    getArtworkBlob: async (args: PymixClientArgs & { sha256: string }): Promise<Blob | null> => {
+        const { baseUrl, sha256, signal, token } = args;
+        const res = await pymixApiClient({
+            baseUrl,
+            responseType: 'blob',
+            signal,
+            token,
+        }).getArtworkBlob({ params: { sha256 } });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the image');
+        return res.body.data as Blob;
+    },
+
     // The song table's DJ columns for up to 500 tracks (#240, pymix#269).
     /** The oldest desktop client version pymix supports, or null for no floor. */
     getClientPolicy: async (args: PymixClientArgs) => {
@@ -413,6 +493,19 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // null for a track that isn't in the user's library.
+    getTrackArtwork: async (
+        args: PymixClientArgs & { subboxId: string },
+    ): Promise<ArtworkInfo | null> => {
+        const { baseUrl, signal, subboxId, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getTrackArtwork({
+            params: { subboxId },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the track’s artwork');
+        return res.body.data;
+    },
+
     // One track's DJ data for the DJ views (#237, pymix#269), or null for a track that
     // isn't in the user's library (404).
     getTrackDj: async (args: PymixClientArgs & { subboxId: string }): Promise<DjTrack | null> => {
@@ -444,6 +537,17 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    // Newest first.
+    getTrackEdits: async (args: PymixClientArgs & { subboxId: string }): Promise<FileEdit[]> => {
+        const { baseUrl, signal, subboxId, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getTrackEdits({
+            params: { subboxId },
+        });
+        if (res.status === 404) return [];
+        if (res.status !== 200) throw new Error('Failed to get the track’s edit history');
+        return res.body.data.edits;
     },
 
     getTrash: async (args: PymixClientArgs) => {
@@ -663,6 +767,16 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // Revert edit ids, or a whole batch. A refusal is per edit, in `results`.
+    revertEdits: async (
+        args: PymixClientArgs & { body: RevertEditsBody },
+    ): Promise<EditsReverted> => {
+        const { baseUrl, body, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).revertEdits({ body });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to revert');
+        return res.body.data;
+    },
+
     // Write an earlier version back as a new one (#241, pymix#270); 409 as patchTrackDj.
     revertTrackDj: async (
         args: PymixClientArgs & { expectedVersion: number; subboxId: string; toVersion: number },
@@ -698,6 +812,37 @@ export const PymixController = {
             throw new Error('Failed to import serato');
         }
 
+        return res.body.data;
+    },
+
+    // One track. Replaces any art it has: an explicit user action (design §3 P5). Throws
+    // PymixArtworkError with pymix's reason when it refuses the image or URL.
+    setTrackArtwork: async (
+        args: PymixClientArgs & { source: ArtworkSource; subboxId: string },
+    ): Promise<TrackArtworkWritten> => {
+        const { baseUrl, signal, source, subboxId, token } = args;
+        const client = pymixApiClient({ baseUrl, signal, token });
+        const res =
+            source.kind === 'remove'
+                ? await client.deleteTrackArtwork({ params: { subboxId } })
+                : await client.setTrackArtwork({
+                      body: artworkFormData(source),
+                      params: { subboxId },
+                  });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to save the artwork');
+        return res.body.data;
+    },
+
+    // Many tracks, one image (or remove): one write lock and one scan on the server.
+    // Per-track outcomes are in `results`; this only throws when pymix refused the lot.
+    setTracksArtwork: async (
+        args: PymixClientArgs & { source: ArtworkSource; subboxIds: string[] },
+    ): Promise<TracksArtworkWritten> => {
+        const { baseUrl, signal, source, subboxIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).setTracksArtwork({
+            body: artworkFormData(source, subboxIds),
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to save the artwork');
         return res.body.data;
     },
 

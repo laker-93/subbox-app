@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
 import { SongPath } from '/@/renderer/features/item-details/components/song-path';
+import { ArtworkEditor } from '/@/renderer/features/metadata-edit/components/artwork-editor';
 import { AppRoute } from '/@/renderer/router/routes';
 import { formatDurationString, formatSizeString } from '/@/renderer/utils';
 import { formatDateRelative, formatRating } from '/@/renderer/utils/format';
@@ -477,6 +478,15 @@ export const ItemDetailsModal = ({ item, items }: ItemDetailsModalProps) => {
                     }}
                     value={String(selectedIndex)}
                 />
+            )}
+            {/* Subbox (#379): a song's cover, editable through pymix. */}
+            {selectedItem._itemType === LibraryItem.SONG && (
+                <Stack gap="xs">
+                    <Text fw={600} size="sm">
+                        {t('page.artworkEdit.title', { postProcess: 'sentenceCase' })}
+                    </Text>
+                    <ArtworkEditor key={selectedItem.id} song={selectedItem} />
+                </Stack>
             )}
             <Table
                 highlightOnHover={false}
