@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fix Your Artwork in Sub-box</title>
+<meta name="description" content="Find covers for tracks with missing artwork, review them before they're applied, and set or undo any track's cover.">
+<style>
+/* Layout: one reading column, a sticky bar that switches between the four guides,
+   three parts in order, each a numbered list of steps with the app's own screens. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --line: #dcdfe5; --fg: #14161a; --muted: #5b6372;
+  --accent: #2b5cf0; --accent-fg: #ffffff; --accent-soft: #e6ecfe; --note: #fff6e0; --note-line: #f0d48a;
+  --shot-bg: #0c0d0f;
+  /* System fonts only: a font CDN would send every visitor's IP to a third party
+     that sub-box.net's privacy notice doesn't name. */
+  --display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar-in, .wrap { max-width: 780px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-block: 10px; }
+.mark { display: flex; align-items: center; gap: 8px; font: 700 18px/1 var(--display); color: var(--fg); text-decoration: none; margin-right: auto; }
+.mark svg { width: 22px; height: 22px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.seg a { padding: 4px 11px; border-radius: 6px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.seg a[aria-current="page"] { background: var(--accent-soft); color: var(--fg); }
+.seg a:hover { color: var(--fg); }
+
+.wrap { padding-block: 40px 72px; display: grid; gap: 48px; }
+header.hero { display: grid; gap: 14px; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(30px, 6vw, 42px)/1.12 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+h2 { font: 700 24px/1.25 var(--display); margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+
+section.part { display: grid; gap: 20px; }
+/* A jump to a part (#p3 from the quick start) clears the sticky bar and shows the part's eyebrow. */
+.part-head h2 { scroll-margin-top: 100px; }
+.part-head { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.part-head .eyebrow { padding-top: 22px; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 26px; }
+ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 14px; }
+ol.steps > li::before { content: counter(step); grid-row: 1 / span 20; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); font: 600 15px/1 var(--body); font-variant-numeric: tabular-nums; margin-top: 1px; }
+ol.steps > li > * { grid-column: 2; min-width: 0; }
+ol.steps p { margin: 0 0 8px; max-width: 64ch; }
+ol.steps p:last-child { margin-bottom: 0; }
+ol.steps ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 4px; }
+
+.ui { display: inline-block; padding: 0 7px; border-radius: 5px; background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: .92em; line-height: 1.6; white-space: nowrap; }
+.menu { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); white-space: normal; }
+.menu i { font-style: normal; color: var(--muted); padding: 0 2px; }
+code, .file { font-family: var(--mono); font-size: .86em; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.quote { font-weight: 600; }
+
+figure { margin: 12px 0 4px; display: grid; gap: 8px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--shot-bg); }
+figure.narrow img { max-width: 360px; }
+figure.mid img { max-width: 540px; }
+figcaption { font-size: 14px; color: var(--muted); }
+
+.note { margin: 10px 0 2px; padding: 12px 14px; border-radius: 10px; background: var(--note); border: 1px solid var(--note-line); font-size: 15.5px; display: grid; gap: 6px; }
+.note p { margin: 0; }
+.note strong { font-weight: 600; }
+.note.skip { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); max-width: 62ch; }
+.cmd { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.cmd code { flex: 1 1 240px; padding: 8px 10px; font-size: 14px; }
+.cmd button { font: 600 14px/1 var(--body); padding: 0 14px; min-height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-decoration: none; margin: 4px 0 8px; }
+.btn:hover { filter: brightness(1.08); }
+.btn.alt { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+p:has(> .btn) { display: flex; flex-wrap: wrap; gap: 0 10px; }
+/* Matches the numbered amber outlines drawn on the screenshots. */
+.n { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; background: #ffb020; color: #14161a; font-weight: 700; font-size: .8em; vertical-align: .1em; }
+
+details { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 16px; }
+details + details { margin-top: 10px; }
+summary { cursor: pointer; padding: 13px 0; font-weight: 600; }
+details p { margin: 0 0 14px; max-width: 64ch; }
+footer { color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 22px; }
+
+/* Chooser */
+.choose { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card { display: grid; gap: 6px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; }
+.card:hover { border-color: var(--accent); }
+.card b { font: 700 19px/1.3 var(--display); }
+.card span { color: var(--muted); font-size: 15px; }
+
+/* Overview: each feature is a row that opens to a short bullet list. */
+.feats { display: grid; gap: 10px; }
+details.feat { padding: 0; border-radius: 12px; }
+details.feat + details.feat { margin-top: 0; }
+.feat summary { list-style: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; align-items: center; gap: 2px 14px; padding: 14px 16px; }
+.feat summary::-webkit-details-marker { display: none; }
+.feat summary > svg:first-child { grid-row: 1 / span 2; width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.feat summary b { font: 700 17px/1.35 var(--display); text-wrap: balance; }
+.feat summary span { grid-column: 2; color: var(--muted); font-size: 15px; font-weight: 400; line-height: 1.45; }
+.feat .chev { grid-column: 3; grid-row: 1 / span 2; width: 20px; height: 20px; color: var(--muted); transition: transform .15s; }
+.feat[open] .chev { transform: rotate(180deg); }
+.feat summary:hover b { color: var(--accent); }
+.feat ul { margin: 0; padding: 2px 16px 16px 90px; display: grid; gap: 6px; font-size: 16px; max-width: 72ch; }
+.feat-tools { display: flex; justify-content: flex-end; margin: -36px 0 -40px; }
+.feat-tools button { font: 500 14px/1 var(--body); color: var(--accent); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+/* Phone guide: the username box that fills in the server address, and the app cards. */
+.field { display: grid; gap: 6px; max-width: 420px; }
+.field label { font-weight: 600; font-size: 15px; }
+.field input { font: 400 16px/1.4 var(--body); padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app { display: grid; gap: 6px; align-content: start; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.app b { font: 700 18px/1.3 var(--display); }
+.app .price { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.app p { margin: 0; color: var(--muted); font-size: 15px; }
+.app .btn { justify-self: start; margin: 6px 0 0; }
+.platform { display: grid; gap: 12px; }
+.platform h3 { font: 700 19px/1.3 var(--display); margin: 0; }
+@media (max-width: 560px) { .apps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .part-head h2 { scroll-margin-top: 150px; } .choose { grid-template-columns: minmax(0, 1fr); } body { font-size: 16px; } .feat ul { padding-left: 34px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="bar"><div class="bar-in"><a class="mark" href="../setup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="currentColor" opacity=".12"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 10v4M8 7v10M11 9v6M14 5v14M17 8v8M20 11v2"/></g></svg>Sub-box</a></div></div>
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · Artwork</div>
+<h1>Fix your artwork</h1>
+<p class="lede">Sub-box can look up covers for the tracks in your library that have none, and lets you check every match before it’s applied. You can also set or replace any track’s or album’s cover by hand. Every change can be undone.</p>
+<div class="note skip"><p><strong>Works in the desktop app and the web player.</strong> Not seeing <span class="quote">Health</span> in the sidebar? Update the desktop app, or reload the web player. Other guides: <a href="../guides.html">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="a1"><div class="part-head"><div class="eyebrow">Part 1 of 4</div><h2 id="a1">Search for missing covers</h2></div>
+<ol class="steps">
+<li><p><strong>Open <span class="ui">Health</span> in the sidebar</strong>, in the library list. The <span class="quote">Missing artwork</span> row shows how many of your tracks have no cover.</p></li>
+<li><p><strong>Click <span class="ui">Find artwork</span>.</strong> Sub-box looks up every track without a cover on Deezer, iTunes and the Cover Art Archive. The row shows its progress; you can leave the page while it runs.</p>
+<p>When it’s done, it tells you how many matches are high, medium and low confidence, and how many tracks it found nothing for.</p></li>
+<li><p><strong>Click <span class="ui">Review</span></strong> to check the matches. The number on it, and on <span class="quote">Health</span> in the sidebar, is how many are waiting for you.</p></li>
+</ol>
+<details><summary>Set covers automatically instead</summary>
+<p>Turn on <span class="quote">Set high-confidence covers automatically</span> on the same row, then search. Sub-box applies only the high-confidence matches, to tracks that still have no cover, and leaves the rest for you to review. Each one can be undone from the track’s artwork history. It’s off unless you turn it on.</p></details>
+</section>
+
+<section class="part" aria-labelledby="a2"><div class="part-head"><div class="eyebrow">Part 2 of 4</div><h2 id="a2">Review and apply</h2></div>
+<p class="lede">Each tile is the cover Sub-box would use, with the track’s own artist and title, its original filename, where the cover came from, a confidence badge and why it matched (for example <span class="quote">artist matches · title 92%</span>).</p>
+<ol class="steps">
+<li><p><strong>Check each cover</strong> on the page. For one that’s wrong:</p>
+<ul><li>use the arrows on the tile to see the next match</li>
+<li>click <span class="ui">Upload</span> to use your own image instead</li>
+<li>click <span class="ui">Ignore</span> to leave the track as it is. It won’t be suggested again; <span class="ui">Undo ignore</span> brings it back.</li></ul></li>
+<li><p><strong>Click <span class="ui">Apply</span> at the top of the page.</strong> It applies the page’s high and medium matches, apart from the tracks you ignored or uploaded your own cover for.</p>
+<p>A low match is never applied with the page: if it’s right, click <span class="ui">Apply</span> on its own tile.</p></li>
+<li><p><strong>Changed your mind?</strong> Click <span class="ui">Undo</span> in the message that appears. It puts back every cover the page changed.</p></li>
+<li><p><strong>Go to the next page.</strong> There are 25 tracks a page. Use <span class="quote">Confidence</span> at the top to show only, say, the high matches, or only the tracks with no match.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="a3"><div class="part-head"><div class="eyebrow">Part 3 of 4</div><h2 id="a3">Set a cover by hand</h2></div>
+<ol class="steps">
+<li><p><strong>Right-click a track and choose <span class="menu">Get Info</span>.</strong> The artwork section at the top shows the current cover and where it came from.</p></li>
+<li><p><strong>Choose a new image</strong>, any of these ways. It’s saved straight away.</p>
+<ul><li><span class="ui">Upload…</span> picks an image file</li>
+<li><span class="ui">Paste</span>, or Ctrl/Cmd+V, uses an image or an image link you copied</li>
+<li><span class="ui">From URL</span> takes a link to an image</li>
+<li>drag an image onto the cover, from a folder or straight from a web page</li></ul>
+<p>Images must be JPEG or PNG, up to 5 MB.</p></li>
+<li><p><strong>Or click <span class="ui">Find artwork</span></strong> to search for this track alone, then <span class="ui">Use this</span> on the cover you want. This is how to replace a cover a track already has: the search on <span class="quote">Health</span> only looks at tracks with none.</p></li>
+<li><p><strong><span class="ui">Remove</span></strong> takes the cover off the track.</p></li>
+</ol>
+<details><summary>A whole album, or several tracks at once</summary>
+<p><strong>An album:</strong> right-click it and choose <span class="menu">Set album artwork…</span>. Pick one image, then click <span class="quote">Set on N tracks</span>. Every track on the album gets it, and an <span class="ui">Undo</span> button appears afterwards.</p>
+<p><strong>Any tracks:</strong> select them in a track list, right-click and choose <span class="menu">Set artwork…</span> to give them all one image, or <span class="menu">Find artwork</span> to search for each of them and then review the matches as in Part 2.</p></details>
+</section>
+
+<section class="part" aria-labelledby="a4"><div class="part-head"><div class="eyebrow">Part 4 of 4</div><h2 id="a4">Undo a change</h2></div>
+<ol class="steps">
+<li><p><strong>Open <span class="menu">Get Info</span> on the track.</strong> Under <span class="quote">History</span>, every change to its cover is listed with the cover before and after, where it came from and when.</p></li>
+<li><p><strong>Click <span class="ui">Revert</span></strong> on the latest change to put the old cover back. Only the latest change can be reverted, so to go back further, revert one at a time.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="a5"><div class="part-head"><div class="eyebrow">Good to know</div><h2 id="a5">Where the new cover shows up</h2></div>
+<ul class="lede" style="margin:0;padding-left:20px;display:grid;gap:6px">
+<li>A new cover appears across the app in a few seconds.</li>
+<li>It’s written into the track’s file in Sub-box, so phone apps show it too, and so does a copy you download afterwards.</li>
+<li>Tracks already on your computer, and the covers Rekordbox or Serato show for them, aren’t changed.</li>
+<li>Setting a cover replaces every picture stored in the file with that one front cover.</li>
+</ul></section>
+
+<section class="part" aria-labelledby="a6"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="a6">Common problems</h2></div>
+<div>
+<details><summary>A track I wanted a new cover for wasn’t searched</summary>
+<p>The search on <span class="quote">Health</span> skips tracks that already have a cover, and tracks you already have a match waiting for or ignored. Use <span class="ui">Find artwork</span> in the track’s <span class="menu">Get Info</span> instead.</p></details>
+<details><summary>A right match wasn’t applied with the page</summary>
+<p>It was a low-confidence match. Apply those from their own tile.</p></details>
+<details><summary>It says “Couldn’t reach the artwork providers”</summary>
+<p>Deezer, iTunes and the Cover Art Archive didn’t answer. Wait a minute and click <span class="quote">Search again</span>.</p></details>
+<details><summary>It won’t take my image</summary>
+<p>Only JPEG and PNG images up to 5 MB can be used. Save the image in one of those formats, or a smaller size, and try again.</p></details>
+</div></section>
+<footer>Stuck? Ask on the Sub-box <a href="https://discord.gg/mqrRbex3hs" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>
+</body>
+</html>
