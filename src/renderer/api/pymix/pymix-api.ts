@@ -34,6 +34,16 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    // --- Artwork search and suggestions (subbox-app#380, pymix#383) ---
+    applySuggestions: {
+        body: pymixType._parameters.applySuggestions,
+        method: 'POST',
+        path: 'suggestions/apply',
+        responses: {
+            200: resultWithHeaders(pymixType._response.suggestionsApplied),
+            ...artworkErrorResponses,
+        },
+    },
     create: {
         body: pymixType._parameters.create,
         method: 'POST',
@@ -145,6 +155,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    getArtworkSearchJob: {
+        method: 'GET',
+        path: 'artwork/search/jobs/:jobId',
+        responses: {
+            200: resultWithHeaders(pymixType._response.artworkSearchJob),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     // Unauthenticated, like inviteRequest: the oldest supported client is something a
     // client must learn even when its login is what's broken.
     getClientPolicy: {
@@ -173,6 +192,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    getLibraryHealth: {
+        method: 'GET',
+        path: 'library/health',
+        responses: {
+            200: resultWithHeaders(pymixType._response.libraryHealth),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     getLibrarySize: {
         method: 'GET',
         path: 'user/library_size',
@@ -186,6 +214,28 @@ export const contract = c.router({
         path: 'playlists/tree',
         responses: {
             200: resultWithHeaders(pymixType._response.playlistTree),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    // Candidate covers come only through this proxy, never from the providers' CDNs:
+    // the app's CSP, and the user's IP isn't shown to Deezer/iTunes/the CAA.
+    getSuggestionCandidateImage: {
+        method: 'GET',
+        path: 'suggestions/:suggestionId/candidates/:index/image',
+        query: z.object({ size: z.enum(['thumb', 'full']).optional() }),
+        responses: {
+            200: resultWithHeaders(z.any()),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getSuggestions: {
+        method: 'GET',
+        path: 'suggestions',
+        query: pymixType._parameters.suggestionList,
+        responses: {
+            200: resultWithHeaders(pymixType._response.suggestionList),
+            404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -258,6 +308,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    ignoreSuggestions: {
+        body: pymixType._parameters.suggestionIds,
+        method: 'POST',
+        path: 'suggestions/ignore',
+        responses: {
+            200: resultWithHeaders(pymixType._response.suggestionsIgnored),
+            ...artworkErrorResponses,
+        },
+    },
     import: {
         body: pymixType._parameters.import,
         method: 'POST',
@@ -318,6 +377,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    patchSuggestion: {
+        body: pymixType._parameters.patchSuggestion,
+        method: 'PATCH',
+        path: 'suggestions/:suggestionId',
+        responses: {
+            200: resultWithHeaders(pymixType._response.artworkSuggestion),
+            ...artworkErrorResponses,
+        },
+    },
     patchTrackDj: {
         body: pymixType._parameters.djPatch,
         method: 'PATCH',
@@ -355,6 +423,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    reopenSuggestions: {
+        body: pymixType._parameters.suggestionIds,
+        method: 'POST',
+        path: 'suggestions/reopen',
+        responses: {
+            200: resultWithHeaders(pymixType._response.suggestionsReopened),
+            ...artworkErrorResponses,
+        },
+    },
     restoreTrashBatch: {
         body: null,
         method: 'POST',
@@ -390,6 +467,17 @@ export const contract = c.router({
             200: resultWithHeaders(pymixType._response.djTrack),
             409: resultWithHeaders(pymixType._response.djConflict),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    searchTrackArtwork: {
+        body: null,
+        method: 'POST',
+        path: 'track/:subboxId/artwork/search',
+        responses: {
+            200: resultWithHeaders(pymixType._response.artworkSuggestion),
+            ...artworkErrorResponses,
+            // Every artwork provider failed.
+            502: resultWithHeaders(pymixType._response.error),
         },
     },
     seratoExport: {
@@ -431,6 +519,18 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.tracksArtworkWritten),
             ...artworkErrorResponses,
+        },
+    },
+    startArtworkSearch: {
+        body: pymixType._parameters.artworkSearch,
+        method: 'POST',
+        path: 'artwork/search',
+        responses: {
+            202: resultWithHeaders(pymixType._response.artworkSearchStarted),
+            404: resultWithHeaders(pymixType._response.error),
+            409: resultWithHeaders(pymixType._response.artworkSearchConflict),
+            422: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
         },
     },
     storageCheck: {

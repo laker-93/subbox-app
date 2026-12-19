@@ -29,7 +29,9 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { Album, Song } from '/@/shared/types/domain-types';
 
-// Subbox-only: "Set album artwork…" (subbox-app#379, design-metadata-editing.md §5.1).
+// Subbox-only: "Set album artwork…" (subbox-app#379, design-metadata-editing.md §5.1), and
+// the track table's multi-select "Set artwork…" (#380, §5.2), which is the same modal over
+// the selected tracks.
 // One image (or none) for every track of an album, in one POST /tracks/artwork: one write
 // lock and one rescan on the server, and one batch, so Undo reverts it as a unit.
 //
@@ -87,6 +89,29 @@ const Summary = ({ result }: { result: TracksArtworkWritten }) => {
 };
 
 export const AlbumArtworkModal = ({ album }: { album: Album }) => {
+    const queryClient = useQueryClient();
+    const serverId = useCurrentServerId();
+    const songs = useQuery({
+        queryFn: async () =>
+            (await getAlbumSongsById({ id: [album.id], queryClient, serverId })).items,
+        queryKey: [serverId, 'artwork', 'albumSongs', album.id],
+    });
+
+    if (songs.isLoading) return <Spinner />;
+    return <TracksArtworkModal kind="album" songs={songs.data ?? []} />;
+};
+
+/**
+ * One image (or none) for the given tracks: an album's ("Set album artwork…") or a table
+ * selection's ("Set artwork…", #380). Same write, same one batch, same Undo.
+ */
+export const TracksArtworkModal = ({
+    kind,
+    songs,
+}: {
+    kind: 'album' | 'tracks';
+    songs: Song[];
+}) => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const serverId = useCurrentServerId();
@@ -94,21 +119,14 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
     const [error, setError] = useState<null | string>(null);
     const [result, setResult] = useState<null | TracksArtworkWritten>(null);
     const [undone, setUndone] = useState(false);
-
-    const songs = useQuery({
-        queryFn: async () =>
-            (await getAlbumSongsById({ id: [album.id], queryClient, serverId })).items,
-        queryKey: [serverId, 'artwork', 'albumSongs', album.id],
-    });
-
     const tagged = useMemo(
         () =>
-            (songs.data ?? [])
+            songs
                 .map((song) => ({ song, subboxId: subboxIdOf(song) }))
                 .filter((x): x is { song: Song; subboxId: string } => Boolean(x.subboxId)),
-        [songs.data],
+        [songs],
     );
-    const untagged = (songs.data?.length ?? 0) - tagged.length;
+    const untagged = songs.length - tagged.length;
     const tooMany = tagged.length > MAX_BATCH;
 
     const refresh = (version: string) =>
@@ -133,6 +151,8 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
         onError: (err) => setError(errorMessage(err, t)),
         onSuccess: (data) => {
             setResult(data);
+            // The Health page's missing-artwork count may have changed (#380).
+            void queryClient.invalidateQueries({ queryKey: queryKeys.artwork.health(serverId) });
             const written = data.results.filter((r) => r.outcome === 'written');
             if (written.length) {
                 // One image for every track, so any written track's hash names it. An
@@ -189,8 +209,6 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
         onSource: pick,
     });
 
-    if (songs.isLoading) return <Spinner />;
-
     if (result) {
         return (
             <Stack gap="md">
@@ -224,12 +242,16 @@ export const AlbumArtworkModal = ({ album }: { album: Album }) => {
     return (
         <Stack gap="md">
             <Text size="sm">
-                {t('page.artworkEdit.albumIntro', { count: tagged.length })}
+                {kind === 'album'
+                    ? t('page.artworkEdit.albumIntro', { count: tagged.length })
+                    : t('page.artworkEdit.tracksIntro', { count: tagged.length })}
                 {untagged > 0 && ` ${t('page.artworkEdit.albumUntagged', { count: untagged })}`}
             </Text>
             {tooMany && (
                 <Text c="var(--theme-colors-state-error)" size="sm">
-                    {t('page.artworkEdit.albumTooMany', { max: MAX_BATCH })}
+                    {kind === 'album'
+                        ? t('page.artworkEdit.albumTooMany', { max: MAX_BATCH })
+                        : t('page.artworkEdit.tracksTooMany', { max: MAX_BATCH })}
                 </Text>
             )}
             <Group align="flex-start" gap="md" wrap="nowrap">

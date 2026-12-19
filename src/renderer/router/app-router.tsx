@@ -82,6 +82,14 @@ const WishlistRoute = lazy(() => import('/@/renderer/features/wishlist/routes/wi
 // Subbox: the trash (#152).
 const TrashRoute = lazy(() => import('/@/renderer/features/trash/routes/trash-route'));
 
+const LibraryHealthRoute = lazy(
+    () => import('/@/renderer/features/library-health/routes/library-health-route'),
+);
+
+const ArtworkReviewRoute = lazy(
+    () => import('/@/renderer/features/metadata-edit/routes/artwork-review-route'),
+);
+
 const DjPrepRoute = lazy(() => import('/@/renderer/features/dj/routes/dj-prep-route'));
 // Subbox: grid fixes, what the analysis did to the user's grids (subbox-workspace#119).
 const GridFixesRoute = lazy(
@@ -226,6 +234,14 @@ export const AppRouter = () => {
                                             path={AppRoute.WISHLIST}
                                         />
                                         <Route element={<TrashRoute />} path={AppRoute.TRASH} />
+                                        <Route
+                                            element={<LibraryHealthRoute />}
+                                            path={AppRoute.LIBRARY_HEALTH}
+                                        />
+                                        <Route
+                                            element={<ArtworkReviewRoute />}
+                                            path={AppRoute.LIBRARY_HEALTH_ARTWORK}
+                                        />
                                         <Route element={<DjPrepRoute />} path={AppRoute.DJ_PREP} />
                                         <Route
                                             element={<GridFixesRoute />}

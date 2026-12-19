@@ -17,6 +17,7 @@ import { SidebarCollectionList } from '/@/renderer/features/sidebar/components/s
 import { SidebarGridFixes } from '/@/renderer/features/sidebar/components/sidebar-grid-fixes';
 import { SidebarIcon } from '/@/renderer/features/sidebar/components/sidebar-icon';
 import { SidebarItem } from '/@/renderer/features/sidebar/components/sidebar-item';
+import { SidebarLibraryHealth } from '/@/renderer/features/sidebar/components/sidebar-library-health';
 import { SidebarSharedPlaylistList } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
 import {
     useAppStore,
@@ -140,6 +141,7 @@ export const Sidebar = () => {
                                 );
                             })}
                             <SidebarGridFixes />
+                            <SidebarLibraryHealth />
                         </Accordion.Panel>
                     </Accordion.Item>
                     <SidebarCollectionList />

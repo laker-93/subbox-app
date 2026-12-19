@@ -133,5 +133,30 @@ export const useArtworkEdit = (song: Song, subboxId: string) => {
         },
     });
 
-    return { revert, write };
+    // Get Info's Find artwork (#380): apply one candidate of this track's suggestion.
+    const applyCandidate = useMutation({
+        mutationFn: (args: { candidateIndex: number; suggestionId: number }) =>
+            PymixController.applySuggestions({
+                baseUrl: urlConfig.pymix,
+                items: [{ candidate_index: args.candidateIndex, suggestion_id: args.suggestionId }],
+            }),
+        onSuccess: async (data) => {
+            const wrote = data.results.some((r) => r.outcome === 'written');
+            // The apply answer carries no ArtworkInfo: read it again for the new hash.
+            const artwork = await queryClient.fetchQuery({
+                queryFn: ({ signal }) =>
+                    PymixController.getTrackArtwork({
+                        baseUrl: urlConfig.pymix,
+                        signal,
+                        subboxId,
+                    }),
+                queryKey: trackKey,
+                staleTime: 0,
+            });
+            settle(artwork, wrote);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.artwork.health(serverId) });
+        },
+    });
+
+    return { applyCandidate, revert, write };
 };

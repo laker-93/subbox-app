@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { pymixApiClient } from '/@/renderer/api/pymix/pymix-api';
 import {
     ArtworkInfo,
+    ArtworkSearchJob,
+    ArtworkSearchSummary,
+    ArtworkSuggestion,
     DjHistory,
     DjPatch,
     DjSummary,
@@ -10,9 +13,13 @@ import {
     EditsReverted,
     FileEdit,
     GridCorrections,
+    LibraryHealth,
     PlaylistTree,
     pymixType,
     RevertEditsBody,
+    SuggestionList,
+    SuggestionListQuery,
+    SuggestionsApplied,
     TrackArtworkWritten,
     TracksArtworkWritten,
     UpdatePlaylistNodeBody,
@@ -232,6 +239,21 @@ export const artworkFormData = (source: ArtworkSource, subboxIds?: string[]): Fo
     return form;
 };
 
+/** A search job's id: pymix's job ids are ints in job_table, but the client never does math on them. */
+export type ArtworkSearchJobId = number | string;
+
+/** The search job's counts, under `summary`. */
+export const artworkSearchSummaryOf = (
+    job: ArtworkSearchJob | null | undefined,
+): ArtworkSearchSummary | null => job?.summary ?? null;
+
+// 409 `{detail: {message, job_id}}`: the search already running.
+const searchConflictJobId = (data: unknown): ArtworkSearchJobId | null => {
+    const detail = (data as null | { detail?: unknown })?.detail;
+    const jobId = (detail as null | { job_id?: unknown })?.job_id;
+    return typeof jobId === 'string' || typeof jobId === 'number' ? jobId : null;
+};
+
 export const PymixController = {
     // --- Artwork and edit history (subbox-app#379, pymix#389) ---
 
@@ -252,6 +274,21 @@ export const PymixController = {
         if (res.status === 404) return null;
         if (res.status !== 200) throw new Error('Failed to name the upload’s tracks');
         return res.body.data.added;
+    },
+
+    // Apply the chosen (or the given) candidate of each suggestion: one `file_edit` batch,
+    // undone with revertEdits({ batch_id }). Per-track outcomes are in `results`.
+    applySuggestions: async (
+        args: PymixClientArgs & {
+            items: { candidate_index?: number; suggestion_id: number }[];
+        },
+    ): Promise<SuggestionsApplied> => {
+        const { baseUrl, items, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).applySuggestions({
+            body: { items },
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to apply the artwork');
+        return res.body.data;
     },
 
     checkStorage: async (args: PymixClientArgs & StorageCheckArgs) => {
@@ -311,7 +348,6 @@ export const PymixController = {
 
         return res.body.data;
     },
-
     createUploadJob: async (
         args: PymixClientArgs & { body: z.infer<typeof pymixType._parameters.createUploadJob> },
     ): Promise<null | string> => {
@@ -322,6 +358,7 @@ export const PymixController = {
         if (res.status !== 200) throw new Error('Failed to start the upload');
         return res.body.data.upload_id;
     },
+
     deleteDuplicates: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).deleteDuplicates();
@@ -425,6 +462,19 @@ export const PymixController = {
         return res.body.data as Blob;
     },
 
+    // null from a pymix without stage 2 (404).
+    getArtworkSearchJob: async (
+        args: PymixClientArgs & { jobId: ArtworkSearchJobId },
+    ): Promise<ArtworkSearchJob | null> => {
+        const { baseUrl, jobId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getArtworkSearchJob({
+            params: { jobId: String(jobId) },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the artwork search');
+        return res.body.data;
+    },
+
     // The song table's DJ columns for up to 500 tracks (#240, pymix#269).
     /** The oldest desktop client version pymix supports, or null for no floor. */
     getClientPolicy: async (args: PymixClientArgs) => {
@@ -463,6 +513,15 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // The Health page's counts; null from a pymix without stage 2 (404), which hides it.
+    getLibraryHealth: async (args: PymixClientArgs): Promise<LibraryHealth | null> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getLibraryHealth();
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get library health');
+        return res.body.data;
+    },
+
     getLibrarySize: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getLibrarySize();
@@ -490,6 +549,36 @@ export const PymixController = {
             throw new Error('Failed to get playlist tree');
         }
 
+        return res.body.data;
+    },
+
+    // A candidate cover, through pymix's proxy; null when pymix couldn't fetch it.
+    getSuggestionCandidateImage: async (
+        args: PymixClientArgs & { index: number; size: 'full' | 'thumb'; suggestionId: number },
+    ): Promise<Blob | null> => {
+        const { baseUrl, index, signal, size, suggestionId, token } = args;
+        const res = await pymixApiClient({
+            baseUrl,
+            responseType: 'blob',
+            signal,
+            token,
+        }).getSuggestionCandidateImage({
+            params: { index: String(index), suggestionId: String(suggestionId) },
+            query: { size },
+        });
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the image');
+        return res.body.data as Blob;
+    },
+
+    getSuggestions: async (
+        args: PymixClientArgs & { query: SuggestionListQuery },
+    ): Promise<SuggestionList> => {
+        const { baseUrl, query, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getSuggestions({
+            query: { type: 'artwork', ...query },
+        });
+        if (res.status !== 200) throw new Error('Failed to get the artwork suggestions');
         return res.body.data;
     },
 
@@ -618,6 +707,18 @@ export const PymixController = {
         return res.body.data.results;
     },
 
+    // Permanent: a later scan doesn't reopen these tracks.
+    ignoreSuggestions: async (
+        args: PymixClientArgs & { suggestionIds: number[] },
+    ): Promise<number> => {
+        const { baseUrl, signal, suggestionIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).ignoreSuggestions({
+            body: { suggestion_ids: suggestionIds },
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to ignore');
+        return res.body.data.ignored;
+    },
+
     import: async (args: ImportArgs & PymixClientArgs) => {
         const { baseUrl, body, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).import({ body });
@@ -667,6 +768,19 @@ export const PymixController = {
             throw new Error('Failed to match tracks');
         }
 
+        return res.body.data;
+    },
+
+    // Pick another candidate as the one Apply uses.
+    patchSuggestion: async (
+        args: PymixClientArgs & { chosen: number; suggestionId: number },
+    ): Promise<ArtworkSuggestion> => {
+        const { baseUrl, chosen, signal, suggestionId, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).patchSuggestion({
+            body: { chosen },
+            params: { suggestionId: String(suggestionId) },
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to choose that cover');
         return res.body.data;
     },
 
@@ -723,6 +837,19 @@ export const PymixController = {
 
         return res.body.data;
     },
+
+    reopenSuggestions: async (
+        args: PymixClientArgs & { suggestionIds: number[] },
+    ): Promise<number> => {
+        const { baseUrl, signal, suggestionIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).reopenSuggestions({
+            body: { suggestion_ids: suggestionIds },
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'Failed to undo the ignore');
+        return res.body.data.reopened;
+    },
+
+    // --- Artwork search, suggestions and review (subbox-app#380, pymix#383) ---
 
     /**
      * Register interest in the private beta. Unauthenticated — the caller has no account,
@@ -789,6 +916,18 @@ export const PymixController = {
         return djWriteResult(res, 'Failed to revert');
     },
 
+    // Search one track now (Get Info's Find artwork). Synchronous on the server.
+    searchTrackArtwork: async (
+        args: PymixClientArgs & { subboxId: string },
+    ): Promise<ArtworkSuggestion> => {
+        const { baseUrl, signal, subboxId, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).searchTrackArtwork({
+            params: { subboxId },
+        });
+        if (res.status !== 200) throw artworkFailure(res, 'The artwork search failed');
+        return res.body.data;
+    },
+
     seratoExport: async (args: PymixClientArgs & SeratoExportArgs) => {
         const { baseUrl, body, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).seratoExport({ body });
@@ -844,6 +983,28 @@ export const PymixController = {
         });
         if (res.status !== 200) throw artworkFailure(res, 'Failed to save the artwork');
         return res.body.data;
+    },
+
+    // Start the library's artwork search (every track without art, or `subboxIds`). One
+    // per user at a time: if one is running, its id comes back with `alreadyRunning`.
+    startArtworkSearch: async (
+        args: PymixClientArgs & { subboxIds?: string[] },
+    ): Promise<{ alreadyRunning: boolean; jobId: ArtworkSearchJobId }> => {
+        const { baseUrl, signal, subboxIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).startArtworkSearch({
+            body: subboxIds ? { subbox_ids: subboxIds } : {},
+        });
+        if (res.status === 202) {
+            return { alreadyRunning: false, jobId: res.body.data.job_id };
+        }
+        if (res.status === 409) {
+            const jobId = searchConflictJobId(res.body.data);
+            if (jobId !== null) return { alreadyRunning: true, jobId };
+        }
+        throw artworkFailure(
+            res as { body: unknown; status: number },
+            'Failed to start the artwork search',
+        );
     },
 
     sync: async (args: PymixClientArgs & SyncArgs) => {

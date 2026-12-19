@@ -7,6 +7,7 @@ import { SidebarPlaylists } from '/@/renderer/features/playlist-tree/components/
 import { ActionBar } from '/@/renderer/features/sidebar/components/action-bar';
 import { SidebarIcon } from '/@/renderer/features/sidebar/components/sidebar-icon';
 import { SidebarItem } from '/@/renderer/features/sidebar/components/sidebar-item';
+import { SidebarLibraryHealth } from '/@/renderer/features/sidebar/components/sidebar-library-health';
 import { SidebarSharedPlaylistList } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
 import {
     SidebarItemType,
@@ -92,6 +93,7 @@ export const MobileSidebar = () => {
                                     </SidebarItem>
                                 );
                             })}
+                            <SidebarLibraryHealth />
                         </Accordion.Panel>
                     </Accordion.Item>
                     {sidebarPlaylistList && (

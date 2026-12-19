@@ -23,6 +23,8 @@ export enum AppRoute {
     LIBRARY_FOLDERS = '/library/folders',
     LIBRARY_GENRES = '/library/genres',
     LIBRARY_GENRES_DETAIL = '/library/genres/:genreId',
+    LIBRARY_HEALTH = '/library/health',
+    LIBRARY_HEALTH_ARTWORK = '/library/health/artwork',
     LIBRARY_SONGS = '/library/songs',
     LOGIN = '/login',
     NO_NETWORK = '/no-network',

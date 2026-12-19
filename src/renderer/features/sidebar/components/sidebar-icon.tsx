@@ -9,6 +9,8 @@ import {
     RiFolder3Line,
     RiHeartFill,
     RiHeartLine,
+    RiHeartPulseFill,
+    RiHeartPulseLine,
     RiHome6Fill,
     RiHome6Line,
     RiMusic2Fill,
@@ -67,6 +69,9 @@ export const SidebarIcon = ({ active, route, size }: SidebarIconProps) => {
             case AppRoute.LIBRARY_GENRES:
                 if (isActive) return <RiFlag2Fill size={size} />;
                 return <RiFlag2Line size={size} />;
+            case AppRoute.LIBRARY_HEALTH:
+                if (isActive) return <RiHeartPulseFill size={size} />;
+                return <RiHeartPulseLine size={size} />;
             case AppRoute.LIBRARY_SONGS:
                 if (isActive) return <RiMusic2Fill size={size} />;
                 return <RiMusic2Line size={size} />;
