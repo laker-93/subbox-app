@@ -18,8 +18,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { probeFacts } from './file-facts';
 import { FRONTEND, MODEL, MODEL_SHA256 } from './analyser';
+import { probeFacts } from './file-facts';
 import { BeatsPool, Fork } from './pool';
 import { trackBeatsRun } from './progress';
 import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from './upload-beats';

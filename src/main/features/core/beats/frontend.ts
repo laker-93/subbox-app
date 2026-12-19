@@ -12,7 +12,6 @@ import * as ort from 'onnxruntime-node';
 
 import { decodeAt, type Features, featuresInterleaved, LOW_SR } from './features';
 
-
 export const MAX_DECODE_S = 1201;
 
 export interface BeatsResult {
