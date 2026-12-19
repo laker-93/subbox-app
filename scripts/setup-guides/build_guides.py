@@ -1,4 +1,6 @@
-"""Build the six Sub-box onboarding guides, a chooser page and an overview of what Sub-box does.
+"""Build the six Sub-box onboarding guides, a chooser page, an overview of what Sub-box does,
+and the feature guides (artwork, grid fixes) behind their own hub page, so the onboarding
+chooser stays short.
 
 One per computer (Mac, Windows) × starting point: a quick start, dropping a few tracks
 into the app (no DJ software needed), or a Rekordbox or Serato library.
@@ -25,6 +27,8 @@ DISCORD = "https://discord.gg/mqrRbex3hs"
 # in /setup/; elsewhere they all share one folder. Set per target below.
 HOME = "index.html"
 GUIDES = ""
+# The feature-guides hub (guides.html), beside the chooser, as a guide page links to it.
+HUB = "guides.html"
 
 OS_NAME = {"mac": "Mac", "windows": "Windows"}
 SW_NAME = {"quick-start": "Quick start", "rekordbox": "Rekordbox", "serato": "Serato"}
@@ -570,6 +574,8 @@ def chooser():
 <div class="choose">{dj}</div></section>
 <section class="part" aria-labelledby="c3"><div class="part-head"><div class="eyebrow">Music already uploaded?</div><h2 id="c3">Listen on your phone</h2></div>
 <div class="choose"><a class="card" href="{GUIDES}phone.html"><b>iPhone or Android</b><span>Install a free Subsonic app and connect it to your Sub-box library, to stream or download your playlists.</span></a></div></section>
+<section class="part" aria-labelledby="c4"><div class="part-head"><div class="eyebrow">Already set up?</div><h2 id="c4">Go further</h2></div>
+<div class="choose"><a class="card" href="{HUB}"><b>Feature guides</b><span>Find covers for tracks with missing artwork, check the beat grids Sub-box fixed, and more.</span></a></div></section>
 <footer>Stuck? Ask on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
 </main>"""
     return HEAD.replace("{title}", "Sub-box Getting Started").replace("{desc}", "Install Sub-box and drag in a few tracks to try it, or upload your Rekordbox or Serato library."), body
@@ -588,6 +594,8 @@ ICON = {k: f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cur
             "phone": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
             "bookmark": '<path d="M6 3h12v18l-6-4-6 4z"/>',
             "columns": '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M9 9v11M15 9v11"/>',
+            "grid": '<path d="M4 4v16M9 4v16M14 4v16M19 4v16"/><path d="M2 12h20" opacity=".5"/>',
+            "image": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
         }.items()}
 
 
@@ -619,6 +627,13 @@ def overview(setup_href):
             "Every change to a track’s cues and loops is saved",
             "Undo and redo as you work",
             "Revert a track to any earlier version, including how it came in from Rekordbox or Serato",
+        ]),
+        ("grid", "Beat grids checked for you", "Sub-box fixes grids that sit off the beat.", [
+            "Every grid that comes in with your tracks is checked against the music",
+            "Lines that sit early or late, the wrong tempo or a grid on the off-beat are fixed",
+            "Tracks with no grid get one",
+            "Hear the old and new grid with clicks, then keep or revert each fix",
+            f'<a href="{GUIDES}grid-fixes.html">How to review grid fixes</a>',
         ]),
         ("export", "Take the work back into Rekordbox or Serato", "Your prep goes back with the playlist.", [
             "Download a playlist as a Rekordbox XML or as Serato crates",
@@ -661,6 +676,13 @@ def overview(setup_href):
             "BPM, key (Camelot, musical or both) and cue counts as columns",
             "Sort your library the way you would in Rekordbox or Serato",
         ]),
+        ("image", "Find missing artwork", "Covers for tracks that have none, checked by you first.", [
+            "Sub-box searches Deezer, iTunes and the Cover Art Archive for every track without a cover",
+            "Check the matches on a page of covers, pick another or upload your own, then apply",
+            "Set or replace any track’s or album’s cover by hand: upload, paste or drag in an image",
+            "Every change can be undone",
+            f'<a href="{GUIDES}artwork.html">How to fix your artwork</a>',
+        ]),
     ])
 
     body = f"""{bar()}
@@ -669,7 +691,7 @@ def overview(setup_href):
 <div class="eyebrow">What is Sub-box</div>
 <h1>Your DJ library, wherever you are</h1>
 <p class="lede">A cloud copy of your music, with the playlists, cue points and beat grids you made in Rekordbox or Serato. Play and prep it anywhere, then take the work back to your DJ software.</p>
-<p><a class="btn" href="{setup_href}">Get started</a></p>
+<p><a class="btn" href="{setup_href}">Get started</a><a class="btn alt" href="{HUB}">Feature guides</a></p>
 </header>
 <div class="feat-tools"><button type="button" id="feat-all" hidden>Expand all</button></div>
 {prep}{safe}{library}<section class="part" aria-labelledby="o4"><div class="part-head"><div class="eyebrow">Try it</div><h2 id="o4">Start with a few tracks</h2></div>
@@ -687,7 +709,160 @@ def overview(setup_href):
 }})();
 </script>"""
     return (HEAD.replace("{title}", "Sub-box Overview")
-            .replace("{desc}", "What Sub-box does: prep cues and loops away from your DJ laptop, undo deletes and edits, move between Rekordbox and Serato, and listen anywhere.")), body
+            .replace("{desc}", "What Sub-box does: prep cues and loops away from your DJ laptop, fix beat grids and missing artwork, undo deletes and edits, move between Rekordbox and Serato, and listen anywhere.")), body
+
+
+def guides_hub():
+    """The feature guides: what to do once music is in, kept off the onboarding chooser."""
+    body = f"""{bar(home=True)}
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Go further</div>
+<h1>Feature guides</h1>
+<p class="lede">Once your music is in Sub-box, these guides show the tools for tidying and preparing it, one feature at a time.</p>
+<p class="lede">Haven’t uploaded anything yet? Start with the <a href="{HOME}">getting started guides</a>.</p>
+</header>
+<section class="part" aria-labelledby="h1"><div class="part-head"><div class="eyebrow">Tidy your library</div><h2 id="h1">Artwork</h2></div>
+<div class="choose"><a class="card" href="{GUIDES}artwork.html"><b>Fix your artwork</b><span>Find covers for tracks that have none and check them before they’re applied, or set any track’s or album’s cover yourself.</span></a></div></section>
+<section class="part" aria-labelledby="h2"><div class="part-head"><div class="eyebrow">Prepare tracks</div><h2 id="h2">Beat grids</h2></div>
+<div class="choose"><a class="card" href="{GUIDES}grid-fixes.html"><b>Review grid fixes</b><span>See the beat grids Sub-box fixed or added, hear the old and new grid, and keep or revert each one.</span></a></div></section>
+<footer>Stuck, or want a guide for something else? Ask on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>"""
+    return (HEAD.replace("{title}", "Sub-box Feature Guides")
+            .replace("{desc}", "Step-by-step guides to Sub-box's tools: fix missing artwork, review beat grid fixes.")), body
+
+
+def artwork():
+    body = f"""{bar(home=True)}
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · Artwork</div>
+<h1>Fix your artwork</h1>
+<p class="lede">Sub-box can look up covers for the tracks in your library that have none, and lets you check every match before it’s applied. You can also set or replace any track’s or album’s cover by hand. Every change can be undone.</p>
+<div class="note skip"><p><strong>Works in the desktop app and the web player.</strong> Not seeing <span class="quote">Health</span> in the sidebar? Update the desktop app, or reload the web player. Other guides: <a href="{HUB}">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="a1"><div class="part-head"><div class="eyebrow">Part 1 of 4</div><h2 id="a1">Search for missing covers</h2></div>
+<ol class="steps">
+<li><p><strong>Open {ui("Health")} in the sidebar</strong>, in the library list. The <span class="quote">Missing artwork</span> row shows how many of your tracks have no cover.</p></li>
+<li><p><strong>Click {ui("Find artwork")}.</strong> Sub-box looks up every track without a cover on Deezer, iTunes and the Cover Art Archive. The row shows its progress; you can leave the page while it runs.</p>
+<p>When it’s done, it tells you how many matches are high, medium and low confidence, and how many tracks it found nothing for.</p></li>
+<li><p><strong>Click {ui("Review")}</strong> to check the matches. The number on it, and on <span class="quote">Health</span> in the sidebar, is how many are waiting for you.</p></li>
+</ol>
+<details><summary>Set covers automatically instead</summary>
+<p>Turn on <span class="quote">Set high-confidence covers automatically</span> on the same row, then search. Sub-box applies only the high-confidence matches, to tracks that still have no cover, and leaves the rest for you to review. Each one can be undone from the track’s artwork history. It’s off unless you turn it on.</p></details>
+</section>
+
+<section class="part" aria-labelledby="a2"><div class="part-head"><div class="eyebrow">Part 2 of 4</div><h2 id="a2">Review and apply</h2></div>
+<p class="lede">Each tile is the cover Sub-box would use, with the track’s own artist and title, its original filename, where the cover came from, a confidence badge and why it matched (for example <span class="quote">artist matches · title 92%</span>).</p>
+<ol class="steps">
+<li><p><strong>Check each cover</strong> on the page. For one that’s wrong:</p>
+<ul><li>use the arrows on the tile to see the next match</li>
+<li>click {ui("Upload")} to use your own image instead</li>
+<li>click {ui("Ignore")} to leave the track as it is. It won’t be suggested again; {ui("Undo ignore")} brings it back.</li></ul></li>
+<li><p><strong>Click {ui("Apply")} at the top of the page.</strong> It applies the page’s high and medium matches, apart from the tracks you ignored or uploaded your own cover for.</p>
+<p>A low match is never applied with the page: if it’s right, click {ui("Apply")} on its own tile.</p></li>
+<li><p><strong>Changed your mind?</strong> Click {ui("Undo")} in the message that appears. It puts back every cover the page changed.</p></li>
+<li><p><strong>Go to the next page.</strong> There are 25 tracks a page. Use <span class="quote">Confidence</span> at the top to show only, say, the high matches, or only the tracks with no match.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="a3"><div class="part-head"><div class="eyebrow">Part 3 of 4</div><h2 id="a3">Set a cover by hand</h2></div>
+<ol class="steps">
+<li><p><strong>Right-click a track and choose {menu("Get Info")}.</strong> The artwork section at the top shows the current cover and where it came from.</p></li>
+<li><p><strong>Choose a new image</strong>, any of these ways. It’s saved straight away.</p>
+<ul><li>{ui("Upload…")} picks an image file</li>
+<li>{ui("Paste")}, or Ctrl/Cmd+V, uses an image or an image link you copied</li>
+<li>{ui("From URL")} takes a link to an image</li>
+<li>drag an image onto the cover, from a folder or straight from a web page</li></ul>
+<p>Images must be JPEG or PNG, up to 5 MB.</p></li>
+<li><p><strong>Or click {ui("Find artwork")}</strong> to search for this track alone, then {ui("Use this")} on the cover you want. This is how to replace a cover a track already has: the search on <span class="quote">Health</span> only looks at tracks with none.</p></li>
+<li><p><strong>{ui("Remove")}</strong> takes the cover off the track.</p></li>
+</ol>
+<details><summary>A whole album, or several tracks at once</summary>
+<p><strong>An album:</strong> right-click it and choose {menu("Set album artwork…")}. Pick one image, then click <span class="quote">Set on N tracks</span>. Every track on the album gets it, and an {ui("Undo")} button appears afterwards.</p>
+<p><strong>Any tracks:</strong> select them in a track list, right-click and choose {menu("Set artwork…")} to give them all one image, or {menu("Find artwork")} to search for each of them and then review the matches as in Part 2.</p></details>
+</section>
+
+<section class="part" aria-labelledby="a4"><div class="part-head"><div class="eyebrow">Part 4 of 4</div><h2 id="a4">Undo a change</h2></div>
+<ol class="steps">
+<li><p><strong>Open {menu("Get Info")} on the track.</strong> Under <span class="quote">History</span>, every change to its cover is listed with the cover before and after, where it came from and when.</p></li>
+<li><p><strong>Click {ui("Revert")}</strong> on the latest change to put the old cover back. Only the latest change can be reverted, so to go back further, revert one at a time.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="a5"><div class="part-head"><div class="eyebrow">Good to know</div><h2 id="a5">Where the new cover shows up</h2></div>
+<ul class="lede" style="margin:0;padding-left:20px;display:grid;gap:6px">
+<li>A new cover appears across the app in a few seconds.</li>
+<li>It’s written into the track’s file in Sub-box, so phone apps show it too, and so does a copy you download afterwards.</li>
+<li>Tracks already on your computer, and the covers Rekordbox or Serato show for them, aren’t changed.</li>
+<li>Setting a cover replaces every picture stored in the file with that one front cover.</li>
+</ul></section>
+
+<section class="part" aria-labelledby="a6"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="a6">Common problems</h2></div>
+<div>
+<details><summary>A track I wanted a new cover for wasn’t searched</summary>
+<p>The search on <span class="quote">Health</span> skips tracks that already have a cover, and tracks you already have a match waiting for or ignored. Use {ui("Find artwork")} in the track’s {menu("Get Info")} instead.</p></details>
+<details><summary>A right match wasn’t applied with the page</summary>
+<p>It was a low-confidence match. Apply those from their own tile.</p></details>
+<details><summary>It says “Couldn’t reach the artwork providers”</summary>
+<p>Deezer, iTunes and the Cover Art Archive didn’t answer. Wait a minute and click <span class="quote">Search again</span>.</p></details>
+<details><summary>It won’t take my image</summary>
+<p>Only JPEG and PNG images up to 5 MB can be used. Save the image in one of those formats, or a smaller size, and try again.</p></details>
+</div></section>
+<footer>Stuck? Ask on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>"""
+    return (HEAD.replace("{title}", "Fix Your Artwork in Sub-box")
+            .replace("{desc}", "Find covers for tracks with missing artwork, review them before they're applied, and set or undo any track's cover.")), body
+
+
+def grid_fixes():
+    body = f"""{bar(home=True)}
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · Beat grids</div>
+<h1>Review grid fixes</h1>
+<p class="lede">Sub-box checks the beat grid of every track you upload against the music, and fixes what’s wrong: lines that sit early or late, the wrong tempo, a grid on the off-beat. Tracks with no grid get one. Grid fixes lists every change, so you can hear it and keep or revert it.</p>
+<div class="note skip"><p><strong>Grid fixes is part of DJ mode.</strong> Part 1 turns it on. Other guides: <a href="{HUB}">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="g1"><div class="part-head"><div class="eyebrow">Part 1 of 3</div><h2 id="g1">Open Grid fixes</h2></div>
+<ol class="steps">
+<li><p><strong>Turn on DJ mode</strong> in {menu("Settings", "General", "DJ mode")}. It shows cues, loops, beat grids and key on your tracks, and the tools to prepare them.</p></li>
+<li><p><strong>Upload tracks</strong> as usual. Sub-box checks their grids after they’re imported.</p></li>
+<li><p><strong>Open {ui("Grid Fixes")} in the sidebar</strong>, in the library list. It appears once Sub-box has checked some grids. The number on it is how many fixes are waiting for you to check.</p>
+<p>While checks are still running the page shows <span class="quote">Checking grids</span> with a count. The top of the page sums it up: how many grids were checked, how many were fixed or already right, and how many tracks got a new grid.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="g2"><div class="part-head"><div class="eyebrow">Part 2 of 3</div><h2 id="g2">Check the bar-1 changes</h2></div>
+<p class="lede">Most fixes are already applied and need nothing from you. A fix that moves bar 1 is the exception: Sub-box isn’t sure where the bar starts, so it asks you to listen. These are under <span class="quote">To check</span>.</p>
+<ol class="steps">
+<li><p><strong>Click {ui("Review")}</strong> on a track. It opens with the new grid drawn over the waveform, and the old grid in amber.</p></li>
+<li><p><strong>Turn on the clicks.</strong> Set <span class="quote">Clicks on the grid</span> to <span class="quote">After</span> to hear the new grid, or <span class="quote">Before</span> to hear the old one.</p></li>
+<li><p><strong>Play the start of a phrase or a drop.</strong> The high click should land on the first beat of the bar.</p></li>
+<li><p><strong>Click {ui("Keep")}</strong> if it does, or {ui("Revert")} if it doesn’t.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="g3"><div class="part-head"><div class="eyebrow">Part 3 of 3</div><h2 id="g3">Go through the other fixes</h2></div>
+<ol class="steps">
+<li><p><strong>Use the tabs</strong> to see the rest: <span class="quote">Fixed</span> for grids Sub-box changed, <span class="quote">Added</span> for tracks that had no grid, <span class="quote">All</span> for everything. Each row says what changed, for example <span class="quote">Tempo 127.9 → 128 BPM</span> or <span class="quote">lines 20 ms earlier</span>.</p></li>
+<li><p><strong>Hear any of them</strong> with {ui("Review")}, as in Part 2.</p></li>
+<li><p><strong>{ui("Revert")} a fix you don’t want.</strong> The grid goes back to the one your DJ app had; a grid Sub-box added is cleared. {ui("Keep All")} and {ui("Revert All")} do the whole list at once.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="g4"><div class="part-head"><div class="eyebrow">Good to know</div><h2 id="g4">What Sub-box leaves alone</h2></div>
+<ul class="lede" style="margin:0;padding-left:20px;display:grid;gap:6px">
+<li>Tracks whose tempo changes, where one grid can’t fit, are left as they are. The summary counts them.</li>
+<li>Your original grid is kept, so a fix can always be reverted later.</li>
+<li>Fixed grids go with a playlist you download as a Rekordbox XML or Serato crates.</li>
+</ul></section>
+<footer>Think a fix is wrong? Tell us which track on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>"""
+    return (HEAD.replace("{title}", "Review Grid Fixes in Sub-box")
+            .replace("{desc}", "See the beat grids Sub-box fixed or added, hear the old and new grid, and keep or revert each fix.")), body
 
 
 def full_doc(head, body):
@@ -709,6 +884,7 @@ def write(target, chooser_path, guide_dir):
     for png in IMG.glob("*.png"):
         if png.stem in USED:
             shutil.copy2(png, g / "img" / png.name)
+    global HUB
     HOME = "../" + chooser_path if guide_dir else chooser_path
     GUIDES = guide_dir + "/" if guide_dir else ""
     meta = VIEWPORT_META if target == "artifact" else ""
@@ -723,10 +899,22 @@ def write(target, chooser_path, guide_dir):
     (g / "phone.html").write_text(full_doc(head.replace("{viewport_meta}", meta), body))
     head, body = overview(chooser_path)
     (d / "overview.html").write_text(full_doc(head.replace("{viewport_meta}", meta), body))
+    # The hub sits beside the chooser: guides.html from there, ../guides.html from a guide.
+    # It links to the chooser and the guides from the chooser's folder, as the chooser does.
+    HUB, guide_home, HOME = "guides.html", HOME, chooser_path
+    head, body = guides_hub()
+    (d / "guides.html").write_text(full_doc(head.replace("{viewport_meta}", meta), body))
+    HOME = guide_home
+    HUB = ("../" if guide_dir else "") + "guides.html"
+    for name, build in (("artwork.html", artwork), ("grid-fixes.html", grid_fixes)):
+        head, body = build()
+        (g / name).write_text(full_doc(head.replace("{viewport_meta}", meta), body))
+    HUB = "guides.html"
 
 
 write("site", "index.html", "")
 write("artifact", "index.html", "")
-# www.sub-box.net: copy app/ into subbox-app's src/renderer/public/ (setup.html, overview.html + setup/).
+# www.sub-box.net: copy app/ into subbox-app's src/renderer/public/ (setup.html, overview.html,
+# guides.html + setup/).
 write("app", "setup.html", "setup")
 print("built", OUT)
