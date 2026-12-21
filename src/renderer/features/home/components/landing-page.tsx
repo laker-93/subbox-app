@@ -1,17 +1,40 @@
-import { Fragment } from 'react';
+import isElectron from 'is-electron';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // The Subbox app icon — the same artwork electron-builder ships as the desktop
 // icon (`assets/icons/icon.png`). `src/renderer/assets/icons/` still holds the
 // upstream Feishin icons; don't import the logo from there.
 import logo from '../../../../../assets/icons/512x512.png';
+import {
+    COPY,
+    DOWNLOADS,
+    guideHref,
+    type GuideLinkCopy,
+    iconName,
+    type ShowcaseImage,
+} from './landing-content';
 import styles from './landing-page.module.css';
 
-import screenshot from '/@/renderer/assets/landing-library-preview.png';
+// Screenshots, at 2x, cropped to the main pane. This page is public, so none shows
+// anyone's real library:
+// - `prep` (the whole window), `prep-loop` and `prep-cues` (the main pane): the prep
+//   view of Luke Wright's "Swept from the Source", which he holds the rights to, on
+//   the local dev stack, with its grid and cues set by hand.
+// - `tracks`: the prod demo library (Creative Commons music; credits in the app's
+//   About tab), taken from the web player as `demo`.
+// - `sync`: the Rekordbox guide's preview step (`public/setup/img/rb-preview.png`),
+//   cropped above the guide's click outline.
+import prepCuesShot from '/@/renderer/assets/landing/prep-cues.webp';
+import prepLoopShot from '/@/renderer/assets/landing/prep-loop.webp';
+import prepShot from '/@/renderer/assets/landing/prep.webp';
+import syncShot from '/@/renderer/assets/landing/sync.webp';
+import tracksShot from '/@/renderer/assets/landing/tracks.webp';
 import { urlConfig } from '/@/renderer/config/url-config';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { useLegalLinks } from '/@/renderer/features/shared/hooks/use-legal-links';
 import { Button } from '/@/shared/components/button/button';
+import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 
@@ -23,195 +46,556 @@ interface LandingPageProps {
     onTryDemo?: () => void;
 }
 
-export const LandingPage = ({
-    demoLoading,
-    onCreateAccount,
-    onLogin,
-    onTryDemo,
-}: LandingPageProps) => {
+const SHOWCASE_IMAGES: Record<ShowcaseImage, string> = {
+    grid: prepCuesShot,
+    library: tracksShot,
+    prep: prepLoopShot,
+    sync: syncShot,
+};
+
+const icon = (name: string) => iconName(name, AppIcon);
+
+// The router is a hash router, so an `href="#faq"` would be read as a route and leave
+// the landing page. The in-page links scroll instead.
+const SECTION_LINKS = [
+    { id: 'landing-how', label: COPY.nav.howItWorks },
+    { id: 'landing-features', label: COPY.nav.features },
+    { id: 'landing-guides', label: COPY.nav.guides },
+    { id: 'landing-faq', label: COPY.nav.faq },
+];
+
+const scrollToSection = (id: string) =>
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+export const LandingPage = (props: LandingPageProps) => {
+    // The desktop app shows only the sign-in hero: someone who has installed Sub-box
+    // doesn't need it sold to them, and the guides the sections link to are files on
+    // the web server, not in the app bundle. On the web this is the front page of
+    // sub-box.net, so it carries the whole story.
+    const rich = !isElectron();
+
+    return (
+        <div className={styles.page} data-rich={rich || undefined}>
+            {rich ? (
+                <>
+                    <TopBar {...props} />
+                    <WebHero {...props} />
+                    <WorksWith />
+                    <HowItWorks />
+                    <Showcases />
+                    <MoreFeatures />
+                    <Guides />
+                    <Faq />
+                    <ClosingCta {...props} />
+                    <Footer {...props} />
+                </>
+            ) : (
+                <DesktopHero {...props} />
+            )}
+        </div>
+    );
+};
+
+const Brand = () => (
+    <span className={styles.brand}>
+        {/* Decorative: the wordmark beside it already says "sub-box". */}
+        <img alt="" className={styles['brand-logo']} src={logo} />
+        <span className={styles['brand-name']}>sub-box</span>
+    </span>
+);
+
+const HeroShot = ({ alt }: { alt: string }) => (
+    // A music app whose landing page shows no product makes "Try the demo" a blind
+    // click. Beside the copy on wide screens; below the CTAs when stacked, so the
+    // buttons stay above the fold on a phone.
+    <figure className={styles['hero-shot']}>
+        <img alt={alt} className={styles.shot} height={1800} src={prepShot} width={2880} />
+    </figure>
+);
+
+const TopBar = ({ demoLoading, onLogin, onTryDemo }: LandingPageProps) => (
+    <header className={styles['top-bar']}>
+        <div className={styles['top-bar-inner']}>
+            <Brand />
+            <nav aria-label="Page sections" className={styles['top-nav']}>
+                {SECTION_LINKS.map((link) => (
+                    <button
+                        className={styles['top-nav-link']}
+                        key={link.id}
+                        onClick={() => scrollToSection(link.id)}
+                        type="button"
+                    >
+                        {link.label}
+                    </button>
+                ))}
+            </nav>
+            <div className={styles['top-bar-actions']}>
+                <Button onClick={onLogin} size="sm" variant="subtle">
+                    {COPY.nav.login}
+                </Button>
+                {onTryDemo && (
+                    <Button loading={demoLoading} onClick={onTryDemo} size="sm" variant="filled">
+                        {COPY.nav.tryDemo}
+                    </Button>
+                )}
+            </div>
+        </div>
+    </header>
+);
+
+// "Already invited? {logIn} or {createAccount}." with the two tokens made links.
+const SignInLine = ({ onCreateAccount, onLogin }: LandingPageProps) => {
+    const parts = COPY.hero.signInLine.split(/(\{logIn\}|\{createAccount\})/);
+    return (
+        <p className={styles.quiet}>
+            {parts.map((part, index) => {
+                if (part === '{logIn}')
+                    return (
+                        <TextButton key={index} onClick={onLogin}>
+                            {COPY.hero.logIn}
+                        </TextButton>
+                    );
+                if (part === '{createAccount}')
+                    return (
+                        <TextButton key={index} onClick={onCreateAccount}>
+                            {COPY.hero.createAccount}
+                        </TextButton>
+                    );
+                return <Fragment key={index}>{part}</Fragment>;
+            })}
+        </p>
+    );
+};
+
+const WebHero = (props: LandingPageProps) => {
+    const { demoLoading, onTryDemo } = props;
+
+    return (
+        <section className={styles.hero}>
+            <div className={styles['hero-copy']}>
+                <p className={styles.eyebrow}>{COPY.hero.eyebrow}</p>
+                <h1 className={styles['hero-title']}>{COPY.hero.title}</h1>
+                <p className={styles['hero-lede']}>{COPY.hero.lede}</p>
+
+                {/* One primary action; the invite request is the second. Log in sits in
+                    the top bar and the line below. */}
+                <Stack className={styles['hero-actions']} gap="sm">
+                    {onTryDemo && (
+                        <Tooltip
+                            events={{ focus: true, hover: true, touch: true }}
+                            label={COPY.hero.tryDemoHint}
+                            openDelay={200}
+                            position="bottom"
+                            w={280}
+                        >
+                            <Button
+                                fullWidth
+                                loading={demoLoading}
+                                onClick={onTryDemo}
+                                size="lg"
+                                variant="filled"
+                            >
+                                {COPY.hero.tryDemo}
+                            </Button>
+                        </Tooltip>
+                    )}
+                    <Button
+                        fullWidth
+                        onClick={() => openInviteRequest('landing')}
+                        size="lg"
+                        variant={onTryDemo ? 'default' : 'filled'}
+                    >
+                        {COPY.hero.requestInvite}
+                    </Button>
+                </Stack>
+
+                <div className={styles['hero-footer']}>
+                    <SignInLine {...props} />
+                </div>
+            </div>
+            <HeroShot alt={COPY.hero.imageAlt} />
+        </section>
+    );
+};
+
+// The desktop app's sign-in screen: unchanged in shape, and still translated.
+const DesktopHero = ({ demoLoading, onCreateAccount, onLogin, onTryDemo }: LandingPageProps) => {
     const { t } = useTranslation();
     const legalLinks = useLegalLinks();
 
     return (
-        <div className={styles['fs-landing-page-container']}>
-            {/* Two columns from 900px up. Stacked, this page ran taller than most laptop
-                viewports — and `body` is `overflow: hidden`, so everything below the fold
-                was clipped with no way to scroll to it. */}
-            <div className={styles['fs-landing-page-content']}>
-                <div className={styles['fs-landing-page-copy']}>
-                    <div className={styles['fs-landing-page-header']}>
-                        {/* Decorative: the wordmark beside it already says "Sub-box". */}
-                        <img alt="" className={styles['fs-landing-page-logo']} src={logo} />
-                        <h1 className={styles['fs-landing-page-title']}>Sub-box</h1>
-                    </div>
+        <section className={styles.hero}>
+            <div className={styles['hero-copy']}>
+                <div className={styles['hero-brand']}>
+                    <img alt="" className={styles['hero-logo']} src={logo} />
+                    <h1 className={styles['hero-wordmark']}>sub-box</h1>
+                </div>
 
-                    <p className={styles['fs-landing-page-tagline']}>
-                        {/* No sentenceCase here: it lower-cases everything after the first
-                            word, which turns "DJ library" into "dj library". */}
-                        {t('page.landing.tagline', {
-                            defaultValue: 'Your DJ library on any device.',
-                        })}
-                    </p>
+                {/* No sentenceCase here: it lower-cases everything after the first
+                    word, which turns "DJ library" into "dj library". */}
+                <p className={styles['hero-tagline']}>
+                    {t('page.landing.tagline', { defaultValue: 'Your DJ library on any device.' })}
+                </p>
 
-                    {/* Three claims, each saying something the others don't. The previous
-                        version also carried a paragraph and a fourth bullet that restated
-                        "stream from the cloud, nothing to install" three times over. */}
-                    <div className={styles['fs-landing-page-features']}>
-                        <div className={styles['fs-landing-page-feature']}>
-                            <span className={styles['fs-landing-page-feature-dot']} />
-                            {t('page.landing.featureStreaming', {
-                                defaultValue: 'Sync your collection to the cloud',
+                {/* One primary action. Everything else is deliberately quieter: four
+                    equal-weight buttons was choice paralysis at the exact moment we
+                    want one obvious next step. */}
+                <Stack className={styles['hero-actions']} gap="sm">
+                    {onTryDemo && (
+                        <Tooltip
+                            events={{ focus: true, hover: true, touch: true }}
+                            label={t('page.landing.tryDemoHint', {
+                                defaultValue: 'explore a sample collection of license-free music.',
                             })}
-                        </div>
-                        <div className={styles['fs-landing-page-feature']}>
-                            <span className={styles['fs-landing-page-feature-dot']} />
-                            {t('page.landing.featureMetadata', {
-                                defaultValue: 'Stream and manage from any device',
-                            })}
-                        </div>
-                    </div>
-
-                    {/* One primary action. Everything else is deliberately quieter: four
-                        equal-weight buttons was choice paralysis at the exact moment we
-                        want one obvious next step. */}
-                    <Stack className={styles['fs-landing-page-enter-button']} gap="sm">
-                        {onTryDemo ? (
-                            <>
-                                {/* The caveats live in a tooltip rather than a line of text
-                                    under the button: they matter once you're considering the
-                                    click, and as body copy they were just another row. */}
-                                <Tooltip
-                                    events={{ focus: true, hover: true, touch: true }}
-                                    label={t('page.landing.tryDemoHint', {
-                                        defaultValue:
-                                            'explore a sample collection of license-free music.',
-                                    })}
-                                    openDelay={200}
-                                    position="bottom"
-                                    w={280}
-                                >
-                                    <Button
-                                        fullWidth
-                                        loading={demoLoading}
-                                        onClick={onTryDemo}
-                                        size="lg"
-                                        variant="filled"
-                                    >
-                                        {t('page.landing.tryDemo', {
-                                            defaultValue: 'demo',
-                                            postProcess: 'titleCase',
-                                        })}
-                                    </Button>
-                                </Tooltip>
-                                <Button fullWidth onClick={onLogin} size="lg" variant="default">
-                                    {t('common.login', {
-                                        defaultValue: 'login',
-                                        postProcess: 'titleCase',
-                                    })}
-                                </Button>
-                            </>
-                        ) : (
-                            // Desktop/self-hosted builds have no demo account, so Login is
-                            // the primary action rather than leaving the page with none.
-                            <Button fullWidth onClick={onLogin} size="lg" variant="filled">
-                                {t('common.login', {
-                                    defaultValue: 'Login',
+                            openDelay={200}
+                            position="bottom"
+                            w={280}
+                        >
+                            <Button
+                                fullWidth
+                                loading={demoLoading}
+                                onClick={onTryDemo}
+                                size="lg"
+                                variant="filled"
+                            >
+                                {t('page.landing.tryDemo', {
+                                    defaultValue: 'demo',
                                     postProcess: 'titleCase',
                                 })}
                             </Button>
-                        )}
-                    </Stack>
+                        </Tooltip>
+                    )}
+                    {/* Login leads when there is no demo account, rather than leaving
+                        the page with no primary action. */}
+                    <Button
+                        fullWidth
+                        onClick={onLogin}
+                        size="lg"
+                        variant={onTryDemo ? 'default' : 'filled'}
+                    >
+                        {t('common.login', { defaultValue: 'Login', postProcess: 'titleCase' })}
+                    </Button>
+                </Stack>
 
-                    {/* Grouped so the quiet lines read as one footer block rather than as
-                        more rows competing for attention. */}
-                    <div className={styles['fs-landing-page-footer']}>
-                        <p className={styles['fs-landing-page-beta']}>
-                            {t('page.landing.privateBeta', {
-                                defaultValue: 'Sub-box is in private beta.',
-                            })}{' '}
-                            <button
-                                className={styles['fs-landing-page-link']}
-                                onClick={() => openInviteRequest('landing')}
-                                type="button"
-                            >
-                                {t('page.invite.cta', {
-                                    defaultValue: 'Request an invite',
-                                    postProcess: 'sentenceCase',
-                                })}
-                            </button>
-                        </p>
-
-                        <div className={styles['fs-landing-page-secondary-links']}>
-                            <button
-                                className={styles['fs-landing-page-link']}
-                                onClick={onCreateAccount}
-                                type="button"
-                            >
-                                {t('page.landing.createAccount', {
-                                    defaultValue: 'Create account',
-                                    postProcess: 'sentenceCase',
-                                })}
-                            </button>
-                            <span className={styles['fs-landing-page-link-separator']}>·</span>
-                            {/* Demoted from the page's first and most prominent action: it
-                                sent a first-time visitor off-site before they'd seen
-                                anything. */}
-                            <a
-                                className={styles['fs-landing-page-link']}
-                                href={urlConfig.discord}
-                                rel="noopener noreferrer"
-                                target="_blank"
-                            >
-                                {t('common.joinTheCommunity', {
-                                    defaultValue: 'Join the community',
-                                    postProcess: 'sentenceCase',
-                                })}
-                            </a>
-                        </div>
-
-                        {/* This is the only screen an unauthenticated visitor actually
-                            reaches, so it is the one that has to carry the legal links —
-                            a rightsholder or regulator must be able to find the terms and
-                            the reporting route without an account. Their own row, quieter
-                            than the account links above: required, not promoted. */}
-                        <div className={styles['fs-landing-page-legal-links']}>
-                            {legalLinks.map((link, index) => (
-                                <Fragment key={link.href}>
-                                    {index > 0 && (
-                                        <span className={styles['fs-landing-page-link-separator']}>
-                                            ·
-                                        </span>
-                                    )}
-                                    <a
-                                        className={styles['fs-landing-page-link']}
-                                        href={link.href}
-                                        rel="noopener noreferrer"
-                                        target="_blank"
-                                    >
-                                        {link.label}
-                                    </a>
-                                </Fragment>
-                            ))}
-                        </div>
+                <div className={styles['hero-footer']}>
+                    <p className={styles.quiet}>
+                        {t('page.landing.privateBeta', {
+                            defaultValue: 'sub-box is in private beta.',
+                        })}{' '}
+                        <TextButton onClick={() => openInviteRequest('landing')}>
+                            {t('page.invite.cta', {
+                                defaultValue: 'Request an invite',
+                                postProcess: 'sentenceCase',
+                            })}
+                        </TextButton>
+                    </p>
+                    <div className={styles['link-row']}>
+                        <TextButton onClick={onCreateAccount}>
+                            {t('page.landing.createAccount', {
+                                defaultValue: 'Create account',
+                                postProcess: 'sentenceCase',
+                            })}
+                        </TextButton>
+                        <span className={styles.separator}>·</span>
+                        <ExternalLink href={urlConfig.discord}>
+                            {t('common.joinTheCommunity', {
+                                defaultValue: 'Join the community',
+                                postProcess: 'sentenceCase',
+                            })}
+                        </ExternalLink>
+                    </div>
+                    {/* The only screen an unauthenticated visitor reaches in the desktop
+                        app, so it carries the legal links: a rightsholder or regulator
+                        must find them without an account. */}
+                    <div className={styles['legal-row']}>
+                        {legalLinks.map((link, index) => (
+                            <Fragment key={link.href}>
+                                {index > 0 && <span className={styles.separator}>·</span>}
+                                <ExternalLink href={link.href}>{link.label}</ExternalLink>
+                            </Fragment>
+                        ))}
                     </div>
                 </div>
-
-                {/* A single screenshot sells this better than the bullets do — a music app
-                    whose landing page shows no product makes "Try the demo" a blind click.
-                    Beside the copy on desktop; below the CTAs when stacked, so the buttons
-                    stay above the fold on a phone. */}
-                <div className={styles['fs-landing-page-preview']}>
-                    <img
-                        alt={t('page.landing.screenshotAlt', {
-                            defaultValue:
-                                'The Sub-box home screen in a browser, playlists in the sidebar and a track playing',
-                        })}
-                        className={styles['fs-landing-page-screenshot']}
-                        loading="lazy"
-                        src={screenshot}
-                    />
-                </div>
             </div>
-        </div>
+            <HeroShot alt={COPY.hero.imageAlt} />
+        </section>
     );
 };
+
+const SectionHead = ({
+    eyebrow,
+    id,
+    lede,
+    title,
+}: {
+    eyebrow: string;
+    id: string;
+    lede?: string;
+    title?: string;
+}) => (
+    // A title or lede deleted from landing-copy.json is simply not drawn. The id moves
+    // to the eyebrow then, so the top bar's links still have somewhere to scroll to.
+    <div className={styles['section-head']}>
+        <p className={styles.eyebrow} id={title ? undefined : id}>
+            {eyebrow}
+        </p>
+        {title && (
+            <h2 className={styles['section-title']} id={id}>
+                {title}
+            </h2>
+        )}
+        {lede && <p className={styles['section-lede']}>{lede}</p>}
+    </div>
+);
+
+const WorksWith = () => (
+    <section aria-label={COPY.worksWith.label} className={styles['works-with']}>
+        <span className={styles['works-with-label']}>{COPY.worksWith.label}</span>
+        <ul className={styles.chips}>
+            {COPY.worksWith.items.map((item) => (
+                <li className={styles.chip} key={item}>
+                    {item}
+                </li>
+            ))}
+        </ul>
+    </section>
+);
+
+const HowItWorks = () => {
+    const c = COPY.howItWorks;
+    return (
+        <section className={styles.section}>
+            <SectionHead eyebrow={c.eyebrow} id="landing-how" lede={c.lede} title={c.title} />
+            <ol className={styles.steps}>
+                {c.steps.map((step, index) => (
+                    <li className={styles.card} key={step.title}>
+                        <div className={styles['step-top']}>
+                            <span className={styles['step-number']}>{index + 1}</span>
+                            <Icon color="primary" icon={icon(step.icon)} size="xl" />
+                        </div>
+                        <h3 className={styles['card-title']}>{step.title}</h3>
+                        <p className={styles['card-body']}>{step.body}</p>
+                    </li>
+                ))}
+            </ol>
+            <p className={styles['section-foot']}>
+                <GuideLink link={c.guideLink} />
+            </p>
+        </section>
+    );
+};
+
+const Showcases = () => {
+    const c = COPY.features;
+    return (
+        <section className={styles.section}>
+            <SectionHead eyebrow={c.eyebrow} id="landing-features" lede={c.lede} title={c.title} />
+            <div className={styles.showcases}>
+                {c.showcases.map((item) => (
+                    <article className={styles.showcase} key={item.title}>
+                        <div className={styles['showcase-copy']}>
+                            <p className={styles.eyebrow}>{item.eyebrow}</p>
+                            <h3 className={styles['showcase-title']}>{item.title}</h3>
+                            <p className={styles['showcase-lede']}>{item.lede}</p>
+                            <ul className={styles.bullets}>
+                                {item.bullets.map((bullet) => (
+                                    <li key={bullet}>{bullet}</li>
+                                ))}
+                            </ul>
+                            {item.guideLink && <GuideLink link={item.guideLink} />}
+                        </div>
+                        <figure className={styles['showcase-shot']}>
+                            <img
+                                alt={item.imageAlt}
+                                className={styles.shot}
+                                loading="lazy"
+                                src={SHOWCASE_IMAGES[item.image] ?? tracksShot}
+                            />
+                        </figure>
+                    </article>
+                ))}
+            </div>
+        </section>
+    );
+};
+
+const MoreFeatures = () => {
+    const c = COPY.more;
+    return (
+        <section className={styles.section}>
+            <SectionHead eyebrow={c.eyebrow} id="landing-more" title={c.title} />
+            <ul className={styles.grid}>
+                {c.cards.map((card) => (
+                    <li className={styles.card} key={card.title}>
+                        <Icon color="primary" icon={icon(card.icon)} size="xl" />
+                        <h3 className={styles['card-title']}>{card.title}</h3>
+                        <p className={styles['card-body']}>{card.body}</p>
+                        {card.guideLink && <GuideLink link={card.guideLink} />}
+                    </li>
+                ))}
+            </ul>
+            <p className={styles['section-foot']}>
+                <GuideLink link={c.overviewLink} />
+            </p>
+        </section>
+    );
+};
+
+const Guides = () => {
+    const c = COPY.guides;
+    return (
+        <section className={styles.section}>
+            <SectionHead eyebrow={c.eyebrow} id="landing-guides" lede={c.lede} title={c.title} />
+            <ul className={styles['guide-grid']}>
+                {c.cards.map((card) => (
+                    <li key={card.title}>
+                        <a className={styles['guide-card']} href={guideHref(card.to)}>
+                            <Icon color="primary" icon={icon(card.icon)} size="lg" />
+                            <span className={styles['card-title']}>{card.title}</span>
+                            <span className={styles['card-body']}>{card.body}</span>
+                            <span className={styles['guide-more']}>
+                                {c.readMore} <Icon icon="arrowRight" size="sm" />
+                            </span>
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+};
+
+const Faq = () => (
+    <section className={styles.section}>
+        <SectionHead eyebrow={COPY.faq.eyebrow} id="landing-faq" title={COPY.faq.title} />
+        <div className={styles.faq}>
+            {COPY.faq.items.map((item) => (
+                <details className={styles['faq-item']} key={item.q}>
+                    <summary className={styles['faq-q']}>
+                        <span>{item.q}</span>
+                        <Icon className={styles['faq-chevron']} icon="arrowDownS" size="md" />
+                    </summary>
+                    <p className={styles['faq-a']}>{item.a}</p>
+                </details>
+            ))}
+        </div>
+    </section>
+);
+
+const ClosingCta = ({ demoLoading, onTryDemo }: LandingPageProps) => (
+    <section className={styles.closing}>
+        <h2 className={styles['closing-title']}>{COPY.closing.title}</h2>
+        <p className={styles['section-lede']}>{COPY.closing.lede}</p>
+        <div className={styles['closing-actions']}>
+            {onTryDemo && (
+                <Button loading={demoLoading} onClick={onTryDemo} size="lg" variant="filled">
+                    {COPY.closing.tryDemo}
+                </Button>
+            )}
+            <Button
+                onClick={() => openInviteRequest('landing')}
+                size="lg"
+                variant={onTryDemo ? 'default' : 'filled'}
+            >
+                {COPY.closing.requestInvite}
+            </Button>
+        </div>
+    </section>
+);
+
+const Footer = ({ onCreateAccount, onTryDemo }: LandingPageProps) => {
+    const legalLinks = useLegalLinks();
+    const c = COPY.footer;
+
+    return (
+        <footer className={styles.footer}>
+            <div className={styles['footer-inner']}>
+                <div className={styles['footer-brand']}>
+                    <Brand />
+                    <p className={styles.quiet}>{c.tagline}</p>
+                </div>
+                <FooterGroup title={c.getSubboxTitle}>
+                    {DOWNLOADS.map((d) => (
+                        <a className={styles['footer-link']} href={d.href} key={d.href}>
+                            {c.downloadPrefix} {d.label}
+                        </a>
+                    ))}
+                    {onTryDemo && <FooterButton onClick={onTryDemo}>{c.tryDemo}</FooterButton>}
+                    <FooterButton onClick={() => openInviteRequest('landing')}>
+                        {c.requestInvite}
+                    </FooterButton>
+                    <FooterButton onClick={onCreateAccount}>{c.createAccount}</FooterButton>
+                </FooterGroup>
+                <FooterGroup title={c.guidesTitle}>
+                    {c.guideLinks.map((link) => (
+                        <a
+                            className={styles['footer-link']}
+                            href={guideHref(link.to)}
+                            key={link.label}
+                        >
+                            {link.label}
+                        </a>
+                    ))}
+                </FooterGroup>
+                <FooterGroup title={c.communityTitle}>
+                    <a
+                        className={styles['footer-link']}
+                        href={urlConfig.discord}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                    >
+                        {c.discord}
+                    </a>
+                </FooterGroup>
+                {/* Required, not promoted: a rightsholder or regulator must be able to
+                    find the terms and the reporting route without an account. */}
+                <FooterGroup title={c.legalTitle}>
+                    {legalLinks.map((link) => (
+                        <a
+                            className={styles['footer-link']}
+                            href={link.href}
+                            key={link.href}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                        >
+                            {link.label}
+                        </a>
+                    ))}
+                </FooterGroup>
+            </div>
+            <p className={styles['footer-note']}>{c.note}</p>
+        </footer>
+    );
+};
+
+const FooterGroup = ({ children, title }: { children: ReactNode; title: string }) => (
+    <div className={styles['footer-group']}>
+        <h3 className={styles['footer-title']}>{title}</h3>
+        {children}
+    </div>
+);
+
+const FooterButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+    <button className={styles['footer-link']} onClick={onClick} type="button">
+        {children}
+    </button>
+);
+
+// Text links, not buttons: these are the actions we deliberately do not want
+// competing with the primary button for attention.
+const TextButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+    <button className={styles['text-link']} onClick={onClick} type="button">
+        {children}
+    </button>
+);
+
+const ExternalLink = ({ children, href }: { children: ReactNode; href: string }) => (
+    <a className={styles['text-link']} href={href} rel="noopener noreferrer" target="_blank">
+        {children}
+    </a>
+);
+
+const GuideLink = ({ link }: { link: GuideLinkCopy }) => (
+    <a className={styles['guide-link']} href={guideHref(link.to)}>
+        {link.label} <Icon icon="arrowRight" size="sm" />
+    </a>
+);

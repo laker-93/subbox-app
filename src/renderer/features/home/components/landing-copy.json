@@ -1,0 +1,260 @@
+{
+    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go.",
+    "nav": {
+        "howItWorks": "How it works",
+        "features": "Features",
+        "guides": "Guides",
+        "faq": "FAQ",
+        "login": "Login",
+        "tryDemo": "Demo"
+    },
+    "hero": {
+        "eyebrow": "Mac, Windows and web",
+        "title": "Your DJ library on any device.",
+        "lede": "A cloud copy of your music, with the playlists, cue points and beat grids. Play and prep it anywhere, then take the work back to your DJ software.",
+        "tryDemo": "Demo",
+        "tryDemoHint": "Explore a sample collection of license-free music.",
+        "requestInvite": "Request an invite",
+        "signInLine": "Already invited? {logIn} or {createAccount}.",
+        "logIn": "Log in",
+        "createAccount": "create your account",
+        "imageAlt": "sub-box preparing Swept from the Source by Luke Wright: a whole-track waveform with six lettered hot cues, a zoomed waveform with the beat grid and a four-bar loop, and the track playing in the player bar"
+    },
+    "worksWith": {
+        "label": "Works with",
+        "items": ["Rekordbox", "Serato", "Mac", "Windows", "Web browser", "iPhone & Android"]
+    },
+    "howItWorks": {
+        "eyebrow": "How it works",
+        "lede": "sub-box syncs your DJ library giving you a copy you can reach from anywhere.",
+        "steps": [
+            {
+                "icon": "upload",
+                "title": "Import your library to sub-box",
+                "body": "import from rekordbox & serato, or folders from your computer."
+            },
+            {
+                "icon": "mediaPlay",
+                "title": "Play and prep anywhere",
+                "body": "manage your collection from any device, web browser, or mobile."
+            },
+            {
+                "icon": "download",
+                "title": "Export from sub-box",
+                "body": "Download playlists from sub-box to Serato or Rekordbox."
+            }
+        ],
+        "guideLink": {
+            "to": "gettingStarted",
+            "label": "Step-by-step getting started guides"
+        }
+    },
+    "features": {
+        "eyebrow": "Features",
+        "showcases": [
+            {
+                "image": "prep",
+                "imageAlt": "The prep view: a whole-track waveform with six lettered hot cues, and the zoomed waveform at the Main cue with a four-bar loop highlighted",
+                "eyebrow": "Prepare tracks",
+                "title": "Unlock your DJ library from your laptop",
+                "lede": "Manage your library, curate playlists, set hot cues and loops frin anywhere.",
+                "bullets": ["Every change is a version: undo, redo"]
+            },
+            {
+                "image": "grid",
+                "imageAlt": "The zoomed waveform at the Return cue with beat lines and bar numbers 43 to 46, and the Grid panel: one anchor, 120.00 BPM, 4/4",
+                "eyebrow": "Beat grids",
+                "title": "Beat grids that follow the music",
+                "lede": "Cue points and loops are only as good as the grid under them.",
+                "bullets": [
+                    "Flexible beat grids: a track that changes tempo, like live drums, an edit or a tempo ramp, gets an anchor at each change, each section with its own BPM"
+                ],
+                "guideLink": {
+                    "to": "gridFixes",
+                    "label": "Review grid fixes"
+                }
+            },
+            {
+                "image": "library",
+                "imageAlt": "The Tracks list with BPM, key and cue-count columns beside title, artist and album",
+                "eyebrow": "Your library",
+                "title": "Your DJ data in the track list",
+                "lede": "sub-box is a music player tuned for DJ libraries.",
+                "bullets": [
+                    "BPM, key (Camelot, musical or both) and cue counts as columns",
+                    "Sort your library the way you would in Rekordbox or Serato"
+                ]
+            },
+            {
+                "image": "sync",
+                "imageAlt": "Previewing a Rekordbox upload: three playlists, two of them inside a Gigs folder, ticked to upload",
+                "eyebrow": "One library, every format",
+                "title": "Rekordbox and Serato in one place",
+                "lede": "Bring a library in from one, take it out as the other.",
+                "bullets": ["Serato in, Rekordbox out, or the other way round"],
+                "guideLink": {
+                    "to": "gettingStarted",
+                    "label": "Getting started guides"
+                }
+            }
+        ]
+    },
+    "more": {
+        "eyebrow": "And more",
+        "cards": [
+            {
+                "icon": "image",
+                "title": "Find missing artwork",
+                "body": "Have subbox automatically fix missing artwork.",
+                "guideLink": {
+                    "to": "artwork",
+                    "label": "Fix your artwork"
+                }
+            },
+            {
+                "icon": "wifiOn",
+                "title": "Listen on your phone",
+                "body": "Stream or download your playlists on iPhone or Android with any Subsonic-compatible music app.",
+                "guideLink": {
+                    "to": "phone",
+                    "label": "Set up your phone"
+                }
+            },
+            {
+                "icon": "favorite",
+                "title": "Never lose a track you heard",
+                "body": "Paste a YouTube, SoundCloud or Bandcamp link to a track, playlist or album, and it lands on your wishlist with the artist and title filled in."
+            },
+            {
+                "icon": "undo",
+                "title": "Undo a delete",
+                "body": "Deleted playlists, folders and tracks wait in Recently deleted for 7 days. If importing again replaces a playlist, you can put the old one back."
+            },
+            {
+                "icon": "lock",
+                "title": "A copy that isn’t on your laptop",
+                "body": "Your music, playlists and prep live in sub-box as well as on your laptop, so a lost or broken laptop doesn’t take your library with it."
+            },
+            {
+                "icon": "refresh",
+                "title": "Edit on more than one computer",
+                "body": "Change the same track on two devices and sub-box asks which change to keep. Conflicting changes are never quietly overwritten."
+            }
+        ],
+        "overviewLink": {
+            "to": "overview",
+            "label": "See every feature in the overview"
+        }
+    },
+    "guides": {
+        "eyebrow": "Guides",
+        "title": "Learn sub-box step by step",
+        "lede": "Short, illustrated, one task each.",
+        "readMore": "Read the guide",
+        "cards": [
+            {
+                "icon": "signIn",
+                "to": "gettingStarted",
+                "title": "Getting started",
+                "body": "Install on Mac or Windows and upload your first music, step by step, from a few tracks or a whole Rekordbox or Serato library."
+            },
+            {
+                "icon": "info",
+                "to": "featureGuides",
+                "title": "Feature guides",
+                "body": "One tool at a time: fixing artwork, reviewing beat grid fixes, and more."
+            },
+            {
+                "icon": "list",
+                "to": "overview",
+                "title": "Overview",
+                "body": "Everything sub-box does on one page, feature by feature."
+            },
+            {
+                "icon": "wifiOn",
+                "to": "phone",
+                "title": "iPhone and Android",
+                "body": "Pick a free Subsonic app and connect it to your sub-box library."
+            }
+        ]
+    },
+    "faq": {
+        "eyebrow": "FAQ",
+        "title": "Questions",
+        "items": [
+            {
+                "q": "What is sub-box?",
+                "a": "A cloud copy of your DJ library: your music, with the playlists, cue points, loops and beat grids you made in Rekordbox or Serato. You can play and prep it from any device, then take the work back to your DJ software."
+            },
+            {
+                "q": "Do I need Rekordbox or Serato?",
+                "a": "No. Drag a few tracks into the desktop app or the web player and listen to them anywhere. When you’re ready, bring in a playlist from Rekordbox or Serato."
+            },
+            {
+                "q": "Which DJ software and computers does it work with?",
+                "a": "Rekordbox and Serato, in both directions: bring a library in from one and take it out as the other. The desktop app runs on Mac and Windows, and the player also runs in a web browser."
+            },
+            {
+                "q": "Can I listen on my phone?",
+                "a": "Yes. Any Subsonic-compatible music app on iPhone or Android can stream or download your playlists. The phone guide walks you through one."
+            },
+            {
+                "q": "Can I try it before I sign up?",
+                "a": "Yes. Try the demo opens a shared sample library of Creative Commons music, with cue points, loops and beat grids already set, so you can play and prep without signing up. Uploading needs your own account."
+            },
+            {
+                "q": "How do I get an account?",
+                "a": "sub-box is in private beta. Request an invite and we’ll be in touch, or ask on Discord."
+            },
+            {
+                "q": "Where do I get help?",
+                "a": "The guides cover installing, uploading and each feature step by step. For anything else, ask on Discord: you’ll be talking to the people who build sub-box."
+            }
+        ]
+    },
+    "closing": {
+        "title": "Hear your library somewhere new",
+        "lede": "Play and prep the demo library in your browser now, or ask for an invite to bring your own.",
+        "tryDemo": "Try the demo",
+        "requestInvite": "Request an invite"
+    },
+    "footer": {
+        "tagline": "Your DJ library on any device.",
+        "getSubboxTitle": "Get sub-box",
+        "downloadPrefix": "Download for",
+        "tryDemo": "Try the demo",
+        "requestInvite": "Request an invite",
+        "createAccount": "Create account",
+        "guidesTitle": "Guides",
+        "guideLinks": [
+            {
+                "to": "gettingStarted",
+                "label": "Getting started"
+            },
+            {
+                "to": "macQuickStart",
+                "label": "Quick start on Mac"
+            },
+            {
+                "to": "windowsQuickStart",
+                "label": "Quick start on Windows"
+            },
+            {
+                "to": "featureGuides",
+                "label": "Feature guides"
+            },
+            {
+                "to": "overview",
+                "label": "Overview"
+            },
+            {
+                "to": "phone",
+                "label": "iPhone and Android"
+            }
+        ],
+        "communityTitle": "Community",
+        "discord": "Discord",
+        "legalTitle": "Legal",
+        "note": "The track list and upload screenshots show sub-box’s demo library of Creative Commons music. Its artists are credited in the app, under Settings → About."
+    }
+}

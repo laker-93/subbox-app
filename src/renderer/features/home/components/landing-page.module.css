@@ -1,4 +1,12 @@
-.fs-landing-page-container {
+/* The landing page has two shapes. In the desktop app it is one screen: the sign-in
+   hero, centred. On the web (`data-rich`) it is sub-box.net's front page: a sticky bar,
+   the hero, then sections that explain the product and lead to the guides. */
+
+.page {
+    --landing-max: 1160px;
+    --landing-pad: clamp(1rem, 4vw, 2rem);
+    --landing-radius: 12px;
+
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -11,202 +19,717 @@
        that grows past the viewport is simply clipped — its own `overflow-y` never
        engages and the bottom of the page cannot be scrolled to. */
     height: 100dvh;
-    padding: 2rem;
+    padding: 2rem var(--landing-pad);
     overflow-y: auto;
-    text-align: center;
+    color: var(--theme-colors-foreground);
     background: var(--theme-colors-background);
 }
 
-.fs-landing-page-content {
+.page[data-rich] {
+    justify-content: flex-start;
+    padding: 0;
+    scroll-padding-top: 5rem;
+}
+
+/* ---------- Top bar ---------- */
+
+.top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    width: 100%;
+    background: color-mix(in srgb, var(--theme-colors-background) 85%, transparent);
+    border-bottom: 1px solid var(--theme-colors-border);
+    backdrop-filter: blur(10px);
+}
+
+.top-bar-inner {
+    display: flex;
+    gap: 1rem 1.5rem;
+    align-items: center;
+    max-width: var(--landing-max);
+    padding: 0.75rem var(--landing-pad);
+    margin: 0 auto;
+}
+
+.brand {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-right: auto;
+}
+
+.brand-logo {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.brand-name {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.top-nav {
+    display: none;
+    gap: 0.25rem;
+}
+
+.top-nav-link {
+    padding: 0.375rem 0.75rem;
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--theme-colors-foreground-muted);
+    cursor: pointer;
+    background: none;
+    border: none;
+    border-radius: 6px;
+}
+
+.top-nav-link:hover {
+    color: var(--theme-colors-foreground);
+    background: var(--theme-colors-surface);
+}
+
+.top-bar-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+/* ---------- Hero ---------- */
+
+.hero {
     display: grid;
-    gap: 1.25rem;
+    gap: 2rem;
     align-items: center;
     width: 100%;
     max-width: 560px;
+    text-align: center;
 }
 
-.fs-landing-page-copy {
+.page[data-rich] .hero {
+    max-width: var(--landing-max);
+    padding: clamp(2.5rem, 7vw, 5rem) var(--landing-pad) clamp(2rem, 5vw, 3.5rem);
+}
+
+.hero-copy {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
     align-items: center;
 }
 
-.fs-landing-page-header {
+.hero-brand {
     display: flex;
     gap: 0.75rem;
 
-    /* The mark and the wordmark share one horizontal line, so the mark is sized to
-       the title's own font-size (and the title's line-height trimmed to 1) — a mark
-       taller than the lettering overhangs it top and bottom and reads as misaligned. */
+    /* The mark and the wordmark share one line, so the mark is sized to the title's
+       font-size (and the title's line-height trimmed to 1). */
     align-items: center;
 }
 
-.fs-landing-page-logo {
+/* No border-radius: the app-icon artwork draws its own rounded square. */
+.hero-logo {
     width: 2.25rem;
     height: 2.25rem;
-
-    /* No border-radius: the app-icon artwork draws its own rounded square, and a
-       second radius on top of it clips the corners of that shape. */
 }
 
-.fs-landing-page-title {
+.hero-wordmark {
     margin: 0;
     font-size: 2.25rem;
     font-weight: 700;
-
-    /* Trims the font's leading so the wordmark's own box matches the mark beside it. */
     line-height: 1;
-    color: var(--theme-colors-text-primary);
 }
 
-.fs-landing-page-tagline {
+.hero-tagline {
     margin: 0;
     font-size: 1.25rem;
     line-height: 1.4;
-    color: var(--theme-colors-text-primary);
 }
 
-.fs-landing-page-preview {
-    width: 100%;
+.hero-title {
+    margin: 0;
+    font-size: clamp(2.25rem, 5.5vw, 3.75rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
 }
 
-.fs-landing-page-screenshot {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--theme-colors-border);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+.hero-lede {
+    max-width: 52ch;
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.6;
+    color: var(--theme-colors-foreground-muted);
 }
 
-.fs-landing-page-features {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    width: 100%;
-    text-align: left;
+.page:not([data-rich]) .hero-lede {
+    font-size: 0.95rem;
 }
 
-.fs-landing-page-feature {
-    display: flex;
-    gap: 0.75rem;
-
-    /* Not `center`: a bullet that wraps to two lines would hang its dot between
-       them instead of against the first line. */
-    align-items: flex-start;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: var(--theme-colors-text-secondary);
-}
-
-.fs-landing-page-feature-dot {
-    flex-shrink: 0;
-    width: 6px;
-    height: 6px;
-
-    /* Centres the dot on the first line: (0.9rem × 1.5 − 6px) / 2. */
-    margin-top: 0.48rem;
-    background: var(--theme-colors-primary);
-    border-radius: 50%;
-}
-
-.fs-landing-page-enter-button {
+.hero-actions {
     width: 100%;
     max-width: 420px;
 }
 
-/* The quiet lines sit closer to each other than to the buttons above them, so they
-   read as one footer rather than as two more rows competing for attention. */
-.fs-landing-page-footer {
+.hero-footer {
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
     align-items: center;
 }
 
-.fs-landing-page-beta {
+.hero-shot {
+    width: 100%;
+    margin: 0;
+}
+
+/* ---------- Shared bits ---------- */
+
+.eyebrow {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--theme-colors-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+}
+
+.quiet {
     margin: 0;
     font-size: 0.85rem;
-    color: var(--theme-colors-text-secondary);
+    color: var(--theme-colors-foreground-muted);
 }
 
-.fs-landing-page-secondary-links {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.85rem;
-}
-
-/* Smaller and dimmer than the account links above: these have to be present and
-   findable, but they are not something we are asking a visitor to click. */
-.fs-landing-page-legal-links {
+.link-row,
+.legal-row {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
     justify-content: center;
+    font-size: 0.85rem;
+}
+
+.legal-row {
     margin-top: 0.25rem;
     font-size: 0.75rem;
 }
 
-.fs-landing-page-legal-links .fs-landing-page-link {
-    color: var(--theme-colors-text-secondary);
+.legal-row .text-link {
+    color: var(--theme-colors-foreground-muted);
 }
 
-/* Text links, not buttons: these are the actions we deliberately do not want
-   competing with "Try the demo" for attention. */
-.fs-landing-page-link {
+.separator {
+    color: var(--theme-colors-foreground-muted);
+}
+
+.text-link {
     padding: 0;
     font: inherit;
     color: var(--theme-colors-primary);
     text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
     background: none;
     border: none;
 }
 
-.fs-landing-page-link:hover {
+.text-link:hover {
     text-decoration: none;
 }
 
-.fs-landing-page-link-separator {
-    color: var(--theme-colors-text-secondary);
+.shot {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+    box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
 }
 
-/* Side by side once there's width for it. Stacked, the same content is ~950px tall
-   and pushes the CTAs off a laptop screen; split in two it's ~500px and the whole
-   page — screenshot, buttons, invite and account links — fits without scrolling. */
+.guide-link {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    font-weight: 600;
+    color: var(--theme-colors-primary);
+    text-decoration: none;
+}
+
+.guide-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ---------- Works with ---------- */
+
+.works-with {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 1.25rem var(--landing-pad);
+    background: var(--theme-colors-background-alternate);
+    border-block: 1px solid var(--theme-colors-border);
+}
+
+.works-with-label {
+    font-size: 0.8rem;
+    color: var(--theme-colors-foreground-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.chip {
+    padding: 0.35rem 0.85rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: 999px;
+}
+
+/* ---------- Sections ---------- */
+
+.section {
+    display: grid;
+    gap: 2rem;
+    width: 100%;
+    max-width: var(--landing-max);
+    padding: clamp(3rem, 8vw, 5.5rem) var(--landing-pad) 0;
+}
+
+.section-head {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: center;
+    text-align: center;
+}
+
+.section-title {
+    max-width: 24ch;
+    margin: 0;
+    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+}
+
+.section-lede {
+    max-width: 60ch;
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.6;
+    color: var(--theme-colors-foreground-muted);
+}
+
+.section-foot {
+    margin: 0;
+    text-align: center;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 1.5rem;
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+}
+
+.card-title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.card-body {
+    flex: 1;
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    color: var(--theme-colors-foreground-muted);
+}
+
+/* How it works */
+
+.steps,
+.grid,
+.guide-grid {
+    display: grid;
+    gap: 1rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.step-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.step-number {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    font-weight: 700;
+    color: var(--theme-colors-primary);
+    border: 1px solid var(--theme-colors-primary);
+    border-radius: 50%;
+}
+
+/* Showcases: screenshot and copy side by side, alternating sides */
+
+.showcases {
+    display: grid;
+    gap: clamp(3rem, 7vw, 5rem);
+}
+
+.showcase {
+    display: grid;
+    gap: 1.75rem;
+    align-items: center;
+}
+
+.showcase-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    align-items: flex-start;
+}
+
+.showcase-title {
+    margin: 0;
+    font-size: clamp(1.4rem, 2.6vw, 1.85rem);
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.showcase-lede {
+    margin: 0;
+    line-height: 1.6;
+    color: var(--theme-colors-foreground-muted);
+}
+
+.bullets {
+    display: grid;
+    gap: 0.4rem;
+    padding-left: 1.2rem;
+    margin: 0;
+    list-style: disc;
+}
+
+.bullets li {
+    padding-left: 0.2rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.bullets li::marker {
+    color: var(--theme-colors-foreground-muted);
+}
+
+.showcase-shot {
+    margin: 0;
+}
+
+/* Guides */
+
+.guide-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    height: 100%;
+    padding: 1.5rem;
+    color: inherit;
+    text-decoration: none;
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+    transition: border-color 0.15s ease;
+}
+
+.guide-card:hover {
+    border-color: var(--theme-colors-primary);
+}
+
+.guide-card:focus-visible,
+.top-nav-link:focus-visible,
+.footer-link:focus-visible,
+.faq-q:focus-visible {
+    outline: 2px solid var(--theme-colors-primary);
+    outline-offset: 2px;
+}
+
+.guide-more {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--theme-colors-primary);
+}
+
+/* FAQ */
+
+.faq {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
+}
+
+.faq-item {
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+}
+
+.faq-q {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    border-radius: var(--landing-radius);
+}
+
+.faq-q::-webkit-details-marker {
+    display: none;
+}
+
+.faq-chevron {
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+}
+
+.faq-item[open] .faq-chevron {
+    transform: rotate(180deg);
+}
+
+.faq-a {
+    padding: 0 1.25rem 1.1rem;
+    margin: 0;
+    line-height: 1.6;
+    color: var(--theme-colors-foreground-muted);
+}
+
+/* Closing call to action */
+
+.closing {
+    display: grid;
+    gap: 1rem;
+    justify-items: center;
+    width: calc(100% - 2 * var(--landing-pad));
+    max-width: var(--landing-max);
+    padding: clamp(2.5rem, 6vw, 4rem) var(--landing-pad);
+    margin: clamp(3rem, 8vw, 5.5rem) var(--landing-pad) 0;
+    text-align: center;
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: calc(var(--landing-radius) * 1.5);
+}
+
+.closing-title {
+    margin: 0;
+    font-size: clamp(1.6rem, 3.2vw, 2.25rem);
+    font-weight: 800;
+    line-height: 1.15;
+    text-wrap: balance;
+}
+
+.closing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: center;
+    margin-top: 0.5rem;
+}
+
+/* Footer */
+
+.footer {
+    width: 100%;
+    padding: 3rem var(--landing-pad) 2.5rem;
+    margin-top: clamp(3rem, 8vw, 5rem);
+    background: var(--theme-colors-background-alternate);
+    border-top: 1px solid var(--theme-colors-border);
+}
+
+.footer-inner {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+    max-width: var(--landing-max);
+    margin: 0 auto;
+}
+
+.footer-brand {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 0.75rem;
+    align-content: start;
+}
+
+.footer-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    align-items: flex-start;
+}
+
+.footer-title {
+    margin: 0 0 0.25rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--theme-colors-foreground-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.footer-link {
+    padding: 0;
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--theme-colors-foreground);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    background: none;
+    border: none;
+}
+
+.footer-link:hover {
+    color: var(--theme-colors-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.footer-note {
+    max-width: var(--landing-max);
+    padding-top: 1.5rem;
+    margin: 2rem auto 0;
+    font-size: 0.8rem;
+    color: var(--theme-colors-foreground-muted);
+    border-top: 1px solid var(--theme-colors-border);
+}
+
+/* ---------- Wider screens ---------- */
+
+@media (width >= 720px) {
+    .steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .grid,
+    .guide-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .footer-inner {
+        grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr));
+    }
+
+    .footer-brand {
+        grid-column: auto;
+    }
+}
+
+/* Side by side once there's width for it. Stacked, the desktop hero is ~950px tall
+   and pushes the CTAs off a laptop screen; split in two it fits without scrolling. */
 @media (width >= 900px) {
-    .fs-landing-page-content {
-        /* The screenshot gets the wider track: at an even split it rendered short
-           enough to float unanchored in the middle of a much taller copy column.
-           Weighted, the two columns come out close in height and read as a pair. */
+    .hero {
+        /* The screenshot gets the wider track, so the two columns come out close in
+           height and read as a pair. */
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
         gap: 3.5rem;
         max-width: 1100px;
         text-align: left;
     }
 
-    .fs-landing-page-copy {
+    .page[data-rich] .hero {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    }
+
+    .hero-copy,
+    .hero-footer {
         align-items: flex-start;
     }
 
-    .fs-landing-page-logo {
+    .hero-logo {
         width: 2.5rem;
         height: 2.5rem;
     }
 
-    .fs-landing-page-title {
+    .hero-wordmark {
         font-size: 2.5rem;
     }
 
-    .fs-landing-page-tagline {
+    .hero-tagline {
         font-size: 1.375rem;
     }
 
-    .fs-landing-page-footer {
-        align-items: flex-start;
+    .link-row,
+    .legal-row {
+        justify-content: flex-start;
+    }
+
+    .top-nav {
+        display: flex;
+    }
+
+    .showcase {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        gap: 3.5rem;
+    }
+
+    /* Alternate the screenshot's side, row by row. */
+    .showcase:nth-child(even) .showcase-copy {
+        order: 2;
+    }
+
+    .grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .guide-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page {
+        scroll-behavior: auto;
+    }
+
+    .guide-card,
+    .faq-chevron {
+        transition: none;
     }
 }

@@ -12,6 +12,10 @@ Six step-by-step guides for new users: install the desktop app, sign in, and upl
 
 They are served exactly like the legal pages (`docs/LEGAL_PAGES.md`): Vite's `publicDir` copies them into `out/web/`, the `Dockerfile` bakes them into the nginx image, and `ng.conf.template`'s `try_files $uri` serves them before the SPA fallback. The PWA service worker is scoped to `/assets/`, so it never intercepts them. Link the explicit filename; a bare `/setup/` falls through to the app.
 
+## Linked from the landing page
+
+On the web build, `www.sub-box.net`'s front page (`features/home/components/landing-page.tsx`) links to these pages from its feature cards, its Guides section and its footer. Its words are all in `landing-copy.json` beside it, and the guide URLs it refers to by name (`"to": "phone"`) are `GUIDE_URLS` in `landing-content.ts`. Add a new guide to both, as well as to the chooser, or nobody coming in from the front page will find it. The desktop app shows only the sign-in hero, since the guides are files on the web server, not in the app bundle.
+
 ## Rules
 
 - **Self-contained.** Inline CSS, no web fonts, no CDN. A font or script host would see every visitor's IP, and the privacy notice doesn't name one.
