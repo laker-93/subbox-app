@@ -455,6 +455,25 @@
     margin: 0;
 }
 
+.showcase-logos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2rem;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 2rem;
+    margin: 0;
+    background: var(--theme-colors-surface);
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+}
+
+.format-logo {
+    display: block;
+    width: clamp(120px, 38%, 220px);
+    height: auto;
+}
+
 /* Guides */
 
 .guide-card {

@@ -87,7 +87,7 @@
             },
             {
                 "image": "sync",
-                "imageAlt": "Previewing a Rekordbox upload: three playlists, two of them inside a Gigs folder, ticked to upload",
+                "imageAlt": "The Rekordbox and Serato logos, joined by a two-way arrow",
                 "eyebrow": "One library, every format",
                 "title": "Rekordbox and Serato in one place",
                 "lede": "Bring a library in from one, take it out as the other.",
@@ -123,7 +123,7 @@
             {
                 "icon": "favorite",
                 "title": "Never lose a track you heard",
-                "body": "Paste a YouTube, SoundCloud or Bandcamp link to a track, playlist or album, and it lands on your wishlist with the artist and title filled in."
+                "body": "Paste a YouTube, SoundCloud, Bandcamp link or add a note to save a track to your wishlist."
             },
             {
                 "icon": "undo",
@@ -133,7 +133,7 @@
             {
                 "icon": "lock",
                 "title": "A copy that isn’t on your laptop",
-                "body": "Your music, playlists and prep live in sub-box as well as on your laptop, so a lost or broken laptop doesn’t take your library with it."
+                "body": "Your library and all your meta data are now backed up so a lost or broken laptop doesn’t take your library with it."
             },
             {
                 "icon": "refresh",
@@ -148,33 +148,31 @@
     },
     "guides": {
         "eyebrow": "Guides",
-        "title": "Learn sub-box step by step",
-        "lede": "Short, illustrated, one task each.",
         "readMore": "Read the guide",
         "cards": [
             {
                 "icon": "signIn",
                 "to": "gettingStarted",
                 "title": "Getting started",
-                "body": "Install on Mac or Windows and upload your first music, step by step, from a few tracks or a whole Rekordbox or Serato library."
+                "body": "Install on Mac or Windows and upload your library."
             },
             {
                 "icon": "info",
                 "to": "featureGuides",
                 "title": "Feature guides",
-                "body": "One tool at a time: fixing artwork, reviewing beat grid fixes, and more."
+                "body": "fixing artwork, fixing beat grids, and more."
             },
             {
                 "icon": "list",
                 "to": "overview",
                 "title": "Overview",
-                "body": "Everything sub-box does on one page, feature by feature."
+                "body": "An overview of what sub-box does."
             },
             {
                 "icon": "wifiOn",
                 "to": "phone",
                 "title": "iPhone and Android",
-                "body": "Pick a free Subsonic app and connect it to your sub-box library."
+                "body": "Pick a Subsonic mobile app and connect it to your sub-box library."
             }
         ]
     },

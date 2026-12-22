@@ -28,6 +28,8 @@ import styles from './landing-page.module.css';
 import prepCuesShot from '/@/renderer/assets/landing/prep-cues.webp';
 import prepLoopShot from '/@/renderer/assets/landing/prep-loop.webp';
 import prepShot from '/@/renderer/assets/landing/prep.webp';
+import rekordboxLogo from '/@/renderer/assets/landing/rekordbox.svg';
+import seratoLogo from '/@/renderer/assets/landing/serato.svg';
 import syncShot from '/@/renderer/assets/landing/sync.webp';
 import tracksShot from '/@/renderer/assets/landing/tracks.webp';
 import { urlConfig } from '/@/renderer/config/url-config';
@@ -404,14 +406,26 @@ const Showcases = () => {
                             </ul>
                             {item.guideLink && <GuideLink link={item.guideLink} />}
                         </div>
-                        <figure className={styles['showcase-shot']}>
-                            <img
-                                alt={item.imageAlt}
-                                className={styles.shot}
-                                loading="lazy"
-                                src={SHOWCASE_IMAGES[item.image] ?? tracksShot}
-                            />
-                        </figure>
+                        {item.image === 'sync' ? (
+                            <figure
+                                aria-label={item.imageAlt}
+                                className={styles['showcase-logos']}
+                                role="img"
+                            >
+                                <img alt="" className={styles['format-logo']} src={rekordboxLogo} />
+                                <Icon color="muted" icon="arrowLeftRight" size="xl" />
+                                <img alt="" className={styles['format-logo']} src={seratoLogo} />
+                            </figure>
+                        ) : (
+                            <figure className={styles['showcase-shot']}>
+                                <img
+                                    alt={item.imageAlt}
+                                    className={styles.shot}
+                                    loading="lazy"
+                                    src={SHOWCASE_IMAGES[item.image] ?? tracksShot}
+                                />
+                            </figure>
+                        )}
                     </article>
                 ))}
             </div>
