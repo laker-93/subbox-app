@@ -128,7 +128,7 @@
             {
                 "icon": "undo",
                 "title": "Undo a delete",
-                "body": "Deleted playlists, folders and tracks wait in Recently deleted for 7 days. If importing again replaces a playlist, you can put the old one back."
+                "body": "All changes are versioned. Deleted a playlist by mistake or prefer a previous version? Use undo."
             },
             {
                 "icon": "lock",
@@ -137,8 +137,8 @@
             },
             {
                 "icon": "refresh",
-                "title": "Edit on more than one computer",
-                "body": "Change the same track on two devices and sub-box asks which change to keep. Conflicting changes are never quietly overwritten."
+                "title": "Access on any device",
+                "body": "Access to your collection on an unlimited number of devices. Forgot your USB? Log on to subbox and export."
             }
         ],
         "overviewLink": {
