@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { sniffMp3Tag } from '/@/renderer/features/dj/utils/mp3-tag';
+import { fetchRawInBackground } from '/@/renderer/features/dj/utils/raw-stream';
 import { convertToLogVolume } from '/@/renderer/features/player/audio-player/utils/player-utils';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { usePlayerStoreBase } from '/@/renderer/store';
@@ -101,7 +102,7 @@ const exactSource = async (
     signal: AbortSignal,
     rate: null | number,
 ): Promise<Blob> => {
-    const response = await fetch(src, { signal });
+    const response = await fetchRawInBackground(src, signal);
     if (!response.ok) throw new Error(`Couldn't fetch the track (${response.status})`);
     const encoded = await response.arrayBuffer();
     signal.throwIfAborted();
