@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Fragment } from 'react/jsx-runtime';
 
+import { AgentSettings } from '/@/renderer/features/agents/components/agent-settings';
 import { DjModeSettings } from '/@/renderer/features/dj/components/dj-mode-settings';
 import { ApplicationSettings } from '/@/renderer/features/settings/components/general/application-settings';
 import { ControlSettings } from '/@/renderer/features/settings/components/general/control-settings';
@@ -28,6 +29,8 @@ export const GeneralTab = memo(() => {
             // Subbox: DJ mode (#236).
             { component: DjModeSettings, key: 'djMode' },
             { component: ExternalLinksSettings, key: 'externalLinks' },
+            // Subbox: AI agents over MCP.
+            { component: AgentSettings, key: 'agents' },
             { component: ControlSettings, key: 'control' },
             { component: SidebarSettings, key: 'sidebar' },
             { component: ScrobbleSettings, key: 'scrobble' },

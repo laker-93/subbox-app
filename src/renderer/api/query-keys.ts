@@ -54,6 +54,12 @@ export const queryKeys: Record<
     string,
     Record<string, (...props: any) => QueryFunctionContext['queryKey']>
 > = {
+    // Subbox: the user's AI agents (design-mcp.md): their tokens, and what they changed.
+    agents: {
+        changes: (serverId: string) => [serverId, 'agents', 'changes'] as const,
+        root: (serverId: string) => [serverId, 'agents'] as const,
+        tokens: (serverId: string) => [serverId, 'agents', 'tokens'] as const,
+    },
     albumArtists: {
         count: (serverId: string, query?: AlbumArtistListQuery) => {
             const { filter, pagination } = splitPaginatedQuery(query);

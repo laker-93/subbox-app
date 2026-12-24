@@ -53,6 +53,17 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    // --- Subbox over MCP: the user's AI agents (subbox-workspace design-mcp.md) ---
+    createAgentToken: {
+        body: pymixType._parameters.createAgentToken,
+        method: 'POST',
+        path: 'user/agent-tokens',
+        responses: {
+            201: resultWithHeaders(pymixType._response.agentTokenCreated),
+            409: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     createPlaylistFolder: {
         body: pymixType._parameters.createPlaylistFolder,
         method: 'POST',
@@ -162,6 +173,22 @@ export const contract = c.router({
         path: 'trash',
         responses: {
             200: resultWithHeaders(pymixType._response.trashPurged),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getAgentChanges: {
+        method: 'GET',
+        path: 'user/agent-changes',
+        responses: {
+            200: resultWithHeaders(pymixType._response.agentChanges),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getAgentTokens: {
+        method: 'GET',
+        path: 'user/agent-tokens',
+        responses: {
+            200: resultWithHeaders(pymixType._response.agentTokens),
             500: resultWithHeaders(pymixType._response.error),
         },
     },
@@ -526,6 +553,15 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    revokeAgentToken: {
+        body: null,
+        method: 'DELETE',
+        path: 'user/agent-tokens/:tokenId',
+        responses: {
+            200: resultWithHeaders(z.object({ revoked: z.string() })),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     runRecipe: {
         body: pymixType._parameters.recipeRun,
         method: 'POST',
@@ -652,6 +688,16 @@ export const contract = c.router({
         query: pymixType._parameters.trashRestoreProgress,
         responses: {
             200: resultWithHeaders(pymixType._response.trashRestoreProgress),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    undoAgentChange: {
+        body: null,
+        method: 'POST',
+        path: 'user/agent-changes/:changeId/undo',
+        responses: {
+            200: resultWithHeaders(z.object({ change_id: z.string() })),
+            409: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
     },

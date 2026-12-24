@@ -1533,6 +1533,36 @@ const userSettings = z.object({
 // each changing one don't undo each other.
 const updateUserSettingsParameters = userSettings.partial();
 
+// Subbox over MCP (subbox-workspace design-mcp.md): the user's AI agent tokens, and what
+// agents have changed.
+const agentToken = z.object({
+    created_at: z.number(),
+    label: z.string(),
+    last_used_at: z.number().nullable(),
+    scope: z.enum(['read', 'write']),
+    token_id: z.string(),
+});
+const agentTokens = z.object({ tokens: z.array(agentToken), url: z.string() });
+// `token` is in this answer and no other.
+const agentTokenCreated = agentToken.extend({ token: z.string() });
+const agentChange = z.object({
+    agent: z.string().nullable(),
+    change_id: z.string(),
+    created_at: z.number(),
+    kind: z.string(),
+    summary: z.string(),
+    undone_at: z.number().nullable(),
+});
+const agentChanges = z.object({ changes: z.array(agentChange) });
+const createAgentTokenParameters = z.object({
+    label: z.string(),
+    scope: z.enum(['read', 'write']),
+});
+
+export type AgentChange = z.infer<typeof agentChange>;
+export type AgentToken = z.infer<typeof agentToken>;
+export type AgentTokenCreated = z.infer<typeof agentTokenCreated>;
+export type AgentTokens = z.infer<typeof agentTokens>;
 export type PlaylistNodesDeleted = z.infer<typeof playlistNodesDeleted>;
 
 export type TrashBatch = z.infer<typeof trashBatch>;
@@ -1546,6 +1576,7 @@ export const pymixType = {
         applySuggestions: applySuggestionsParameters,
         artworkSearch: artworkSearchParameters,
         create: createParameters,
+        createAgentToken: createAgentTokenParameters,
         createPlaylistFolder: createPlaylistFolderParameters,
         createPlaylistInFolder: createPlaylistInFolderParameters,
         createUploadJob: createUploadJobParameters,
@@ -1592,6 +1623,9 @@ export const pymixType = {
         wishlistUpdate: wishlistUpdateParameters,
     },
     _response: {
+        agentChanges,
+        agentTokenCreated,
+        agentTokens,
         artworkInfo,
         artworkSearchConflict,
         artworkSearchJob,
