@@ -254,7 +254,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     if (typeof s.found === 'number') {
         lines.push({
             dim: true,
-            text: `${plural(s.found, job.source === 'files' ? 'file' : 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
+            text: `${plural(s.found, job.source === 'files' ? 'file' : 'track')} found`,
         });
     }
     if (typeof s.uploaded === 'number')
@@ -273,7 +273,8 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     listed(s.failed, 'couldn’t be uploaded', s.failed_names);
     listed(s.missing, 'not found on this computer', s.missing_names);
     listed(s.untagged, 'uploaded but not tagged, so not added', s.untagged_names);
-    listed(s.dropped, 'in the XML had no usable title', s.dropped_names);
+    // Each name carries its own reason: no title, or (Serato) a file that's gone or unreadable.
+    listed(s.dropped, 'left out', s.dropped_names);
     if (s.skipped > 0) {
         lines.push({ text: `${plural(s.skipped, 'file')} skipped`, warn: true });
         for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });

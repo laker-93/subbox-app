@@ -18,6 +18,7 @@ import {
 import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { toast } from '/@/shared/components/toast/toast';
+import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
 
 /**
  * The one Rekordbox or Serato upload that is running, or has just finished.
@@ -518,6 +519,14 @@ const beginJob = async (
     return { reporter: transferReporter(uploadId), token };
 };
 
+/** "exported.xml", or for a library read straight from Rekordbox (whose XML the app makes
+ *  itself, under a name that means nothing to anyone) just "Library". */
+const rekordboxLabel = ({ metadataOnly, xmlPath }: RekordboxUploadRequest) => {
+    const file = baseName(xmlPath);
+    const name = file.startsWith(LIBRARY_XML_PREFIX) ? 'Library' : file;
+    return metadataOnly ? `${name} (metadata only)` : name;
+};
+
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 export const startRekordboxUpload = async (
@@ -533,7 +542,7 @@ export const startRekordboxUpload = async (
             request,
             uploadResult: null,
         },
-        `${baseName(request.xmlPath)}${request.metadataOnly ? ' (metadata only)' : ''}`,
+        rekordboxLabel(request),
     );
     if (!begun) return;
     const { reporter, token } = begun;
