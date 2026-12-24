@@ -1267,6 +1267,147 @@ export type SuggestionList = z.infer<typeof suggestionList>;
 export type SuggestionListQuery = z.infer<typeof suggestionListParameters>;
 export type SuggestionsApplied = z.infer<typeof suggestionsApplied>;
 
+// --- Auto-cue recipes (subbox-workspace docs/design-auto-cues.md) ---
+
+// One rule: a cue or a loop on one pad, `offset` bars or beats from an anchor. `anchor`
+// stays loose, so a recipe using a kind this client doesn't know still lists (and is shown
+// as something only a newer client can edit).
+const recipeAnchor = z
+    .object({
+        kind: z.string(),
+        n: z.number().optional(),
+        name: z.string().optional(),
+        pad: z.number().optional(),
+    })
+    .passthrough();
+
+const recipeRule = z
+    .object({
+        anchor: recipeAnchor,
+        color: z.string().optional(),
+        id: z.string(),
+        length_beats: z.number().optional(),
+        name: z.string().optional(),
+        offset: z.number(),
+        pad: z.number(),
+        type: z.enum(['cue', 'loop']),
+        unit: z.enum(['bars', 'beats']),
+    })
+    .passthrough();
+
+const recipeExisting = z.enum(['fill', 'skip_track', 'replace']);
+
+const recipe = z
+    .object({
+        builtin: z.boolean(),
+        existing: recipeExisting,
+        name: z.string(),
+        recipe_id: z.string(),
+        rules: z.array(recipeRule),
+    })
+    .passthrough();
+
+// `anchors`: the kinds this pymix can place a cue by. The editor offers only those.
+const recipeList = z.object({ anchors: z.array(z.string()), recipes: z.array(recipe) });
+
+const recipeBody = z.object({
+    existing: recipeExisting,
+    name: z.string(),
+    rules: z.array(recipeRule),
+});
+
+const recipePreviewParameters = z.object({
+    existing: recipeExisting,
+    include_cuedata: z.boolean().optional(),
+    recipe_id: z.string().optional(),
+    rules: z.array(recipeRule),
+    subbox_ids: z.array(z.string()),
+});
+
+const recipePreviewTrack = z
+    .object({
+        changed: z.boolean(),
+        cuedata: djCuedata.optional(),
+        placed: z.array(
+            z
+                .object({
+                    replaces: z.string().nullish(),
+                    rule_id: z.string(),
+                    slot: z.number(),
+                    type: z.enum(['cue', 'loop']),
+                })
+                .passthrough(),
+        ),
+        skipped: z.array(z.object({ reason: z.string(), rule_id: z.string() })),
+        subbox_id: z.string(),
+        version: z.number(),
+    })
+    .passthrough();
+
+const recipePreview = z.object({ tracks: z.array(recipePreviewTrack) });
+
+const recipeRunParameters = z.object({
+    existing: recipeExisting.optional(),
+    subbox_ids: z.array(z.string()),
+});
+
+const recipeRunStarted = z.object({ job_id: z.string(), run_id: z.string() }).passthrough();
+
+const recipeJob = z
+    .object({
+        in_progress: z.boolean(),
+        phase_n_processed: z.number().nullish(),
+        phase_n_total: z.number().nullish(),
+        reason: z.string().nullish(),
+        result: z.boolean().nullish(),
+        summary: z
+            .object({
+                cued: z.number(),
+                cues: z.number(),
+                failed: z.number(),
+                // Tracks each reason left a cue out of.
+                reasons: z.record(z.string(), z.number()),
+                run_id: z.string(),
+                skipped: z.number(),
+                tracks: z.number(),
+                unchanged: z.number(),
+                undone: z.number(),
+            })
+            .partial()
+            .nullish(),
+        warnings: z.string().nullish(),
+    })
+    .passthrough();
+
+// Runs, newest first. `undone_at` set: taken back.
+const recipeRuns = z.object({
+    runs: z.array(
+        z
+            .object({
+                created_at: z.number(),
+                recipe_name: z.string(),
+                run_id: z.string(),
+                summary: z
+                    .object({ cued: z.number(), cues: z.number() })
+                    .partial()
+                    .passthrough()
+                    .nullish(),
+                undone_at: z.number().nullish(),
+            })
+            .passthrough(),
+    ),
+});
+
+export type Recipe = z.infer<typeof recipe>;
+export type RecipeAnchor = z.infer<typeof recipeAnchor>;
+export type RecipeBody = z.infer<typeof recipeBody>;
+export type RecipeExisting = z.infer<typeof recipeExisting>;
+export type RecipeJob = z.infer<typeof recipeJob>;
+export type RecipeList = z.infer<typeof recipeList>;
+export type RecipePreviewTrack = z.infer<typeof recipePreviewTrack>;
+export type RecipeRule = z.infer<typeof recipeRule>;
+export type RecipeRun = z.infer<typeof recipeRuns>['runs'][number];
+
 // --- Upload jobs (subbox-workspace#119 UI items 2 + 4) ---
 
 // One upload, whatever it came from, and where each of its four stages is, counted over
@@ -1425,6 +1566,9 @@ export const pymixType = {
         matchTracks: matchTracksParameters,
         patchSuggestion: patchSuggestionParameters,
         rbImport: rbImportParameters,
+        recipe: recipeBody,
+        recipePreview: recipePreviewParameters,
+        recipeRun: recipeRunParameters,
         revertEdits: revertEditsParameters,
         seratoExport: seratoExportParameters,
         seratoImport: seratoImportParameters,
@@ -1481,6 +1625,12 @@ export const pymixType = {
         playlistNodesDeleted,
         playlistNodeWritten,
         playlistTree,
+        recipe,
+        recipeJob,
+        recipeList,
+        recipePreview,
+        recipeRuns,
+        recipeRunStarted,
         seratoExport,
         storageCheck,
         suggestionList,

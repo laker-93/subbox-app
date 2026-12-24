@@ -90,6 +90,8 @@ const ArtworkReviewRoute = lazy(
     () => import('/@/renderer/features/metadata-edit/routes/artwork-review-route'),
 );
 
+// Subbox: auto-cue recipes.
+const RecipesRoute = lazy(() => import('/@/renderer/features/dj/recipes/routes/recipes-route'));
 const DjPrepRoute = lazy(() => import('/@/renderer/features/dj/routes/dj-prep-route'));
 // Subbox: grid fixes, what the analysis did to the user's grids (subbox-workspace#119).
 const GridFixesRoute = lazy(
@@ -243,6 +245,10 @@ export const AppRouter = () => {
                                             path={AppRoute.LIBRARY_HEALTH_ARTWORK}
                                         />
                                         <Route element={<DjPrepRoute />} path={AppRoute.DJ_PREP} />
+                                        <Route
+                                            element={<RecipesRoute />}
+                                            path={AppRoute.DJ_AUTO_CUES}
+                                        />
                                         <Route
                                             element={<GridFixesRoute />}
                                             path={AppRoute.DJ_GRID_FIXES}

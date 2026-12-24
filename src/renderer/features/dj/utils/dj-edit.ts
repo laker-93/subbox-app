@@ -3,6 +3,7 @@ import {
     appOf,
     decodeSecondsToDj,
     DjApp,
+    isSubboxOrigin,
     TrackOffsetContext,
 } from '/@/renderer/features/dj/utils/dj-offset';
 import { DjCuedata, DjPatch } from '/@/shared/api/pymix/pymix-types';
@@ -31,9 +32,9 @@ export const editClockOf = (
         ...(cuedata?.memory ?? []).map((m) => m.origin),
     ];
     for (const origin of origins) {
-        // `edit` and `analysis` name no app of their own here: only an import, a file,
+        // A mark made in subbox names no app of its own here: only an import, a file,
         // or a row's app (pymix's cuedata_origin.app_of).
-        const app = origin && origin !== 'edit' && origin !== 'analysis' ? appOf(origin) : null;
+        const app = origin && !isSubboxOrigin(origin) ? appOf(origin) : null;
         if (app) return app;
     }
     return 'rekordbox';

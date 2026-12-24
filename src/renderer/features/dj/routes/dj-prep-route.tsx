@@ -28,6 +28,8 @@ import { useTrackDj } from '/@/renderer/features/dj/hooks/use-track-dj';
 import { useWaveformColors } from '/@/renderer/features/dj/hooks/use-waveform-colors';
 import { PrepListEntry, PrepLocationState, prepPath } from '/@/renderer/features/dj/prep/prep-list';
 import { setPrepSession } from '/@/renderer/features/dj/prep/prep-session.store';
+import { openAutoCues } from '/@/renderer/features/dj/recipes/components/auto-cues-modal';
+import { useRecipes } from '/@/renderer/features/dj/recipes/hooks/use-recipes';
 import {
     editClockOf,
     SnapMode,
@@ -52,6 +54,7 @@ import {
     formatUpdatedAt,
     gridSummary,
 } from '/@/renderer/features/dj/utils/format-dj';
+import { isTyping } from '/@/renderer/features/dj/utils/is-typing';
 import { rawStreamUrl } from '/@/renderer/features/dj/utils/raw-stream';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
@@ -88,16 +91,6 @@ import { PlayerStatus } from '/@/shared/types/types';
 // clicks on either, and Keep or Revert. Grid fixes is the queue that walks them.
 
 type Clicks = 'before' | 'grid' | 'off';
-
-// A segmented control is a set of radio inputs: its arrow keys would change the choice,
-// so the page's keys (↑/↓, space) win over it, as they do over a button.
-const isTyping = (target: EventTarget | null) =>
-    target instanceof HTMLElement &&
-    !(
-        target instanceof HTMLInputElement &&
-        (target.type === 'radio' || target.type === 'checkbox')
-    ) &&
-    (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName));
 
 const formatLength = (ms: number) => {
     const total = Math.round(ms / 1000);
@@ -162,6 +155,7 @@ const DjPrepRoute = () => {
     // `demo` reads demoadmin's library and can't write it (pymix require_uploader).
     const canEdit = !useIsDemoSession() && Boolean(dj);
     const editor = useDjEdit(subboxId, dj);
+    const recipes = useRecipes({ enabled: djMode.enabled });
 
     const peaksRequest = useMemo(() => (song ? { song, subboxId } : null), [song, subboxId]);
     const peaks = useDjPeaks(active ? peaksRequest : null);
@@ -578,6 +572,16 @@ const DjPrepRoute = () => {
                         </LibraryHeaderBar>
                     </div>
                     <Group gap="xs" style={{ flexShrink: 0 }} wrap="nowrap">
+                        {canEdit && song && recipes.data && (
+                            <Button
+                                disabled={editor.pending}
+                                onClick={() => openAutoCues([song])}
+                                size="compact-sm"
+                                variant="default"
+                            >
+                                {t('page.contextMenu.autoCues')}
+                            </Button>
+                        )}
                         {prepList.length > 1 && index >= 0 && (
                             <Text isMuted size="sm">
                                 {index + 1} / {prepList.length}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { AddToPlaylistAction } from '/@/renderer/features/context-menu/actions/add-to-playlist-action';
+import { AutoCuesAction } from '/@/renderer/features/context-menu/actions/auto-cues-action';
 import { DeleteSongAction } from '/@/renderer/features/context-menu/actions/delete-song-action';
 import { DownloadAction } from '/@/renderer/features/context-menu/actions/download-action';
 import { GetInfoAction } from '/@/renderer/features/context-menu/actions/get-info-action';
@@ -38,6 +39,7 @@ export const PlaylistSongContextMenu = ({ items, list, type }: PlaylistSongConte
             <PlayTrackRadioAction disabled={items.length > 1} song={items[0]} />
             <ContextMenu.Divider />
             <PrepTrackAction items={items} list={list} />
+            <AutoCuesAction items={items} />
             <RemoveFromPlaylistAction items={items} />
             <ContextMenu.Divider />
             <AddToPlaylistAction items={ids} itemType={type} />

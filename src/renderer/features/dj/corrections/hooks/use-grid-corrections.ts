@@ -33,6 +33,11 @@ export const useGridCorrectionsAction = () => {
             PymixController.gridCorrectionsAction({ action, baseUrl: urlConfig.pymix, subboxIds }),
         onSettled: (_data, _error, { subboxIds }) => {
             queryClient.invalidateQueries({ queryKey: queryKeys.gridCorrections.root(serverId) });
+            // What a recipe does to a track depends on its grid having been checked.
+            queryClient.removeQueries({
+                queryKey: queryKeys.recipes.previews(serverId),
+                type: 'inactive',
+            });
             // The prep view and the DJ columns read the same grids.
             for (const id of subboxIds) {
                 queryClient.invalidateQueries({ queryKey: queryKeys.dj.track(serverId, id) });

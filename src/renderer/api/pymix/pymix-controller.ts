@@ -16,6 +16,13 @@ import {
     LibraryHealth,
     PlaylistTree,
     pymixType,
+    Recipe,
+    RecipeBody,
+    RecipeExisting,
+    RecipeJob,
+    RecipeList,
+    RecipePreviewTrack,
+    RecipeRun,
     RevertEditsBody,
     SuggestionList,
     SuggestionListQuery,
@@ -254,8 +261,24 @@ const searchConflictJobId = (data: unknown): ArtworkSearchJobId | null => {
     return typeof jobId === 'string' || typeof jobId === 'number' ? jobId : null;
 };
 
+// pymix's 422s for a recipe are written for the user ("cue 2: name the cue to place it by").
+const recipeFailure = (res: { body: unknown; status: number }, fallback: string): Error => {
+    if (res.status === 403) return new PymixUploadForbiddenError('change cues');
+    const data = (res.body as null | { data?: unknown })?.data;
+    if (res.status === 409) return new RecipeBusyError();
+    return new Error(pymixErrorDetail(data) || fallback);
+};
+
+/** Another recipe run (or an undo of one) is still going for this user. */
+export class RecipeBusyError extends Error {
+    constructor() {
+        super('A recipe is already running');
+        this.name = 'RecipeBusyError';
+    }
+}
+
 export const PymixController = {
-    // --- Artwork and edit history (subbox-app#379, pymix#389) ---
+    // --- Auto-cue recipes (subbox-workspace docs/design-auto-cues.md) ---
 
     // The restorable batches, newest first (#150; the Trash screen is #152).
     // Upload jobs (subbox-workspace#119 UI items 2 + 4). Each returns null from a pymix
@@ -348,6 +371,14 @@ export const PymixController = {
 
         return res.body.data;
     },
+
+    createRecipe: async (args: PymixClientArgs & { body: RecipeBody }): Promise<Recipe> => {
+        const { baseUrl, body, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).createRecipe({ body });
+        if (res.status !== 201) throw recipeFailure(res, 'Failed to save the recipe');
+        return res.body.data;
+    },
+
     createUploadJob: async (
         args: PymixClientArgs & { body: z.infer<typeof pymixType._parameters.createUploadJob> },
     ): Promise<null | string> => {
@@ -358,6 +389,8 @@ export const PymixController = {
         if (res.status !== 200) throw new Error('Failed to start the upload');
         return res.body.data.upload_id;
     },
+
+    // --- Artwork and edit history (subbox-app#379, pymix#389) ---
 
     deleteDuplicates: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
@@ -383,6 +416,14 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    deleteRecipe: async (args: PymixClientArgs & { recipeId: string }): Promise<void> => {
+        const { baseUrl, recipeId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).deleteRecipe({
+            params: { recipeId },
+        });
+        if (res.status !== 204) throw recipeFailure(res, 'Failed to delete the recipe');
     },
 
     deleteSong: async (args: DeleteSongArgs & PymixClientArgs) => {
@@ -446,7 +487,6 @@ export const PymixController = {
 
         return res.body.data;
     },
-
     // The image bytes for a hash this user's edit history references; null when it
     // doesn't (pymix 404s), so the caller can fall back to Navidrome's cover.
     getArtworkBlob: async (args: PymixClientArgs & { sha256: string }): Promise<Blob | null> => {
@@ -549,6 +589,31 @@ export const PymixController = {
             throw new Error('Failed to get playlist tree');
         }
 
+        return res.body.data;
+    },
+
+    getRecipeJob: async (args: PymixClientArgs & { jobId: string }): Promise<RecipeJob> => {
+        const { baseUrl, jobId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getRecipeJob({
+            params: { jobId },
+        });
+        if (res.status !== 200) throw recipeFailure(res, 'Failed to follow the recipe');
+        return res.body.data;
+    },
+
+    getRecipeRuns: async (args: PymixClientArgs): Promise<RecipeRun[]> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getRecipeRuns();
+        if (res.status !== 200) throw recipeFailure(res, 'Failed to get the recent runs');
+        return res.body.data.runs;
+    },
+
+    // null from a pymix without recipes (404): the client then shows nothing of them.
+    getRecipes: async (args: PymixClientArgs): Promise<null | RecipeList> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getRecipes();
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw recipeFailure(res, 'Failed to get your recipes');
         return res.body.data;
     },
 
@@ -798,6 +863,28 @@ export const PymixController = {
         return djWriteResult(res, 'Failed to save the edit');
     },
 
+    // What the rules would do, up to 500 tracks a call. Writes nothing.
+    previewRecipe: async (
+        args: PymixClientArgs & {
+            body: RecipeBody & { recipeId?: string };
+            includeCuedata?: boolean;
+            subboxIds: string[];
+        },
+    ): Promise<RecipePreviewTrack[]> => {
+        const { baseUrl, body, includeCuedata, signal, subboxIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).previewRecipe({
+            body: {
+                existing: body.existing,
+                include_cuedata: includeCuedata,
+                recipe_id: body.recipeId,
+                rules: body.rules,
+                subbox_ids: subboxIds,
+            },
+        });
+        if (res.status !== 200) throw recipeFailure(res, 'Failed to preview the recipe');
+        return res.body.data.tracks;
+    },
+
     // Destroy one batch now. For playlists, the only place they leave Navidrome.
     purgeTrashBatch: async (args: PymixClientArgs & { batchId: string }) => {
         const { baseUrl, batchId, signal, token } = args;
@@ -848,8 +935,6 @@ export const PymixController = {
         if (res.status !== 200) throw artworkFailure(res, 'Failed to undo the ignore');
         return res.body.data.reopened;
     },
-
-    // --- Artwork search, suggestions and review (subbox-app#380, pymix#383) ---
 
     /**
      * Register interest in the private beta. Unauthenticated — the caller has no account,
@@ -904,6 +989,8 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // --- Artwork search, suggestions and review (subbox-app#380, pymix#383) ---
+
     // Write an earlier version back as a new one (#241, pymix#270); 409 as patchTrackDj.
     revertTrackDj: async (
         args: PymixClientArgs & { expectedVersion: number; subboxId: string; toVersion: number },
@@ -914,6 +1001,22 @@ export const PymixController = {
             params: { subboxId },
         });
         return djWriteResult(res, 'Failed to revert');
+    },
+
+    runRecipe: async (
+        args: PymixClientArgs & {
+            existing?: RecipeExisting;
+            recipeId: string;
+            subboxIds: string[];
+        },
+    ) => {
+        const { baseUrl, existing, recipeId, signal, subboxIds, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).runRecipe({
+            body: { existing, subbox_ids: subboxIds },
+            params: { recipeId },
+        });
+        if (res.status !== 202) throw recipeFailure(res, 'Failed to add the cues');
+        return res.body.data;
     },
 
     // Search one track now (Get Info's Find artwork). Synchronous on the server.
@@ -1065,6 +1168,15 @@ export const PymixController = {
         return res.body.data;
     },
 
+    undoRecipeRun: async (args: PymixClientArgs & { runId: string }) => {
+        const { baseUrl, runId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).undoRecipeRun({
+            params: { runId },
+        });
+        if (res.status !== 202) throw recipeFailure(res, 'Failed to undo');
+        return res.body.data;
+    },
+
     updatePlaylistNode: async (
         args: PymixClientArgs & { body: UpdatePlaylistNodeBody; nodeId: string },
     ) => {
@@ -1078,6 +1190,18 @@ export const PymixController = {
             throw new Error('Failed to update playlist tree');
         }
 
+        return res.body.data;
+    },
+
+    updateRecipe: async (
+        args: PymixClientArgs & { body: RecipeBody; recipeId: string },
+    ): Promise<Recipe> => {
+        const { baseUrl, body, recipeId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).updateRecipe({
+            body,
+            params: { recipeId },
+        });
+        if (res.status !== 200) throw recipeFailure(res, 'Failed to save the recipe');
         return res.body.data;
     },
 

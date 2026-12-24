@@ -5,6 +5,8 @@ import {
     RiBookmarkLine,
     RiFlag2Fill,
     RiFlag2Line,
+    RiFlashlightFill,
+    RiFlashlightLine,
     RiFolder3Fill,
     RiFolder3Line,
     RiHeartFill,
@@ -48,6 +50,9 @@ export const SidebarIcon = ({ active, route, size }: SidebarIconProps) => {
     const isActive = active !== undefined ? active : location.pathname === route;
     const renderIcon = () => {
         switch (route) {
+            case AppRoute.DJ_AUTO_CUES:
+                if (isActive) return <RiFlashlightFill size={size} />;
+                return <RiFlashlightLine size={size} />;
             case AppRoute.DJ_GRID_FIXES:
                 if (isActive) return <RiRulerFill size={size} />;
                 return <RiRulerLine size={size} />;

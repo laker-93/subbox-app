@@ -13,6 +13,7 @@ import {
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { ActionBar } from '/@/renderer/features/sidebar/components/action-bar';
+import { SidebarAutoCues } from '/@/renderer/features/sidebar/components/sidebar-auto-cues';
 import { SidebarCollectionList } from '/@/renderer/features/sidebar/components/sidebar-collection-list';
 import { SidebarGridFixes } from '/@/renderer/features/sidebar/components/sidebar-grid-fixes';
 import { SidebarIcon } from '/@/renderer/features/sidebar/components/sidebar-icon';
@@ -141,6 +142,7 @@ export const Sidebar = () => {
                                 );
                             })}
                             <SidebarGridFixes />
+                            <SidebarAutoCues />
                             <SidebarLibraryHealth />
                         </Accordion.Panel>
                     </Accordion.Item>
