@@ -5,6 +5,7 @@ import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumListContent } from '/@/renderer/features/albums/components/album-list-content';
 import { AlbumListHeader } from '/@/renderer/features/albums/components/album-list-header';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { ListWithSidebarContainer } from '/@/renderer/features/shared/components/list-with-sidebar-container';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { usePageSidebar } from '/@/renderer/store/app.store';
@@ -71,7 +72,9 @@ const AlbumListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <AlbumListHeader />
                 <ListWithSidebarContainer>
-                    <AlbumListContent />
+                    <EmptyLibraryGate>
+                        <AlbumListContent />
+                    </EmptyLibraryGate>
                 </ListWithSidebarContainer>
             </ListContext.Provider>
         </AnimatedPage>

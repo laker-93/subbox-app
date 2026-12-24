@@ -9,6 +9,7 @@ import { AlbumInfiniteFeatureCarousel } from '/@/renderer/features/home/componen
 import { AlbumInfiniteSingleFeatureCarousel } from '/@/renderer/features/home/components/album-infinite-single-feature-carousel';
 import { FeaturedGenres } from '/@/renderer/features/home/components/featured-genres';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
@@ -131,54 +132,56 @@ const HomeRoute = () => {
                                 postProcess: 'titleCase',
                             })}
                         </Button>
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.SINGLE && (
-                            <AlbumInfiniteSingleFeatureCarousel />
-                        )}
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.MULTIPLE && (
-                            <AlbumInfiniteFeatureCarousel />
-                        )}
-                        {sortedItems.map((item) => {
-                            if (item.id === HomeItem.GENRES) {
-                                return <FeaturedGenres key="featured-genres" />;
-                            }
+                        <EmptyLibraryGate>
+                            {homeFeature && homeFeatureStyle === HomeFeatureStyle.SINGLE && (
+                                <AlbumInfiniteSingleFeatureCarousel />
+                            )}
+                            {homeFeature && homeFeatureStyle === HomeFeatureStyle.MULTIPLE && (
+                                <AlbumInfiniteFeatureCarousel />
+                            )}
+                            {sortedItems.map((item) => {
+                                if (item.id === HomeItem.GENRES) {
+                                    return <FeaturedGenres key="featured-genres" />;
+                                }
 
-                            const carousel = sortedCarousel.find((c) => c.uniqueId === item.id);
-                            if (!carousel) {
+                                const carousel = sortedCarousel.find((c) => c.uniqueId === item.id);
+                                if (!carousel) {
+                                    return null;
+                                }
+
+                                if (carousel.itemType === LibraryItem.ALBUM) {
+                                    return (
+                                        <AlbumInfiniteCarousel
+                                            containerQuery={containerQuery}
+                                            enableRefresh={carousel.enableRefresh}
+                                            key={`carousel-${carousel.uniqueId}`}
+                                            queryKey={['home', 'album', carousel.uniqueId] as const}
+                                            rowCount={1}
+                                            sortBy={carousel.sortBy as AlbumListSort}
+                                            sortOrder={carousel.sortOrder}
+                                            title={carousel.title}
+                                        />
+                                    );
+                                }
+
+                                if (carousel.itemType === LibraryItem.SONG) {
+                                    return (
+                                        <SongInfiniteCarousel
+                                            containerQuery={containerQuery}
+                                            enableRefresh={carousel.enableRefresh}
+                                            key={`carousel-${carousel.uniqueId}`}
+                                            queryKey={['home', 'song', carousel.uniqueId] as const}
+                                            rowCount={1}
+                                            sortBy={carousel.sortBy as SongListSort}
+                                            sortOrder={carousel.sortOrder}
+                                            title={carousel.title}
+                                        />
+                                    );
+                                }
+
                                 return null;
-                            }
-
-                            if (carousel.itemType === LibraryItem.ALBUM) {
-                                return (
-                                    <AlbumInfiniteCarousel
-                                        containerQuery={containerQuery}
-                                        enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'album', carousel.uniqueId] as const}
-                                        rowCount={1}
-                                        sortBy={carousel.sortBy as AlbumListSort}
-                                        sortOrder={carousel.sortOrder}
-                                        title={carousel.title}
-                                    />
-                                );
-                            }
-
-                            if (carousel.itemType === LibraryItem.SONG) {
-                                return (
-                                    <SongInfiniteCarousel
-                                        containerQuery={containerQuery}
-                                        enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'song', carousel.uniqueId] as const}
-                                        rowCount={1}
-                                        sortBy={carousel.sortBy as SongListSort}
-                                        sortOrder={carousel.sortOrder}
-                                        title={carousel.title}
-                                    />
-                                );
-                            }
-
-                            return null;
-                        })}
+                            })}
+                        </EmptyLibraryGate>
                     </Stack>
                 </LibraryContainer>
             </NativeScrollArea>
