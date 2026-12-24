@@ -254,7 +254,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     if (typeof s.found === 'number') {
         lines.push({
             dim: true,
-            text: `${plural(s.found, 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
+            text: `${plural(s.found, job.source === 'files' ? 'file' : 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
         });
     }
     if (typeof s.uploaded === 'number')
@@ -275,7 +275,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     listed(s.untagged, 'uploaded but not tagged, so not added', s.untagged_names);
     listed(s.dropped, 'in the XML had no usable title', s.dropped_names);
     if (s.skipped > 0) {
-        lines.push({ text: `${plural(s.skipped, 'file')} skipped (not audio)`, warn: true });
+        lines.push({ text: `${plural(s.skipped, 'file')} skipped`, warn: true });
         for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });
     }
     if (s.unreadable?.length) {
@@ -463,6 +463,10 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     const gridErrors = [beats.error, grids.error].filter((e): e is string => !!e);
 
     const finished = job.state === 'done' && uploadState !== 'running';
+    // Everything is in, and playable; only the grid checks are left. On a big library those
+    // take hours, so the page must not still say "Importing…" over them.
+    const onlyGridsLeft =
+        !finished && library.state === 'done' && ['done', 'skipped'].includes(uploadState);
     const failedAt = [library.state, upload.state].includes('failed');
 
     // ── What a failure offers, while this app still has the run that hit it.
@@ -516,9 +520,16 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                     ? job.problems || failedAt
                         ? 'Done, with problems'
                         : 'Done'
-                    : 'Importing…'
+                    : onlyGridsLeft
+                      ? 'Added to your library'
+                      : 'Importing…'
             }
         >
+            {onlyGridsLeft && (
+                <Text data-testid="upload-only-grids-left" size="sm">
+                    Your tracks are ready to play. Sub-box is still checking their beat grids.
+                </Text>
+            )}
             <Paper data-testid="upload-job" p="md" withBorder>
                 <Stack gap="md">
                     <StageRow
