@@ -21,6 +21,7 @@ import {
 import {
     addedRule,
     bodyOf,
+    firstRecipe,
     isComplete,
     sameBody,
 } from '/@/renderer/features/dj/recipes/utils/recipe-draft';
@@ -70,7 +71,8 @@ const RecipesRoute = () => {
     const [selected, setSelected] = useState<null | string>(returned?.recipeId ?? null);
     // Unsaved edits, by recipe, so looking at another one doesn't lose them.
     const [drafts, setDrafts] = useState<Record<string, RecipeBody>>(returned?.drafts ?? {});
-    const recipe: null | Recipe = list.find((r) => r.recipe_id === selected) ?? list[0] ?? null;
+    const recipe: null | Recipe =
+        list.find((r) => r.recipe_id === selected) ?? firstRecipe(recipes.data);
     const saved = useMemo(() => (recipe ? bodyOf(recipe) : null), [recipe]);
     const body = (recipe && drafts[recipe.recipe_id]) || saved;
     const dirty = Boolean(body && saved && !sameBody(body, saved));
@@ -233,6 +235,7 @@ const RecipesRoute = () => {
                     preview={shown}
                     rules={body.rules}
                     saidAbove={readOnly ? undefined : CHECK_GRID}
+                    unheard={Boolean(recipes.data?.unheard_anchors?.length)}
                 />
                 <ExistingControl
                     disabled={locked}

@@ -14,7 +14,11 @@ import {
 import { RecipeSelect } from '/@/renderer/features/dj/recipes/components/recipe-select';
 import { useRecipePreview, useRecipes } from '/@/renderer/features/dj/recipes/hooks/use-recipes';
 import { reasonText } from '/@/renderer/features/dj/recipes/utils/reason-text';
-import { bodyOf, previewTotals } from '/@/renderer/features/dj/recipes/utils/recipe-draft';
+import {
+    bodyOf,
+    firstRecipe,
+    previewTotals,
+} from '/@/renderer/features/dj/recipes/utils/recipe-draft';
 import { runRecipe } from '/@/renderer/features/dj/recipes/utils/run-recipe';
 import { subboxIdOf } from '/@/renderer/features/dj/utils/subbox-id';
 import { useCurrentServerId } from '/@/renderer/store';
@@ -47,7 +51,8 @@ const AutoCuesModal = ({ songs }: { songs: Song[] }) => {
     const [mode, setMode] = useState<null | RecipeExisting>(null);
     const list = recipes.data?.recipes ?? [];
     const recipe =
-        list.find((r) => r.recipe_id === (chosen ?? lastUsed)) ?? (list.length ? list[0] : null);
+        list.find((r) => r.recipe_id === (chosen ?? lastUsed)) ?? firstRecipe(recipes.data);
+    const unheard = Boolean(recipes.data?.unheard_anchors?.length);
     const existing = mode ?? recipe?.existing ?? 'fill';
 
     const subboxIds = useMemo(
@@ -136,7 +141,7 @@ const AutoCuesModal = ({ songs }: { songs: Song[] }) => {
                                 <Text isMuted key={reason} size="sm">
                                     {t('page.autoCues.leftOut', {
                                         count,
-                                        reason: reasonText(t, reason),
+                                        reason: reasonText(t, reason, unheard),
                                     })}
                                 </Text>
                             ))}

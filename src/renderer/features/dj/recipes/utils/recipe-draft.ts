@@ -3,6 +3,7 @@ import { PAD_LETTERS } from '/@/renderer/features/dj/utils/dj-marks';
 import {
     Recipe,
     RecipeBody,
+    RecipeList,
     RecipePreviewTrack,
     RecipeRule,
 } from '/@/shared/api/pymix/pymix-types';
@@ -57,6 +58,14 @@ export const movedToPad = (rules: RecipeRule[], id: string, pad: number) => {
     return rules.map((r) =>
         r.id === id ? { ...r, pad } : r.pad === pad && from != null ? { ...r, pad: from } : r,
     );
+};
+
+/** The recipe to show until one is chosen: the first that can place something here. */
+export const firstRecipe = (list: null | RecipeList | undefined): null | Recipe => {
+    if (!list) return null;
+    const unheard = list.unheard_anchors ?? [];
+    const usable = list.recipes.find((r) => r.rules.some((x) => !unheard.includes(x.anchor.kind)));
+    return usable ?? list.recipes[0] ?? null;
 };
 
 export const bodyOf = (recipe: Recipe): RecipeBody => ({

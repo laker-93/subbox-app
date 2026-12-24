@@ -207,9 +207,11 @@ export const AgentSettings = () => {
                                     .filter(Boolean)
                                     .join(' · ')}
                             </Text>
-                            {change.undone_at ? (
+                            {change.undone_at || change.playlist_deleted ? (
                                 <Text isMuted size="sm">
-                                    {t('page.agents.undone')}
+                                    {change.undone_at
+                                        ? t('page.agents.undone')
+                                        : t('page.agents.playlistDeleted')}
                                 </Text>
                             ) : (
                                 <Button
