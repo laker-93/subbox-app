@@ -118,7 +118,7 @@ const NameInput = ({
     />
 );
 
-const ColorPicker = ({
+export const ColorPicker = ({
     color,
     label,
     onPick,

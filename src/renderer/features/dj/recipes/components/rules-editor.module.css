@@ -1,0 +1,16 @@
+.rule {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    padding: var(--theme-spacing-xs) 0;
+    border-bottom: 1px solid var(--theme-colors-border);
+}
+
+.rule:last-child {
+    border-bottom: 0;
+}
+
+.grow {
+    flex: 1;
+}

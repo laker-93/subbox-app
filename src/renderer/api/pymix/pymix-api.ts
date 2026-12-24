@@ -71,6 +71,17 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    // --- Auto-cue recipes (subbox-workspace docs/design-auto-cues.md) ---
+    createRecipe: {
+        body: pymixType._parameters.recipe,
+        method: 'POST',
+        path: 'recipes',
+        responses: {
+            201: resultWithHeaders(pymixType._response.recipe),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
+        },
+    },
     createUploadJob: {
         body: pymixType._parameters.createUploadJob,
         method: 'POST',
@@ -97,6 +108,16 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.playlistNodesDeleted),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    deleteRecipe: {
+        body: null,
+        method: 'DELETE',
+        path: 'recipes/:recipeId',
+        responses: {
+            204: resultWithHeaders(z.unknown()),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
         },
     },
     deleteSong: {
@@ -215,6 +236,32 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.playlistTree),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getRecipeJob: {
+        method: 'GET',
+        path: 'recipes/jobs/:jobId',
+        responses: {
+            200: resultWithHeaders(pymixType._response.recipeJob),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
+        },
+    },
+    getRecipeRuns: {
+        method: 'GET',
+        path: 'recipes/runs',
+        responses: {
+            200: resultWithHeaders(pymixType._response.recipeRuns),
+            ...artworkErrorResponses,
+        },
+    },
+    getRecipes: {
+        method: 'GET',
+        path: 'recipes',
+        responses: {
+            200: resultWithHeaders(pymixType._response.recipeList),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
         },
     },
     // Candidate covers come only through this proxy, never from the providers' CDNs:
@@ -396,6 +443,16 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    previewRecipe: {
+        body: pymixType._parameters.recipePreview,
+        method: 'POST',
+        path: 'recipes/preview',
+        responses: {
+            200: resultWithHeaders(pymixType._response.recipePreview),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
+        },
+    },
     purgeTrashBatch: {
         body: null,
         method: 'DELETE',
@@ -467,6 +524,17 @@ export const contract = c.router({
             200: resultWithHeaders(pymixType._response.djTrack),
             409: resultWithHeaders(pymixType._response.djConflict),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    runRecipe: {
+        body: pymixType._parameters.recipeRun,
+        method: 'POST',
+        path: 'recipes/:recipeId/runs',
+        responses: {
+            202: resultWithHeaders(pymixType._response.recipeRunStarted),
+            403: resultWithHeaders(pymixType._response.error),
+            409: resultWithHeaders(pymixType._response.artworkSearchConflict),
+            ...artworkErrorResponses,
         },
     },
     searchTrackArtwork: {
@@ -587,6 +655,17 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    undoRecipeRun: {
+        body: null,
+        method: 'POST',
+        path: 'recipes/runs/:runId/undo',
+        responses: {
+            202: resultWithHeaders(pymixType._response.recipeRunStarted),
+            403: resultWithHeaders(pymixType._response.error),
+            409: resultWithHeaders(pymixType._response.artworkSearchConflict),
+            ...artworkErrorResponses,
+        },
+    },
     updatePlaylistNode: {
         body: pymixType._parameters.updatePlaylistNode,
         method: 'PATCH',
@@ -594,6 +673,16 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.playlistNodeWritten),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    updateRecipe: {
+        body: pymixType._parameters.recipe,
+        method: 'PUT',
+        path: 'recipes/:recipeId',
+        responses: {
+            200: resultWithHeaders(pymixType._response.recipe),
+            403: resultWithHeaders(pymixType._response.error),
+            ...artworkErrorResponses,
         },
     },
     updateUploadJob: {

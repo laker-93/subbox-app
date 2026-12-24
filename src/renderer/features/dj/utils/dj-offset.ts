@@ -79,6 +79,10 @@ export const codecOf = (container?: null | string): AudioCodec => {
     return 'other';
 };
 
+/** A mark made in subbox: by hand, by the grid analysis, or by a recipe. */
+export const isSubboxOrigin = (origin: null | string | undefined) =>
+    origin === 'edit' || origin === 'analysis' || Boolean(origin?.startsWith('recipe:'));
+
 /**
  * The app whose clock a mark is in, from its `origin` (pymix's cuedata_origin.py).
  * `file` is a Serato GEOB frame read at ingest. A mark with no origin predates origins
@@ -93,12 +97,11 @@ export const appOf = (
     // `edit_clock` its first edit fixed. One written before that has none, and pymix
     // would have picked Rekordbox for it. A grid the analysis worker made from the audio
     // (pymix#286) is stored the same way: moved from decode time into the track's clock.
-    if (origin === 'edit' || origin === 'analysis') return editClock ?? 'rekordbox';
+    // So is a cue an auto-cue recipe placed.
+    if (isSubboxOrigin(origin)) return editClock ?? 'rekordbox';
     const app = origin || sourceApp;
     if (app === 'import:rekordbox' || app === 'rekordbox') return 'rekordbox';
     if (app === 'import:serato' || app === 'serato' || app === 'file') return 'serato';
-    // TODO(track B): `recipe:` has no DJ app behind it yet; nothing writes it, and it
-    // reads as decode time.
     return null;
 };
 

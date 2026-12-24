@@ -268,6 +268,8 @@ export const queryKeys: Record<
     },
     // Subbox: one track's DJ data (#237), by subbox_id.
     dj: {
+        // Every track's DJ data, for a write that touches many (auto cues).
+        all: (serverId: string) => [serverId, 'dj'] as const,
         // One track's DJ versions (#241).
         history: (serverId: string, subboxId: string) =>
             [serverId, 'dj', 'history', subboxId] as const,
@@ -384,6 +386,14 @@ export const queryKeys: Record<
     radio: {
         list: (serverId: string) => [serverId, 'radio', 'list'] as const,
         root: (serverId: string) => [serverId, 'radio'] as const,
+    },
+    recipes: {
+        // `request` is the rules, the mode and the tracks: what the answer depends on.
+        preview: (serverId: string, request: unknown) =>
+            [serverId, 'recipes', 'preview', request] as const,
+        previews: (serverId: string) => [serverId, 'recipes', 'preview'] as const,
+        root: (serverId: string) => [serverId, 'recipes', 'list'] as const,
+        runs: (serverId: string) => [serverId, 'recipes', 'runs'] as const,
     },
     roles: {
         list: (serverId: string) => [serverId, 'roles'] as const,

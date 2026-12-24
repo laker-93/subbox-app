@@ -1,5 +1,6 @@
 export enum AppRoute {
     ACTION_REQUIRED = '/action-required',
+    DJ_AUTO_CUES = '/dj/auto-cues',
     DJ_GRID_FIXES = '/dj/grid-fixes',
     DJ_PREP = '/track/:subboxId/prep',
     EXPLORE = '/explore',
