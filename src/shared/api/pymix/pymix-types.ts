@@ -1308,7 +1308,13 @@ const recipe = z
     .passthrough();
 
 // `anchors`: the kinds this pymix can place a cue by. The editor offers only those.
-const recipeList = z.object({ anchors: z.array(z.string()), recipes: z.array(recipe) });
+// `unheard_anchors`: those that place nothing for this user, as their library isn't
+// listened to. Absent from an older pymix.
+const recipeList = z.object({
+    anchors: z.array(z.string()),
+    recipes: z.array(recipe),
+    unheard_anchors: z.array(z.string()).optional(),
+});
 
 const recipeBody = z.object({
     existing: recipeExisting,
@@ -1550,6 +1556,8 @@ const agentChange = z.object({
     change_id: z.string(),
     created_at: z.number(),
     kind: z.string(),
+    // Its playlist is gone, so there's nothing to undo. Absent from an older pymix.
+    playlist_deleted: z.boolean().optional(),
     summary: z.string(),
     undone_at: z.number().nullable(),
 });

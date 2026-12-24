@@ -43,6 +43,8 @@ interface RulesEditorProps {
     rules: RecipeRule[];
     /** A reason the page already gives for the whole track. */
     saidAbove?: string;
+    /** This library isn't listened to, so some anchors place nothing on any track. */
+    unheard: boolean;
 }
 
 export const RulesEditor = ({
@@ -52,6 +54,7 @@ export const RulesEditor = ({
     preview,
     rules,
     saidAbove,
+    unheard,
 }: RulesEditorProps) => {
     const { t } = useTranslation();
     const patch = (id: string, change: Partial<RecipeRule>) =>
@@ -95,7 +98,7 @@ export const RulesEditor = ({
         <Stack gap={0} onKeyDown={stopKeys}>
             {whole && whole !== saidAbove && (
                 <Text isMuted pb="xs" size="sm">
-                    {t('page.autoCues.notOnSample', { reason: reasonText(t, whole) })}
+                    {t('page.autoCues.notOnSample', { reason: reasonText(t, whole, unheard) })}
                 </Text>
             )}
             {rules.map((rule) => {
@@ -316,7 +319,7 @@ export const RulesEditor = ({
                         {skipped && !whole && (
                             <Text isMuted size="xs" w="100%">
                                 {t('page.autoCues.notOnSample', {
-                                    reason: reasonText(t, skipped.reason),
+                                    reason: reasonText(t, skipped.reason, unheard),
                                 })}
                             </Text>
                         )}

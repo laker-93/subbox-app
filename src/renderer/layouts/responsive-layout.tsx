@@ -1,6 +1,7 @@
 import isElectron from 'is-electron';
 import { useNavigate } from 'react-router';
 
+import { useFollowAgentChanges } from '/@/renderer/features/agents/hooks/use-agents';
 import { useAppTracker } from '/@/renderer/features/analytics/hooks/use-app-tracker';
 import { CommandPalette } from '/@/renderer/features/search/components/command-palette';
 import { useGarbageCollection } from '/@/renderer/hooks/use-garbage-collection';
@@ -38,6 +39,7 @@ export const ResponsiveLayout = ({ shell }: ResponsiveLayoutProps) => {
             <ResponsiveLayoutBase shell={shell} />
             <LayoutHotkeys />
             <GarbageCollection />
+            <AgentChanges />
         </>
     );
 };
@@ -76,6 +78,11 @@ const LayoutHotkeys = () => {
     ]);
 
     return <CommandPalette modalProps={{ handlers, opened }} />;
+};
+
+const AgentChanges = () => {
+    useFollowAgentChanges();
+    return null;
 };
 
 const GarbageCollection = () => {
