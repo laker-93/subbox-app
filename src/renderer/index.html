@@ -22,6 +22,25 @@
         <% if (web) { %>
         <link rel="icon" href="./assets/favicon.ico" />
         <script src="settings.js"></script>
+        <script>
+            // Remove the service worker older releases registered, and its cache. The page has
+            // to do it: that worker's scope is /assets/, where no page ever loads, so the
+            // browser never checks it for updates. See VitePWA in web.vite.config.ts.
+            if ('serviceWorker' in navigator && 'caches' in window) {
+                navigator.serviceWorker
+                    .getRegistration('/assets/')
+                    .then((registration) => registration && registration.unregister())
+                    .then(() => caches.keys())
+                    .then((names) =>
+                        Promise.all(
+                            names
+                                .filter((name) => name.startsWith('workbox-precache'))
+                                .map((name) => caches.delete(name)),
+                        ),
+                    )
+                    .catch(() => {});
+            }
+        </script>
         <% } %>
     </head>
 

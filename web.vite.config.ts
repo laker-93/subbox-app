@@ -72,7 +72,7 @@ export default defineConfig({
                 enabled: false,
             },
             filename: 'assets/sw.js',
-            injectRegister: 'inline',
+            injectRegister: null,
             manifest: {
                 background_color: '#FFDCB5',
                 display: 'standalone',
@@ -128,12 +128,12 @@ export default defineConfig({
             outDir: path.resolve(__dirname, './out/web/'),
             registerType: 'autoUpdate',
             scope: '/assets/',
-            workbox: {
-                cleanupOutdatedCaches: true,
-                clientsClaim: true,
-                maximumFileSizeToCacheInBytes: 1000000 * 5, // 5 MB
-                skipWaiting: true,
-            },
+            // The web player has a manifest but no service worker. The old worker was scoped to
+            // /assets/, so it never controlled the app page at /, and it precached every file
+            // from /assets/assets/..., which nginx answers with index.html. index.html removes
+            // it from browsers that registered it; this keeps a harmless worker at the old URL
+            // for tabs still running an older index.html.
+            selfDestroying: true,
         }),
     ],
     resolve: {
