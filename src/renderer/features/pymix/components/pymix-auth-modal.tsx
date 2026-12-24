@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
+import { PymixController, PymixCreateError } from '/@/renderer/api/pymix/pymix-controller';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { authenticateServices } from '/@/renderer/features/pymix/utils/authenticate-services';
+import { isUsableUsername } from '/@/renderer/features/pymix/utils/create-account';
 import {
     findExistingServerId,
     getRememberedLogin,
@@ -32,6 +33,10 @@ import { useForm } from '/@/shared/hooks/use-form';
 type AuthView = 'create' | 'login' | 'select';
 
 type CreateStatus = 'error' | 'idle' | 'loading' | 'success';
+
+// A phone keyboard capitalises and corrects the first word of a plain text field, and a
+// username is matched exactly.
+const AS_TYPED = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const;
 
 interface PymixAuthModalProps {
     baseUrl: string;
@@ -116,6 +121,13 @@ function CreateAccountView({
     const { t } = useTranslation();
     const [statusMessage, setStatusMessage] = useState('');
     const { addServer, setCurrentServer } = useAuthStoreActions();
+    // The account this form has already made. If signing in to it then fails, "Try again"
+    // must only sign in: creating it again would be refused as a used invite.
+    const createdUsername = useRef<null | string>(null);
+
+    const badUsernameMessage = t('page.landing.usernameInvalid', {
+        defaultValue: 'Use only letters, numbers, - and _ (no spaces).',
+    });
 
     const form = useForm({
         initialValues: {
@@ -132,10 +144,65 @@ function CreateAccountView({
                           defaultValue: 'Must be at least 12 characters',
                       })
                     : null,
+            username: (value) => (isUsableUsername(value.trim()) ? null : badUsernameMessage),
         },
     });
 
+    // True when the refusal was about one field: back to the form, with the reason on it.
+    const showOnField = (err: unknown): boolean => {
+        if (!(err instanceof PymixCreateError)) return false;
+        switch (err.reason) {
+            case 'badUsername':
+                form.setFieldError('username', badUsernameMessage);
+                return true;
+            case 'token':
+                form.setFieldError(
+                    'token',
+                    t('page.landing.tokenInvalid', {
+                        defaultValue:
+                            "This invite token isn't valid, or has already been used. If you made an account with it, log in instead.",
+                    }),
+                );
+                return true;
+            case 'usernameTaken':
+                form.setFieldError(
+                    'username',
+                    t('page.landing.usernameTaken', {
+                        defaultValue: 'That username is taken. Pick another.',
+                    }),
+                );
+                return true;
+            default:
+                return false;
+        }
+    };
+
+    const failureMessage = (err: any): string => {
+        if (err instanceof PymixCreateError) {
+            return err.reason === 'noRoom'
+                ? t('page.landing.noRoom', {
+                      defaultValue:
+                          "There's no room for new accounts right now. Your invite is still good, so try again later.",
+                  })
+                : t('page.landing.accountError', {
+                      defaultValue: 'Failed to create account. Please try again.',
+                  });
+        }
+        if (createdUsername.current) {
+            return t('page.landing.createdNotSignedIn', {
+                defaultValue: "Your account is ready, but we couldn't sign you in. Try again.",
+            });
+        }
+        return (
+            err?.message ||
+            t('page.landing.accountError', {
+                defaultValue: 'Failed to create account. Please try again.',
+            })
+        );
+    };
+
     const handleSubmit = form.onSubmit(async (values) => {
+        const username = values.username.trim();
         try {
             onStatusChange('loading');
             setStatusMessage(
@@ -145,15 +212,18 @@ function CreateAccountView({
             );
 
             // 1. Create pymix account
-            await PymixController.create({
-                baseUrl,
-                body: {
-                    email: values.email,
-                    password: values.password,
-                    token: values.token,
-                    username: values.username,
-                },
-            });
+            if (createdUsername.current !== username) {
+                await PymixController.create({
+                    baseUrl,
+                    body: {
+                        email: values.email.trim(),
+                        password: values.password,
+                        token: values.token.trim(),
+                        username,
+                    },
+                });
+                createdUsername.current = username;
+            }
 
             setStatusMessage(
                 t('page.landing.settingUpServices', {
@@ -168,9 +238,9 @@ function CreateAccountView({
             for (let attempt = 1; attempt <= MAX_LOGIN_ATTEMPTS; attempt++) {
                 try {
                     serverItem = await authenticateServices({
-                        id: findExistingServerId(values.username),
+                        id: findExistingServerId(username),
                         password: values.password,
-                        username: values.username,
+                        username,
                     });
                     break;
                 } catch (loginErr) {
@@ -185,7 +255,7 @@ function CreateAccountView({
             setCurrentServer(serverItem);
             await persistServerPassword(values.password, serverItem.id);
             if (getRememberPreference()) {
-                setRememberedLogin({ serverId: serverItem.id, username: values.username });
+                setRememberedLogin({ serverId: serverItem.id, username });
             }
 
             onStatusChange('success');
@@ -204,13 +274,12 @@ function CreateAccountView({
                 onSuccess();
             }, 1000);
         } catch (err: any) {
+            if (showOnField(err)) {
+                onStatusChange('idle');
+                return;
+            }
             onStatusChange('error');
-            setStatusMessage(
-                err?.message ||
-                    t('page.landing.accountError', {
-                        defaultValue: 'Failed to create account. Please try again.',
-                    }),
-            );
+            setStatusMessage(failureMessage(err));
         }
     });
 
@@ -261,6 +330,7 @@ function CreateAccountView({
                         required
                         size="sm"
                         variant="filled"
+                        {...AS_TYPED}
                         {...form.getInputProps('username')}
                     />
                     <TextInput
@@ -287,6 +357,7 @@ function CreateAccountView({
                         required
                         size="sm"
                         variant="filled"
+                        {...AS_TYPED}
                         {...form.getInputProps('token')}
                     />
                     {/* Without this the form is a wall: a required field with no stated
@@ -373,7 +444,7 @@ function LoginView({ baseUrl, onSuccess }: { baseUrl: string; onSuccess: () => v
                 baseUrl,
                 password: values.password,
                 remember: values.rememberCredentials,
-                username: values.username,
+                username: values.username.trim(),
             });
 
             toast.success({
@@ -405,6 +476,7 @@ function LoginView({ baseUrl, onSuccess }: { baseUrl: string; onSuccess: () => v
                         required
                         size="sm"
                         variant="filled"
+                        {...AS_TYPED}
                         {...form.getInputProps('username')}
                     />
                     <PasswordInput
