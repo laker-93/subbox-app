@@ -14,6 +14,7 @@ import {
     readTrackCues,
     readTrackGrid,
     resolveSeratoFolder,
+    sanitizeCrateName,
     SeratoBeatgridWire,
     SeratoCueWire,
     storedTrackPath,
@@ -785,6 +786,11 @@ function checkNamesWithPunctuationAreKept(): void {
         const stored = ptrkOf(path.join(library, 'SubCrates', file));
         assert.ok(!stored.startsWith('/'), `${file} holds Serato's own path form: ${stored}`);
     }
+
+    // Windows can't hold some of them in a filename; a Mac can.
+    assert.equal(sanitizeCrateName('Why? 12:30', 'win32'), 'Why- 12-30');
+    assert.equal(sanitizeCrateName('Why? 12:30', 'darwin'), 'Why? 12:30');
+    assert.equal(sanitizeCrateName('R&B', 'win32'), 'R&B');
 
     const again = writeCrates(library, crates);
     assert.ok(again.backupFolder, 'replacing them backs them up');

@@ -216,6 +216,10 @@ export function resolveSeratoFolder(picked: string): null | string {
 // eslint-disable-next-line no-control-regex
 const UNSAFE_IN_CRATE_NAME = /%%|[/\\\x00-\x1f]/g;
 
+/** What Windows can't put in a filename. A ":" is worse than refused there: the crate would be
+ *  written into a hidden stream of an empty file. */
+const UNSAFE_ON_WINDOWS = /[<>:"|?*]/g;
+
 /**
  * Write into files that already carry Serato's own cues or grid.
  *
@@ -300,7 +304,8 @@ export function crateTrackPath(
  * Make a crate name safe to be part of a filename, changing as little as possible.
  *
  * Only the things that would break the layout are touched: the path separators,
- * the `%%` that encodes nesting, and control characters. Everything else Serato
+ * the `%%` that encodes nesting, control characters, and on Windows the characters
+ * it can't have in a filename. Everything else Serato
  * is happy to display is left alone, because the crate's name *is* its filename
  * — sanitise more than necessary and the round trip renames the user's playlist.
  *
@@ -308,8 +313,9 @@ export function crateTrackPath(
  * constructor, which would rename most real crates. writeCrates undoes it, and
  * pymix's CrateReader does on import.)
  */
-export function sanitizeCrateName(name: string): string {
-    return name.replace(UNSAFE_IN_CRATE_NAME, '-').trim();
+export function sanitizeCrateName(name: string, platform = process.platform): string {
+    const safe = name.replace(UNSAFE_IN_CRATE_NAME, '-');
+    return (platform === 'win32' ? safe.replace(UNSAFE_ON_WINDOWS, '-') : safe).trim();
 }
 
 // ── Cues ────────────────────────────────────────────────────────────────────
@@ -400,7 +406,7 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
                 // tserato dashes the first character outside A-Z, 0-9, "_" and space. The
                 // file it then writes is not the one crateFileNames names, so the backup and
                 // the path rewrite below both miss it, and "夜" and "朝" are one file.
-                node.name = components[i];
+                (node as { name: string }).name = components[i];
                 nodeByKey.set(key, node);
                 if (parent) parent.children.set(node.name, node);
             }
