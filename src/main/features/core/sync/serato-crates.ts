@@ -304,9 +304,9 @@ export function crateTrackPath(
  * is happy to display is left alone, because the crate's name *is* its filename
  * — sanitise more than necessary and the round trip renames the user's playlist.
  *
- * (tserato and pyserato both export a `sanitizeFilename` that strips everything
- * outside `[A-Za-z0-9_ ]`, and neither actually calls it when saving. Using it
- * here would rename most real crates, so this doesn't either.)
+ * (tserato and pyserato both dash what is outside `[A-Za-z0-9_ ]` in the `Crate`
+ * constructor, which would rename most real crates. writeCrates undoes it, and
+ * pymix's CrateReader does on import.)
  */
 export function sanitizeCrateName(name: string): string {
     return name.replace(UNSAFE_IN_CRATE_NAME, '-').trim();
@@ -397,6 +397,10 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
             let node = nodeByKey.get(key);
             if (!node) {
                 node = new Crate(components[i]);
+                // tserato dashes the first character outside A-Z, 0-9, "_" and space. The
+                // file it then writes is not the one crateFileNames names, so the backup and
+                // the path rewrite below both miss it, and "夜" and "朝" are one file.
+                node.name = components[i];
                 nodeByKey.set(key, node);
                 if (parent) parent.children.set(node.name, node);
             }
