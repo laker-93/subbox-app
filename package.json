@@ -67,6 +67,7 @@
         "dev:serato-dmg": "tsx scripts/dev-serato-dmg.ts",
         "check:taglib-tagging": "tsx scripts/check-taglib-tagging.ts",
         "check:create-account": "tsx scripts/check-create-account.ts",
+        "check:ride-out": "tsx scripts/check-ride-out.ts",
         "check:job-outcome": "tsx scripts/check-job-outcome.ts",
         "check:library-root": "tsx scripts/check-library-root.ts",
         "check:moved-tracks": "tsx scripts/check-moved-tracks.ts",

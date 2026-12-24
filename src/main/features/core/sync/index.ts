@@ -12,6 +12,7 @@ import { appConfig } from '/@/main/config/app-config';
 import { beatsSupported, startUploadBeats } from '/@/main/features/core/beats';
 import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
+import { LIBRARY_XML_PREFIX } from '/@/main/features/core/sync/rekordbox-db-xml';
 import {
     alreadyDownloaded,
     destinationFor,
@@ -44,6 +45,7 @@ import { findWhollyStaged, runMapMeta, TrackMetaToMap } from '/@/main/features/c
 import {
     connectionLostError,
     handleKeepingAwake,
+    plainReason,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
 import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
@@ -62,7 +64,6 @@ import {
     movedTrackEntries,
     recordTrackLocations,
 } from '/@/main/features/core/sync/record-locations';
-import { LIBRARY_XML_PREFIX } from '/@/main/features/core/sync/rekordbox-db-xml';
 import {
     extractPlaylists,
     ParsedPlaylist,
@@ -116,6 +117,8 @@ export interface UploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the run waits and carries on by itself. */
+    offline?: boolean;
     phase: 'done' | 'error' | 'mapping-metadata' | 'matching' | 'uploading';
     total: number;
     uploaded: number;
@@ -744,7 +747,13 @@ handleKeepingAwake(
                 uploaded: 0,
             });
 
-            const run = new UploadRun({ flow: 'rekordbox', pymixAuth, pymixUrl });
+            const run = new UploadRun({
+                flow: 'rekordbox',
+                onOffline: () => emitUploadingProgress(),
+                probeUrl: filebrowserUrl,
+                pymixAuth,
+                pymixUrl,
+            });
             const bytesTotal = tracksToUpload.reduce((sum, { track }) => {
                 try {
                     return sum + fs.statSync(track.location).size;
@@ -778,6 +787,7 @@ handleKeepingAwake(
                     bytesSent: bytesSent(),
                     bytesTotal,
                     currentTrack,
+                    offline: run.offline,
                     phase: 'uploading',
                     total: tracksToUpload.length,
                     uploaded: completedCount,
@@ -825,13 +835,13 @@ handleKeepingAwake(
                 queueResult = await runUploadQueue({
                     concurrency: CONCURRENCY,
                     items: tracksToUpload,
-                    onFailed: (item, reason) => {
+                    onFailed: (item, reason, err) => {
                         activeUploads.delete(item.trackName);
                         bytesInFlight.delete(item.trackName);
                         completedCount++;
                         skippedCount++;
                         failedTracks.push({
-                            reason,
+                            reason: plainReason(err),
                             stagingPath: item.stagingPath,
                             trackName: item.trackName,
                         });

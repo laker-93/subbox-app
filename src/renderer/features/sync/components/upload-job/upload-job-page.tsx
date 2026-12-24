@@ -362,6 +362,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     let bytesTotal = upload.bytes_total ?? 0;
     let transferNote: null | string = null;
     let active: string[] = [];
+    const offline = !!(run?.step === 'uploading' ? run.progress?.offline : drop?.offline);
     if (run?.step === 'uploading') {
         uploadState = 'running';
         const p = run.progress;
@@ -539,6 +540,12 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         state={uploadState}
                         testId="upload"
                     >
+                        {offline && (
+                            <Text c="yellow" data-testid="upload-offline" size="xs">
+                                Can’t reach Sub-box. Check your internet connection. The upload
+                                carries on by itself when it’s back.
+                            </Text>
+                        )}
                         {transferNote && (
                             <Text c="dimmed" size="xs">
                                 {transferNote}

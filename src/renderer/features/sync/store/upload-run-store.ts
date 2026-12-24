@@ -59,6 +59,8 @@ export interface RekordboxUploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the upload waits and carries on by itself. */
+    offline?: boolean;
     phase: 'done' | 'error' | 'mapping-metadata' | 'matching' | 'uploading';
     total: number;
     uploaded: number;
@@ -99,6 +101,8 @@ export interface SeratoUploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the upload waits and carries on by itself. */
+    offline?: boolean;
     phase: 'checking' | 'done' | 'error' | 'identifying' | 'mapping-metadata' | 'uploading';
     total: number;
     uploaded: number;
@@ -357,7 +361,11 @@ const runImport = async (
         }
         jobId = importResult.job_id;
         // The job's page counts "Add to library" from this job from now on.
-        void updateUploadJob(useUploadRunStore.getState().run?.uploadId, { import_job_id: jobId });
+        void updateUploadJob(
+            useUploadRunStore.getState().run?.uploadId,
+            { import_job_id: jobId },
+            { mustArrive: true },
+        );
     } catch (importErr: any) {
         // A refused write is an account limit, not a failure: say so instead of
         // showing "Import Failed" over something that was never going to work.
