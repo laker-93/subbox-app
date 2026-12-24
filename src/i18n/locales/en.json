@@ -572,6 +572,32 @@
         }
     },
     "page": {
+        "agents": {
+            "access": "What it can do",
+            "accessRead": "Read only",
+            "accessWrite": "Read, and make playlists",
+            "address": "Address",
+            "changed": "That playlist has been changed since, so it was left alone.",
+            "changes": "What agents changed",
+            "close": "Done",
+            "confirmRevoke": "Disconnect {{name}}? It loses access to your library straight away.",
+            "connect": "Connect an agent",
+            "copied": "Copied",
+            "create": "Create token",
+            "description": "Let your own AI assistant, such as Claude, search your library and make playlists. It can't delete anything. Your library's track details are sent to the assistant's provider.",
+            "failed": "Couldn't reach the server. Try again.",
+            "howTo": "In your assistant, add a custom connector with this address, and this request header.",
+            "lastUsed": "last used {{when}}",
+            "name": "Name",
+            "namePlaceholder": "Claude",
+            "neverUsed": "not used yet",
+            "revoke": "Disconnect",
+            "title": "AI agents",
+            "tokenHeader": "Authorization header",
+            "tokenOnce": "Copy this now: it isn't shown again. Anyone who has it can use your library.",
+            "undo": "Undo",
+            "undone": "undone"
+        },
         "djMode": {
             "description": "Show cues, loops, beat grids and key on your tracks, and the tools to prepare them. Turning it off only hides them: imports and exports carry your DJ data either way.",
             "keyNotation": "Key notation",

@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 import { pymixApiClient } from '/@/renderer/api/pymix/pymix-api';
 import {
+    AgentChange,
+    AgentTokenCreated,
+    AgentTokens,
     ArtworkInfo,
     ArtworkSearchJob,
     ArtworkSearchSummary,
@@ -336,6 +339,19 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // The user's own settings (#236), or null from a pymix without the route (404),
+    // which the caller treats as every setting off.
+    createAgentToken: async (
+        args: PymixClientArgs & { body: { label: string; scope: 'read' | 'write' } },
+    ): Promise<AgentTokenCreated> => {
+        const { baseUrl, body, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).createAgentToken({ body });
+        if (res.status !== 201) {
+            throw new Error('Failed to create the token');
+        }
+        return res.body.data;
+    },
+
     // The tree's write routes (#148). A refusal (400 bad move, 404 node gone, 409 no
     // tree) throws: the caller rolls back and the next tree read shows the truth.
     createPlaylistFolder: async (
@@ -354,7 +370,6 @@ export const PymixController = {
 
         return res.body.data;
     },
-
     createPlaylistInFolder: async (
         args: PymixClientArgs & {
             body: z.infer<typeof pymixType._parameters.createPlaylistInFolder>;
@@ -487,6 +502,29 @@ export const PymixController = {
 
         return res.body.data;
     },
+
+    getAgentChanges: async (args: PymixClientArgs): Promise<AgentChange[]> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getAgentChanges();
+        if (res.status !== 200) {
+            throw new Error('Failed to get agent changes');
+        }
+        return res.body.data.changes;
+    },
+
+    // null from a pymix with no MCP server, or one from before it: the screen hides.
+    getAgentTokens: async (args: PymixClientArgs): Promise<AgentTokens | null> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getAgentTokens();
+        if (res.status === 404) {
+            return null;
+        }
+        if (res.status !== 200) {
+            throw new Error('Failed to get agent tokens');
+        }
+        return res.body.data;
+    },
+
     // The image bytes for a hash this user's edit history references; null when it
     // doesn't (pymix 404s), so the caller can fall back to Navidrome's cover.
     getArtworkBlob: async (args: PymixClientArgs & { sha256: string }): Promise<Blob | null> => {
@@ -739,8 +777,6 @@ export const PymixController = {
         return res.body.data.uploads;
     },
 
-    // The user's own settings (#236), or null from a pymix without the route (404),
-    // which the caller treats as every setting off.
     getUserSettings: async (args: PymixClientArgs): Promise<null | UserSettings> => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getUserSettings();
@@ -1003,6 +1039,16 @@ export const PymixController = {
         return djWriteResult(res, 'Failed to revert');
     },
 
+    revokeAgentToken: async (args: PymixClientArgs & { tokenId: string }): Promise<void> => {
+        const { baseUrl, signal, token, tokenId } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).revokeAgentToken({
+            params: { tokenId },
+        });
+        if (res.status !== 200) {
+            throw new Error('Failed to revoke the token');
+        }
+    },
+
     runRecipe: async (
         args: PymixClientArgs & {
             existing?: RecipeExisting;
@@ -1166,6 +1212,23 @@ export const PymixController = {
         }
 
         return res.body.data;
+    },
+
+    // 'changed': the playlist has been changed since, so pymix left it alone.
+    undoAgentChange: async (
+        args: PymixClientArgs & { changeId: string },
+    ): Promise<'changed' | 'undone'> => {
+        const { baseUrl, changeId, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).undoAgentChange({
+            params: { changeId },
+        });
+        if (res.status === 409) {
+            return 'changed';
+        }
+        if (res.status !== 200) {
+            throw new Error('Failed to undo the change');
+        }
+        return 'undone';
     },
 
     undoRecipeRun: async (args: PymixClientArgs & { runId: string }) => {
