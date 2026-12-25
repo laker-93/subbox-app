@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { pymixApiClient } from '/@/renderer/api/pymix/pymix-api';
 import { type CreateFailure, createFailure } from '/@/renderer/features/pymix/utils/create-account';
+import { type LoginFailure, loginFailure } from '/@/renderer/features/pymix/utils/login-failure';
 import {
     AgentChange,
     AgentTokenCreated,
@@ -189,6 +190,16 @@ export class PymixInviteRequestError extends Error {
     constructor(reason: InviteRequestFailure) {
         super(`Invite request failed: ${reason}`);
         this.name = 'PymixInviteRequestError';
+        this.reason = reason;
+    }
+}
+
+export class PymixLoginError extends Error {
+    readonly reason: LoginFailure;
+
+    constructor(reason: LoginFailure) {
+        super('Failed to login');
+        this.name = 'PymixLoginError';
         this.reason = reason;
     }
 }
@@ -862,7 +873,7 @@ export const PymixController = {
         const res = await pymixApiClient({ baseUrl, signal, token }).login({ body });
 
         if (res.status !== 200) {
-            throw new Error('Failed to login');
+            throw new PymixLoginError(loginFailure(res.status));
         }
 
         return res.body.data;

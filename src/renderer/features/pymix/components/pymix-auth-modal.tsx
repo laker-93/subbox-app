@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PymixController, PymixCreateError } from '/@/renderer/api/pymix/pymix-controller';
+import {
+    PymixController,
+    PymixCreateError,
+    PymixLoginError,
+} from '/@/renderer/api/pymix/pymix-controller';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { authenticateServices } from '/@/renderer/features/pymix/utils/authenticate-services';
 import { isUsableUsername } from '/@/renderer/features/pymix/utils/create-account';
@@ -452,7 +456,24 @@ function LoginView({ baseUrl, onSuccess }: { baseUrl: string; onSuccess: () => v
             });
             onSuccess();
         } catch (err: any) {
-            toast.error({ message: err?.message });
+            const reason = err instanceof PymixLoginError ? err.reason : null;
+            if (reason === 'wrong') {
+                form.setFieldError(
+                    'password',
+                    t('page.landing.loginWrong', {
+                        defaultValue: "That username and password don't match. Check both.",
+                    }),
+                );
+            } else if (reason === 'tooMany') {
+                form.setFieldError(
+                    'password',
+                    t('page.landing.loginTooMany', {
+                        defaultValue: 'Too many tries. Wait a minute, then log in again.',
+                    }),
+                );
+            } else {
+                toast.error({ message: err?.message });
+            }
         } finally {
             setIsLoading(false);
         }
