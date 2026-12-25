@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import isElectron from 'is-electron';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useListContext } from '/@/renderer/context/list-context';
+import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
     setSyncTab,
@@ -72,7 +74,7 @@ const EmptyLibrary = () => {
         : isMobile
           ? t('page.emptyLibrary.mobile', {
                 defaultValue:
-                    'Open Sub-box on a computer to add your music. Then you can play it from here.',
+                    'Open Sub-box on a computer to add your music. To listen on your phone, use a music app.',
             })
           : t('page.emptyLibrary.description', {
                 defaultValue: 'Add music from Rekordbox, Serato or a folder of audio files.',
@@ -92,6 +94,11 @@ const EmptyLibrary = () => {
                 <Text c="dimmed" size="sm" ta="center">
                     {description}
                 </Text>
+                {isMobile && !uploading && !isElectron() && (
+                    <Button component="a" href={GUIDE_URLS.phone} size="sm" variant="filled">
+                        {t('page.emptyLibrary.setUpPhone', { defaultValue: 'Set up your phone' })}
+                    </Button>
+                )}
                 {!isMobile && (
                     <Button onClick={openUpload} size="sm" variant="filled">
                         {uploading
