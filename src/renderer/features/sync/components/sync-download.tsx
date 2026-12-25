@@ -320,6 +320,8 @@ export const SyncDownload = () => {
     // Web only: where the user says they'll extract music.zip, sent as the Rekordbox
     // XML's user_root so its track Locations point somewhere real.
     const [webExtractPath, setWebExtractPath] = useState('');
+    // Asked for on the preview itself the first time, then under the cog (#408).
+    const [askExtractPath, setAskExtractPath] = useKeptState('download.askExtractPath', false);
 
     // Load the persisted XML directory and the default fallback on mount (desktop only).
     useEffect(() => {
@@ -339,10 +341,15 @@ export const SyncDownload = () => {
         if (saved) setWebExtractPath(saved);
     }, []);
 
-    const handleWebExtractPathChange = useCallback((value: string) => {
-        setWebExtractPath(value);
-        localStorage.setItem(WEB_EXTRACT_PATH_KEY, value);
-    }, []);
+    const handleWebExtractPathChange = useCallback(
+        (value: string) => {
+            setWebExtractPath(value);
+            localStorage.setItem(WEB_EXTRACT_PATH_KEY, value);
+            // Emptied under the cog: nothing can be downloaded, so ask on the preview again.
+            if (value.trim().length === 0) setAskExtractPath(true);
+        },
+        [setAskExtractPath],
+    );
 
     const handleSelectXmlDirectory = useCallback(async () => {
         if (!ipc || !localSettings) return;
@@ -454,6 +461,7 @@ export const SyncDownload = () => {
 
         setStep('planning');
         setError(null);
+        setAskExtractPath(!isElectron() && webExtractPath.trim().length === 0);
         const wanted = planning.begin();
 
         const planAgainst = (localTracks: LocalTrack[], includeMetadata: boolean) =>
@@ -537,12 +545,14 @@ export const SyncDownload = () => {
         planning,
         scanDrive,
         selectedPlaylists,
+        setAskExtractPath,
         setDriveCheck,
         setError,
         setPlan,
         setPlannedInPlace,
         setStep,
         useTracksInPlace,
+        webExtractPath,
     ]);
 
     // The format is chosen on the preview, after the plan, and "Download anyway" is
@@ -835,7 +845,7 @@ export const SyncDownload = () => {
                                 <Text size="sm">
                                     {isElectron()
                                         ? 'On the preview screen, set Format to Rekordbox and click Download. The tracks go to your music folder and the .xml to your XML folder. Already have the tracks? Set Include to "XML only" under the cog.'
-                                        : `On the preview screen, set Format to Rekordbox, put the folder you'll extract into under the cog, and click Download. You get one zip with a single music folder in it, holding subbox_rb_export.xml. Already have the tracks? Set Include to "XML only".`}
+                                        : `On the preview screen, set Format to Rekordbox, type the folder you'll extract the zip into, and click Download. You get one zip with a single music folder in it, holding subbox_rb_export.xml. Already have the tracks? Set Include to "XML only".`}
                                 </Text>
                             </Stack>
                             <RekordboxImportSteps startAt={3} />
@@ -980,6 +990,7 @@ export const SyncDownload = () => {
         const doneTracks = downloadRun ? downloadRun.includeTracks : includeTracks;
         const doneXml = downloadRun ? downloadRun.includeRekordboxXml : includeRekordboxXml;
         const doneSerato = downloadRun?.seratoResult ?? seratoResult;
+        const extractTo = !isElectron() && doneTracks && doneXml && webExtractPath.trim();
         return (
             <SyncResult
                 action={
@@ -1006,6 +1017,12 @@ export const SyncDownload = () => {
                             }.`
                           : 'Download finished.'}
                 </Text>
+                {extractTo && (
+                    <Text size="sm">
+                        Extract the zip into {extractTo}, so the tracks end up in{' '}
+                        {musicRootFromExtractPath(webExtractPath)}.
+                    </Text>
+                )}
                 {shownResult?.warnings && (
                     <Text c="yellow" size="sm">
                         {shownResult.warnings}
@@ -1101,12 +1118,53 @@ export const SyncDownload = () => {
               : 'Save the missing tracks into your local music folder, then write these playlists into your Serato library as crates.'
           : 'Download the selected tracks as one zip, with the Rekordbox XML inside it.';
 
+    // Where the tracks will end up (web only): the browser can't tell us this, so the
+    // Rekordbox XML's track locations depend on the user telling us where the audio is
+    // (or will be).
+    const extractPathField = !isElectron() && includeRekordboxXml && (
+        <Stack gap="xs">
+            <TextInput
+                description={
+                    includeTracks
+                        ? 'The zip holds a single music folder; extract it here so that folder sits directly inside.'
+                        : 'Must match where the audio actually is, or Rekordbox won’t find it.'
+                }
+                label={
+                    includeTracks
+                        ? "Folder you'll extract music.zip into"
+                        : 'Folder your tracks are in'
+                }
+                onChange={(e) => handleWebExtractPathChange(e.currentTarget.value)}
+                placeholder={
+                    includeTracks
+                        ? 'e.g. /Users/you/Desktop or C:\\Users\\you\\Desktop'
+                        : 'e.g. /Users/you/Music or C:\\Users\\you\\Music'
+                }
+                value={webExtractPath}
+            />
+            {/* The `music` segment is added for the user, so show the result:
+                it's the only way to catch an unzipper that added a wrapper
+                folder of its own (macOS Archive Utility does this for a
+                multi-entry zip; Windows' Extract All always does) before the
+                XML is built against a path that doesn't exist. */}
+            {includeTracks && webExtractPath.trim().length > 0 && (
+                <Text c="dimmed" size="xs">
+                    Tracks must end up in{' '}
+                    <Text component="span" size="xs" style={{ fontFamily: 'monospace' }}>
+                        {musicRootFromExtractPath(webExtractPath)}
+                    </Text>
+                    . If your unzipper added an extra folder, move the music folder here.
+                </Text>
+            )}
+        </Stack>
+    );
+
     // The one thing the settings modal must not be allowed to hide: a setting that
     // isn't set yet, with the button dead because of it. Shown on the screen, next
     // to the control it sends you to.
     const blockedReason =
         !isElectron() && includeRekordboxXml && webExtractPath.trim().length === 0
-            ? "Set the folder you'll extract into, under the cog."
+            ? `Type the folder ${includeTracks ? "you'll extract into" : 'your tracks are in'} first. Rekordbox finds the tracks by it.`
             : isElectron() && includeSeratoCrates && !seratoFolder
               ? 'Choose your _Serato_ folder under the cog to write crates.'
               : null;
@@ -1184,7 +1242,7 @@ export const SyncDownload = () => {
                     onClick={handleDownload}
                     size="md"
                     tooltip={{
-                        label: downloadButtonTooltip,
+                        label: blockedReason ?? downloadButtonTooltip,
                         multiline: true,
                         openDelay: 300,
                         w: 300,
@@ -1235,6 +1293,8 @@ export const SyncDownload = () => {
                     </Badge>
                 )}
             </Group>
+
+            {askExtractPath && extractPathField}
 
             {blockedReason && (
                 <Text c="yellow" size="xs">
@@ -1621,51 +1681,7 @@ export const SyncDownload = () => {
                     />
                 )}
 
-                {/* Where the tracks will end up (web only): the browser can't tell us
-                    this, so the Rekordbox XML's track locations depend on the user
-                    telling us where the audio is (or will be). */}
-                {!isElectron() && includeRekordboxXml && (
-                    <Stack gap="xs">
-                        <TextInput
-                            description={
-                                includeTracks
-                                    ? 'The zip holds a single music folder; extract it here so that folder sits directly inside.'
-                                    : 'Must match where the audio actually is, or Rekordbox won’t find it.'
-                            }
-                            label={
-                                includeTracks
-                                    ? "Folder you'll extract music.zip into"
-                                    : 'Folder your tracks are in'
-                            }
-                            onChange={(e) => handleWebExtractPathChange(e.currentTarget.value)}
-                            placeholder={
-                                includeTracks
-                                    ? 'e.g. /Users/you/Desktop or C:\\Users\\you\\Desktop'
-                                    : 'e.g. /Users/you/Music or C:\\Users\\you\\Music'
-                            }
-                            value={webExtractPath}
-                        />
-                        {/* The `music` segment is added for the user, so show the result:
-                            it's the only way to catch an unzipper that added a wrapper
-                            folder of its own (macOS Archive Utility does this for a
-                            multi-entry zip; Windows' Extract All always does) before the
-                            XML is built against a path that doesn't exist. */}
-                        {includeTracks && webExtractPath.trim().length > 0 && (
-                            <Text c="dimmed" size="xs">
-                                Tracks must end up in{' '}
-                                <Text
-                                    component="span"
-                                    size="xs"
-                                    style={{ fontFamily: 'monospace' }}
-                                >
-                                    {musicRootFromExtractPath(webExtractPath)}
-                                </Text>
-                                . If your unzipper added an extra folder, move the music folder
-                                here.
-                            </Text>
-                        )}
-                    </Stack>
-                )}
+                {extractPathField}
             </SyncSettingsModal>
 
             <Modal
