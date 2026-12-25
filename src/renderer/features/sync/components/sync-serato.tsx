@@ -1,5 +1,5 @@
 import isElectron from 'is-electron';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -15,6 +15,7 @@ import {
     SyncSummary,
     useSelection,
 } from '/@/renderer/features/sync/components/shared';
+import { useKeptAttempt, useKeptState } from '/@/renderer/features/sync/store/kept-state';
 import { startSeratoUpload } from '/@/renderer/features/sync/store/upload-run-store';
 import {
     useCurrentServerWithCredential,
@@ -57,22 +58,24 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
     const { t } = useTranslation();
     const currentServer = useCurrentServerWithCredential();
 
-    const [localStep, setLocalStep] = useState<PreRunStep>('idle');
+    const [localStep, setLocalStep] = useKeptState<PreRunStep>('upload.serato.step', 'idle');
     // Persisted, so the folder found once is still there next session -- and is the
     // same value Download's crate writer uses.
     const seratoFolder = useSeratoFolder();
     const setSeratoFolder = useSetSeratoFolder();
-    const [crates, setCrates] = useState<CratePreview[]>([]);
+    const [crates, setCrates] = useKeptState<CratePreview[]>('upload.serato.crates', []);
     const {
         selectAll,
         selected: selectedCrates,
         selectNone,
         setSelected: setSelectedCrates,
         toggle: handleToggleCrate,
-    } = useSelection();
-    const [cratesOnly, setCratesOnly] = useState(false);
-    const [localError, setLocalError] = useState<null | string>(null);
+    } = useSelection('upload.serato.selected');
+    const [cratesOnly, setCratesOnly] = useKeptState('upload.serato.cratesOnly', false);
+    const [localError, setLocalError] = useKeptState<null | string>('upload.serato.error', null);
     const [settingsOpened, settingsHandlers] = useDisclosure(false);
+
+    const reading = useKeptAttempt('upload.serato.read');
 
     const step = localStep;
     const error = localError;
@@ -83,11 +86,13 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
             setSeratoFolder(folder);
             setLocalStep('parsing');
             setLocalError(null);
+            const wanted = reading.begin();
             try {
                 const previews: CratePreview[] = await ipc.invoke(
                     'sync:parse-serato-crates',
                     folder,
                 );
+                if (!wanted()) return;
                 if (previews.length === 0) {
                     setLocalError(
                         'No crates with tracks in them were found in that Serato library.',
@@ -99,11 +104,12 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
                 selectAll(previews.map(crateKey));
                 setLocalStep('preview');
             } catch (err: any) {
+                if (!wanted()) return;
                 setLocalError(err?.message || 'Failed to read the Serato library');
                 setLocalStep('idle');
             }
         },
-        [selectAll, setSeratoFolder],
+        [reading, selectAll, setCrates, setLocalError, setLocalStep, setSeratoFolder],
     );
 
     // Offer the standard location straight away. Nearly every Serato user has their
@@ -139,7 +145,7 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
         } catch (err: any) {
             setLocalError(err?.message || 'Failed to open that folder');
         }
-    }, [setSeratoFolder]);
+    }, [setLocalError, setSeratoFolder]);
 
     const handleReadLibrary = useCallback(async () => {
         if (seratoFolder) await parseFolder(seratoFolder);
@@ -160,15 +166,16 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
             },
             currentServer,
         );
-    }, [crates, cratesOnly, currentServer, selectedCrates, seratoFolder]);
+    }, [crates, cratesOnly, currentServer, selectedCrates, seratoFolder, setLocalError]);
 
     const handleReset = useCallback(() => {
+        reading.cancel();
         setLocalStep('idle');
         setCrates([]);
         setSelectedCrates(new Set());
         setLocalError(null);
         setCratesOnly(false);
-    }, [setSelectedCrates]);
+    }, [reading, setCrates, setCratesOnly, setLocalError, setLocalStep, setSelectedCrates]);
 
     // A track can sit in several crates; count it once, the way the upload will.
     const totalSelectedTracks = new Set(
@@ -268,6 +275,7 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
         return (
             <SyncLoading
                 label={t('page.sync.serato.parsing', { defaultValue: 'Reading your crates...' })}
+                onCancel={handleReset}
             />
         );
     }

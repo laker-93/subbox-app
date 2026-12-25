@@ -8,6 +8,7 @@ import {
     type ImportProgress,
     type MissingTrack,
 } from '/@/renderer/features/sync/components/shared';
+import { forgetKept } from '/@/renderer/features/sync/store/kept-state';
 import {
     createUploadJob,
     openUploadJob,
@@ -515,7 +516,11 @@ const beginJob = async (
         }
     }
     update(token, { uploadId });
-    if (uploadId) openUploadJob(uploadId);
+    if (uploadId) {
+        openUploadJob(uploadId);
+        // The preview it came from is finished with: Back from the page is a fresh start.
+        forgetKept(run.serverId, 'upload.');
+    }
     return { reporter: transferReporter(uploadId), token };
 };
 

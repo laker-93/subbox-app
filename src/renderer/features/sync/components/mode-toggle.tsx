@@ -4,6 +4,7 @@ import styles from './mode-toggle.module.css';
 
 import { UploadIndicator } from '/@/renderer/features/sync/components/upload-job/upload-indicator';
 import { useDownloadRunActive } from '/@/renderer/features/sync/store/download-run-store';
+import { useDownloadStep } from '/@/renderer/features/sync/store/kept-state';
 import { useUploadRunActive } from '/@/renderer/features/sync/store/upload-run-store';
 import { AppMenu } from '/@/renderer/features/titlebar/components/app-menu';
 import { useAppMode, useAppStoreActions } from '/@/renderer/store';
@@ -26,7 +27,10 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
     // An upload keeps going while the user is in the library; this is how they can
     // tell without opening Sync.
     const uploadRunning = useUploadRunActive();
-    const downloadRunning = useDownloadRunActive();
+    const [downloadStep] = useDownloadStep();
+    const planning = downloadStep === 'planning';
+    // The web player's download is one browser file, with no run of its own.
+    const downloadRunning = useDownloadRunActive() || downloadStep === 'downloading';
 
     return (
         <div className={styles.modeToggleBar}>
@@ -82,10 +86,15 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
                                                     defaultValue:
                                                         'A download is running. Open Sync to see how it is getting on.',
                                                 })
-                                              : t('page.modeToggle.syncTooltip', {
-                                                    defaultValue:
-                                                        'Move music between your DJ software and Sub-box. Upload tracks from Rekordbox or Serato, or download playlists back out as a Rekordbox XML or Serato crates.',
-                                                })
+                                              : planning
+                                                ? t('page.modeToggle.syncPlanningTooltip', {
+                                                      defaultValue:
+                                                          'Your download preview is being prepared. Open Sync to see it.',
+                                                  })
+                                                : t('page.modeToggle.syncTooltip', {
+                                                      defaultValue:
+                                                          'Move music between your DJ software and Sub-box. Upload tracks from Rekordbox or Serato, or download playlists back out as a Rekordbox XML or Serato crates.',
+                                                  })
                                     }
                                     multiline
                                     openDelay={300}
@@ -98,7 +107,7 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
                                             gap: 4,
                                         }}
                                     >
-                                        {(uploadRunning || downloadRunning) && (
+                                        {(uploadRunning || downloadRunning || planning) && (
                                             <Spinner size={10} />
                                         )}
                                         {t('page.sidebar.sync', {

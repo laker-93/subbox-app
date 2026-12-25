@@ -16,6 +16,7 @@ import {
     SyncSummary,
     useSelection,
 } from '/@/renderer/features/sync/components/shared';
+import { useKeptAttempt, useKeptState } from '/@/renderer/features/sync/store/kept-state';
 import { startRekordboxUpload } from '/@/renderer/features/sync/store/upload-run-store';
 import {
     useCurrentServerWithCredential,
@@ -96,24 +97,32 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
     const currentServer = useCurrentServerWithCredential();
     const [settingsOpened, settingsHandlers] = useDisclosure(false);
 
-    const [localStep, setLocalStep] = useState<PreRunStep>('idle');
-    const [xmlPath, setXmlPath] = useState<null | string>(null);
+    const [localStep, setLocalStep] = useKeptState<PreRunStep>('upload.rekordbox.step', 'idle');
+    const [xmlPath, setXmlPath] = useKeptState<null | string>('upload.rekordbox.xmlPath', null);
     // Where the XML came from: the user's library (built from master.db) or a file they picked.
-    const [source, setSource] = useState<'library' | 'xml'>('xml');
+    const [source, setSource] = useKeptState<'library' | 'xml'>('upload.rekordbox.source', 'xml');
     const [libraryStatus, setLibraryStatus] = useState<LibraryStatus | null>(null);
-    const [readNotes, setReadNotes] = useState<LibraryReadNotes | null>(null);
+    const [readNotes, setReadNotes] = useKeptState<LibraryReadNotes | null>(
+        'upload.rekordbox.readNotes',
+        null,
+    );
     const pickedLibraryFolder = useRekordboxLibraryFolder();
     const setPickedLibraryFolder = useSetRekordboxLibraryFolder();
-    const [playlists, setPlaylists] = useState<PlaylistPreview[]>([]);
+    const [playlists, setPlaylists] = useKeptState<PlaylistPreview[]>(
+        'upload.rekordbox.playlists',
+        [],
+    );
     const {
         selectAll,
         selected: selectedPlaylists,
         selectNone: handleSelectNone,
         setSelected: setSelectedPlaylists,
         toggle: handleTogglePlaylist,
-    } = useSelection();
-    const [metadataOnly, setMetadataOnly] = useState(false);
-    const [localError, setLocalError] = useState<null | string>(null);
+    } = useSelection('upload.rekordbox.selected');
+    const [metadataOnly, setMetadataOnly] = useKeptState('upload.rekordbox.metadataOnly', false);
+    const [localError, setLocalError] = useKeptState<null | string>('upload.rekordbox.error', null);
+
+    const reading = useKeptAttempt('upload.rekordbox.read');
 
     const step = localStep;
     const error = localError;
@@ -158,12 +167,14 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
         setLocalStep('parsing');
         setLocalError(null);
         setSource('library');
+        const wanted = reading.begin();
         try {
             const read: LibraryReadNotes & { previews: PlaylistPreview[]; xmlPath: string } =
                 await ipc.invoke('sync:read-rekordbox-library', {
                     ...pymixArgs,
                     libraryDir: libraryStatus.path,
                 });
+            if (!wanted()) return;
             setXmlPath(read.xmlPath);
             setPlaylists(read.previews);
             setReadNotes({
@@ -174,6 +185,7 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             selectAll(read.previews.map((p) => playlistKey(p)));
             setLocalStep('preview');
         } catch (err: any) {
+            if (!wanted()) return;
             const { code, text } = libraryError(
                 String(err?.message || '').replace(
                     /^Error invoking remote method '[^']+': (Error: )?/,
@@ -207,10 +219,11 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                 ),
             );
         }
-    }, [setPickedLibraryFolder]);
+    }, [setLocalError, setPickedLibraryFolder]);
 
     const handleSelectXml = useCallback(async () => {
         if (!ipc) return;
+        let wanted = () => true;
         try {
             const filePath = await ipc.invoke('open-file-selector', {
                 filters: [{ extensions: ['xml'], name: 'Rekordbox XML' }],
@@ -224,15 +237,18 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             setReadNotes(null);
             setLocalStep('parsing');
             setLocalError(null);
+            wanted = reading.begin();
 
             const previews: PlaylistPreview[] = await ipc.invoke(
                 'sync:parse-rekordbox-xml',
                 filePath,
             );
+            if (!wanted()) return;
             setPlaylists(previews);
             selectAll(previews.map((p) => playlistKey(p)));
             setLocalStep('preview');
         } catch (err: any) {
+            if (!wanted()) return;
             // Main-process extractPlaylists() throws 'Invalid root node' / 'Invalid
             // track' / 'Invalid trackReference' for anything that isn't a real
             // Rekordbox collection XML (wrong schema, truncated/corrupt, or a
@@ -247,7 +263,16 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             );
             setLocalStep('idle');
         }
-    }, [selectAll]);
+    }, [
+        reading,
+        selectAll,
+        setLocalError,
+        setLocalStep,
+        setPlaylists,
+        setReadNotes,
+        setSource,
+        setXmlPath,
+    ]);
 
     const handleSelectAll = useCallback(
         () => selectAll(playlists.map((p) => playlistKey(p))),
@@ -278,9 +303,18 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
             },
             currentServer,
         );
-    }, [currentServer, libraryStatus?.path, metadataOnly, playlists, selectedPlaylists, xmlPath]);
+    }, [
+        currentServer,
+        libraryStatus?.path,
+        metadataOnly,
+        playlists,
+        selectedPlaylists,
+        setLocalError,
+        xmlPath,
+    ]);
 
     const handleReset = useCallback(() => {
+        reading.cancel();
         setLocalStep('idle');
         setXmlPath(null);
         setReadNotes(null);
@@ -288,7 +322,16 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
         setSelectedPlaylists(new Set());
         setLocalError(null);
         setMetadataOnly(false);
-    }, [setSelectedPlaylists]);
+    }, [
+        reading,
+        setLocalError,
+        setLocalStep,
+        setMetadataOnly,
+        setPlaylists,
+        setReadNotes,
+        setSelectedPlaylists,
+        setXmlPath,
+    ]);
 
     // Dedup across selected playlists by track key (same scheme as the upload-time
     // trackMap in main), since a track shared by multiple playlists must only count once.
@@ -436,6 +479,7 @@ export const SyncRekordbox = ({ formatControl }: SyncRekordboxProps) => {
                               defaultValue: 'Parsing Rekordbox XML...',
                           })
                 }
+                onCancel={handleReset}
             />
         );
     }

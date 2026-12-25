@@ -46,6 +46,12 @@ import {
     useDownloadRun,
 } from '/@/renderer/features/sync/store/download-run-store';
 import {
+    type DownloadStep,
+    useDownloadStep,
+    useKeptAttempt,
+    useKeptState,
+} from '/@/renderer/features/sync/store/kept-state';
+import {
     type LibraryFormat,
     useCurrentServerId,
     useCurrentServerWithCredential,
@@ -138,8 +144,6 @@ interface DriveCheck {
 
 type MissingTrack = SyncPlanResponse['tracks']['missing'][number];
 
-type Step = 'done' | 'downloading' | 'planning' | 'preview' | 'select';
-
 const DOWNLOAD_PHASE_LABELS: Record<DownloadProgress['phase'], string> = {
     collect: 'Gathering your playlists...',
     manifest: 'Listing the tracks to download...',
@@ -205,50 +209,59 @@ export const SyncDownload = () => {
     const serverId = useCurrentServerId();
     const server = useCurrentServerWithCredential();
 
-    const [step, setStep] = useState<Step>('select');
+    // What comes before a run is kept too, so leaving this screen loses nothing (#331).
+    const [step, setStep] = useDownloadStep();
     const {
         selectAll,
-        selected: selectedPlaylists,
+        selected: tickedPlaylists,
         selectNone: handleSelectNone,
         toggle: handleTogglePlaylist,
-    } = useSelection();
-    const [plan, setPlan] = useState<null | SyncPlanResponse>(null);
-    const [error, setError] = useState<null | string>(null);
+    } = useSelection('download.selected');
+    const planning = useKeptAttempt('download.plan');
+    const [plan, setPlan] = useKeptState<null | SyncPlanResponse>('download.plan', null);
+    const [error, setError] = useKeptState<null | string>('download.error', null);
     // No 'conflicts' tab: pymix initialises tracks.conflicts as an empty list and
     // never appends to it, so it could only ever render "No conflicts found."
-    const [activeTab, setActiveTab] = useState<'drive' | 'existing' | 'metadata' | 'missing'>(
+    const [activeTab, setActiveTab] = useKeptState<'drive' | 'existing' | 'metadata' | 'missing'>(
+        'download.activeTab',
         'missing',
     );
     // A drive to compare the playlists with as well (#314), chosen per visit: it is
     // whichever USB is plugged in today, not a setting. Desktop only.
-    const [drivePath, setDrivePath] = useState<null | string>(null);
-    const [driveCheck, setDriveCheck] = useState<DriveCheck | null>(null);
+    const [drivePath, setDrivePath] = useKeptState<null | string>('download.drivePath', null);
+    const [driveCheck, setDriveCheck] = useKeptState<DriveCheck | null>(
+        'download.driveCheck',
+        null,
+    );
     // The drive's tracks, kept for the replans a format change or "Download anyway"
     // triggers, so they don't walk the whole drive again. Dropped on Back.
     const driveScan = useRef<null | { path: string; tracks: LocalTrack[] }>(null);
-    const [downloadResult, setDownloadResult] = useState<null | {
+    const [downloadResult, setDownloadResult] = useKeptState<null | {
         musicPath?: string;
         tracksExported: number;
         tracksInPlace?: number;
         warnings?: string;
         xmlPath?: string;
-    }>(null);
+    }>('download.downloadResult', null);
     // Free space where tracks land, so the preview can say a download won't fit
     // before it starts. Desktop only; null when unknown.
     const [freeSpace, setFreeSpace] = useState<null | number>(null);
     // How many of the plan's tracks were found where the user uploaded them from,
     // and whether the plan was made counting them (#214).
-    const [plannedInPlace, setPlannedInPlace] = useState<null | {
+    const [plannedInPlace, setPlannedInPlace] = useKeptState<null | {
         count: number;
         ignoreRoot: boolean;
         libraryRoot: LibraryRootStatus | null;
         // Of `count`, those found only by name at a new place under the root (#222).
         moved: number;
         used: boolean;
-    }>(null);
+    }>('download.plannedInPlace', null);
     // "Download anyway": the user chose to go ahead without an unavailable library
     // root, so the tracks it would have covered download as before (#220).
-    const [ignoreLibraryRoot, setIgnoreLibraryRoot] = useState(false);
+    const [ignoreLibraryRoot, setIgnoreLibraryRoot] = useKeptState(
+        'download.ignoreLibraryRoot',
+        false,
+    );
     // Which format this export is for. Remembered across sessions, per direction,
     // so a DJ is never asked twice for something that is close to an identity
     // property. Falls back to Rekordbox only if the store somehow holds nothing.
@@ -263,7 +276,10 @@ export const SyncDownload = () => {
     // The §2.4 exception: the radio makes XML and crates exclusive, but writing
     // both in one pass is a real capability and nothing here should lose it. A
     // checkbox for the exception, a radio for the decision.
-    const [alsoWriteSeratoCrates, setAlsoWriteSeratoCrates] = useState(false);
+    const [alsoWriteSeratoCrates, setAlsoWriteSeratoCrates] = useKeptState(
+        'download.alsoWriteSeratoCrates',
+        false,
+    );
     // The folder, the picker, the write and its result. The folder itself is one
     // persisted setting, so the user browses for their _Serato_ library once.
     const {
@@ -277,7 +293,7 @@ export const SyncDownload = () => {
     // playlist file, or the playlist file on its own. "I already have these tracks,
     // just give me the XML" is a common enough workflow to stay on the primary
     // column rather than move into an options disclosure.
-    const [includeTracks, setIncludeTracks] = useState(true);
+    const [includeTracks, setIncludeTracks] = useKeptState('download.includeTracks', true);
 
     // The two flags the rest of this component still works in. Derived rather than
     // stored: they are two views of one question now, and keeping them as separate
@@ -393,7 +409,7 @@ export const SyncDownload = () => {
         if (!ipc) return;
         const selected = (await ipc.invoke('sync:select-external-drive')) as null | string;
         if (selected) setDrivePath(selected);
-    }, []);
+    }, [setDrivePath]);
 
     const scanDrive = useCallback(async (dir: string): Promise<LocalTrack[]> => {
         if (driveScan.current?.path === dir) return driveScan.current.tracks;
@@ -422,6 +438,12 @@ export const SyncDownload = () => {
         [playlistQuery.data?.items],
     );
 
+    // A selection is kept while the user is in the library, where a playlist can be deleted.
+    const selectedPlaylists = useMemo(
+        () => new Set(playlists.map((p) => p.id).filter((id) => tickedPlaylists.has(id))),
+        [playlists, tickedPlaylists],
+    );
+
     const handleSelectAll = useCallback(
         () => selectAll(playlists.map((p) => p.id)),
         [playlists, selectAll],
@@ -432,6 +454,7 @@ export const SyncDownload = () => {
 
         setStep('planning');
         setError(null);
+        const wanted = planning.begin();
 
         const planAgainst = (localTracks: LocalTrack[], includeMetadata: boolean) =>
             PymixController.syncPlan({
@@ -475,6 +498,7 @@ export const SyncDownload = () => {
                 planAgainst(localTracks, true),
                 drivePlan,
             ]);
+            if (!wanted()) return;
             if (driveResult && 'err' in driveResult) {
                 throw new Error(
                     `Couldn't check the drive: ${driveResult.err?.message || driveResult.err}`,
@@ -501,6 +525,7 @@ export const SyncDownload = () => {
             });
             setStep('preview');
         } catch (err: any) {
+            if (!wanted()) return;
             setError(err?.message || 'Failed to get sync plan');
             setStep('select');
         }
@@ -509,8 +534,14 @@ export const SyncDownload = () => {
         getInPlaceTracks,
         getLocalTracks,
         ignoreLibraryRoot,
+        planning,
         scanDrive,
         selectedPlaylists,
+        setDriveCheck,
+        setError,
+        setPlan,
+        setPlannedInPlace,
+        setStep,
         useTracksInPlace,
     ]);
 
@@ -561,6 +592,7 @@ export const SyncDownload = () => {
     }, [handleGetPlan, rootUnavailable, settingsOpened, settingsWereOpen, step]);
 
     const handleBack = useCallback(() => {
+        planning.cancel();
         setStep('select');
         setPlan(null);
         setDriveCheck(null);
@@ -573,7 +605,18 @@ export const SyncDownload = () => {
         setDownloadResult(null);
         resetSeratoResult();
         clearDownloadRun();
-    }, [resetSeratoResult]);
+    }, [
+        planning,
+        resetSeratoResult,
+        setActiveTab,
+        setDownloadResult,
+        setDriveCheck,
+        setError,
+        setIgnoreLibraryRoot,
+        setPlan,
+        setPlannedInPlace,
+        setStep,
+    ]);
 
     /** This screen's crate write: its own "should I" rule, its own playlist ids. */
     const writeSeratoCrates = useCallback(
@@ -592,7 +635,7 @@ export const SyncDownload = () => {
         setError(runError);
         setStep(plan ? 'preview' : 'select');
         clearDownloadRun();
-    }, [plan, runError]);
+    }, [plan, runError, setError, setStep]);
 
     useEffect(() => {
         if (step !== 'preview' || !isElectron() || !includeTracks) return;
@@ -721,6 +764,9 @@ export const SyncDownload = () => {
         server.fbToken,
         server.username,
         serverId,
+        setDownloadResult,
+        setError,
+        setStep,
         useTracksInPlace,
         webExtractPath,
         writeSeratoCrates,
@@ -730,7 +776,7 @@ export const SyncDownload = () => {
     // ── Select playlists ───────────────────────────────────────────────────
     // A run in the store outranks this screen's own step: coming back to Download
     // mid-run, or after it, shows the run rather than a fresh selection.
-    const view: Step =
+    const view: DownloadStep =
         downloadRun?.step === 'downloading'
             ? 'downloading'
             : downloadRun?.step === 'done'
@@ -868,7 +914,7 @@ export const SyncDownload = () => {
 
     // ── Planning (loading) ─────────────────────────────────────────────────
     if (view === 'planning') {
-        return <SyncLoading label="Generating sync plan..." />;
+        return <SyncLoading label="Generating sync plan..." onCancel={handleBack} />;
     }
 
     // ── Downloading ────────────────────────────────────────────────────────
