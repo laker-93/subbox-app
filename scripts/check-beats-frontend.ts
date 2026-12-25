@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as ort from 'onnxruntime-node';
 
-import { analyse, MODEL_SHA256 } from '../src/main/features/core/beats/frontend';
+import { analyse } from '../src/main/features/core/beats/frontend';
+import { MODEL_SHA256 } from '../src/shared/beats/model';
 
 // The beats front end (subbox-workspace#119) on real tracks, against reference beats from the
 // torch model on the worker's decode (the format of subbox-workspace-try trials/2026-12-04-ortnode
@@ -10,7 +11,7 @@ import { analyse, MODEL_SHA256 } from '../src/main/features/core/beats/frontend'
 // place of its own. One track in ~300 differs by a single beat whose logit sits on the threshold
 // (trials/2026-12-06-decode-parity), so the check allows that one.
 //
-// Usage: npx tsx scripts/check-beats-frontend.ts <tracks.json> [n=20] [ep=cpu]
+// Usage: npx tsx --import ./scripts/renderer-alias.mjs scripts/check-beats-frontend.ts <tracks.json> [n=20] [ep=cpu]
 // Needs models/beat-this-final0.onnx and the tracks on disk.
 
 async function main(): Promise<void> {

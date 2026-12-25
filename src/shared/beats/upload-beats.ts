@@ -15,11 +15,12 @@
 // server finds its beats now rather than when its deadline passes; a batch that can't be sent is
 // analysed on the server once its deadline passes, as every track was before.
 //
-// Kept free of electron imports (the pool and the HTTP call are injected) so
+// Shared by the desktop app (main/features/core/beats) and the web player
+// (renderer/features/beats). Free of electron and node imports (the pool and the HTTP call are injected) so
 // scripts/check-upload-beats.ts can drive it.
 import type { Features } from './features';
 import type { FileFacts } from './file-facts';
-import type { BeatsOutcome } from './pool';
+import type { BeatsOutcome } from './result';
 
 export interface Analyser {
     ep: null | string;

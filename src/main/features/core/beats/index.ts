@@ -6,7 +6,7 @@
 //   frontend.ts      decode -> log-mel -> Beat This! -> beats/downbeats (a port of pymix's beats.py)
 //   worker.ts        the utilityProcess that holds an ONNX session
 //   pool.ts          the workers, one queue, WebGPU falling back to CPU
-//   upload-beats.ts  an upload's run: intent, analysis, batches to pymix
+//   shared/beats/upload-beats.ts  an upload's run: intent, analysis, batches to pymix
 //
 // Where it runs: Apple Silicon and Windows try WebGPU, then the CPU. Linux uses the CPU (the Linux
 // onnxruntime-node build has no WebGPU). Intel Macs have no onnxruntime-node binary since 1.24, so
@@ -22,7 +22,6 @@ import { FRONTEND, MODEL, MODEL_SHA256 } from './analyser';
 import { probeFacts } from './file-facts';
 import { BeatsPool, Fork } from './pool';
 import { trackBeatsRun } from './progress';
-import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from './upload-beats';
 
 import { withNetworkRetry } from '/@/main/features/core/sync/network-retry';
 import {
@@ -31,6 +30,7 @@ import {
     PymixAuth,
     withPymixAuth,
 } from '/@/main/features/core/sync/pymix-auth';
+import { BeatsTrack, runUploadBeats, UploadBeatsSummary } from '/@/shared/beats/upload-beats';
 
 // The version ffmpeg-static 5.2.0 ships; recorded with the beats, not checked.
 const FFMPEG_VERSION = '6.0';

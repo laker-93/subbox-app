@@ -1,4 +1,4 @@
-import type { GridAnchorWire } from '/@/main/features/core/beats/upload-beats';
+import type { GridAnchorWire } from '/@/shared/beats/upload-beats';
 
 import { DOMParser } from '@xmldom/xmldom';
 import * as fs from 'fs';

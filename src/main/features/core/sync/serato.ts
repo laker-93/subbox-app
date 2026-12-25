@@ -6,7 +6,6 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { startUploadBeats } from '/@/main/features/core/beats';
-import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { cachedPathsBySubboxId, getLibraryRoot, getMusicPath } from '/@/main/features/core/sync';
 import { withRootRelativePath } from '/@/main/features/core/sync/library-root';
 import { findWhollyStaged, runMapMeta } from '/@/main/features/core/sync/map-meta';
@@ -57,6 +56,7 @@ import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
 import { nameUploadTracks } from '/@/main/features/core/sync/upload-jobs';
 import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
+import { BeatsTrack } from '/@/shared/beats/upload-beats';
 
 // ── Serato import ───────────────────────────────────────────────────────────
 //

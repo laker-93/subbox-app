@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-import type { BeatsOutcome } from '../src/main/features/core/beats/pool';
+import type { BeatsOutcome } from '../src/shared/beats/result';
 
-import { parseFfmpegBanner } from '../src/main/features/core/beats/file-facts';
-import { runUploadBeats } from '../src/main/features/core/beats/upload-beats';
+import { parseFfmpegBanner } from '../src/shared/beats/file-facts';
+import { runUploadBeats } from '../src/shared/beats/upload-beats';
 
 // An upload's beats run (subbox-workspace#119) against a fake pool and a fake pymix: the intent
 // goes first, each result goes as soon as no call is out (batched up to 25 while one is), and an

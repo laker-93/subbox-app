@@ -1,3 +1,5 @@
+import type { BeatsOutcome } from '/@/shared/beats/result';
+
 // A pool of Beat This! workers (./worker.ts) fed from one queue (subbox-workspace#119).
 //
 // Sized by the load test (subbox-workspace-try trials, 2026-12-07, M2 Pro next to a 40 Mbit/s
@@ -6,10 +8,7 @@
 // 8 GB machine, where each ~520 MB worker counts.
 //
 // Kept free of electron imports (the fork is injected) so scripts/check-beats-pool.ts can drive it.
-import type { BeatsResult } from './frontend';
 import type { ExecutionProvider, WorkerReply, WorkerRequest } from './protocol';
-
-export type BeatsOutcome = (BeatsResult & { ok: true }) | { error: string; ok: false };
 
 export type Fork = (slot: number) => WorkerHandle;
 
