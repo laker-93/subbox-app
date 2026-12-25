@@ -269,19 +269,3 @@ if (isElectron()) {
         refreshUploadJobs(uploadId),
     );
 }
-
-/**
- * What the grid checks did for one import, naming only what happened: "19 fixed · 10 to
- * check · 2 new grids", "8 new grids", or "grids right" when nothing needed changing.
- */
-export const gridSummary = (grids: UploadJob['stages']['grids']): string => {
-    const n = (count: null | number | undefined, one: string, many = `${one}s`) =>
-        count ? `${count} ${count === 1 ? one : many}` : null;
-    const parts = [
-        grids.fixed ? `${grids.fixed} fixed` : null,
-        grids.to_check ? `${grids.to_check} to check` : null,
-        n(grids.added, 'new grid'),
-        grids.not_checked ? `${grids.not_checked} not checked` : null,
-    ].filter(Boolean);
-    return parts.length ? parts.join(' · ') : 'grids right';
-};
