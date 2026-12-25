@@ -4,6 +4,7 @@ import { createWithEqualityFn } from 'zustand/traditional';
 import { fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
 import { isUploadForbidden, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { startWebBeats, type WebBeatsRun } from '/@/renderer/features/beats/web-beats';
 import {
     createUploadJob,
     nameUploadJobTracks,
@@ -135,11 +136,15 @@ const newId = () =>
  * Name every file's subbox_id to the job, with its path under watch/, before it is sent.
  * Desktop: the main process reads the file's own SUBBOX_ID (or makes one) and starts finding
  * the beats too (subbox-workspace#119). Web: fresh ids; a file already tagged keeps its own
- * tag when staged, so that one isn't counted on the page.
+ * tag when staged, so that one isn't counted on the page. Returns the ids given here.
  */
-const nameFiles = async (files: DroppedFile[], batch: string, uploadId: null | string) => {
+const nameFiles = async (
+    files: DroppedFile[],
+    batch: string,
+    uploadId: null | string,
+): Promise<Map<DroppedFile, string> | null> => {
     const server = useAuthStore.getState().currentServer;
-    if (!uploadId || !server) return;
+    if (!uploadId || !server) return null;
     if (ipc && webUtils) {
         try {
             const local = files
@@ -157,16 +162,21 @@ const nameFiles = async (files: DroppedFile[], batch: string, uploadId: null | s
                     username: server.username,
                 });
                 console.log('[drop-upload] named:', res ?? 'none');
-                if (local.length === files.length) return;
+                if (local.length === files.length) return null;
             }
         } catch (err) {
             console.warn('[drop-upload] the app could not name the files; naming them here', err);
         }
     }
+    const ids = new Map(files.map((f) => [f, newId()]));
     await nameUploadJobTracks(
         uploadId,
-        files.map((f) => ({ subbox_id: newId(), watch_path: `${batch}/${f.relativePath}` })),
+        files.map((f) => ({
+            subbox_id: ids.get(f) as string,
+            watch_path: `${batch}/${f.relativePath}`,
+        })),
     );
+    return ids;
 };
 
 const label = (files: DroppedFile[]) => {
@@ -267,7 +277,13 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         //    skips those.
         const batch = `subbox-drop-${new Date().toISOString().replace(/[:.]/g, '-')}`;
         // Before the upload, so pymix knows the ids before it stages the files.
-        await nameFiles(files, batch, uploadId);
+        const ids = await nameFiles(files, batch, uploadId);
+        // In the web player this browser finds the beats itself, where it can, while the files
+        // are sent (pymix#430). Never awaited: the upload doesn't depend on it.
+        let beats: null | WebBeatsRun = null;
+        if (ipcless && ids) {
+            beats = startWebBeats([...ids].map(([f, subboxId]) => ({ file: f.file, subboxId })));
+        }
         patch({ phase: 'uploading' });
         const loaded = new Map<DroppedFile, number>();
         const uploadedFiles: DroppedFile[] = [];
@@ -327,6 +343,10 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
         });
 
         if (ipcless) window.removeEventListener('beforeunload', warnBeforeUnload);
+        if (beats && ids) {
+            const sentFiles = new Set(uploadedFiles);
+            beats.drop([...ids].filter(([f]) => !sentFiles.has(f)).map(([, id]) => id));
+        }
 
         const sent = {
             bytes_sent: Array.from(loaded.values()).reduce((a, b) => a + b, 0),

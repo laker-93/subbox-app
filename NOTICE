@@ -55,6 +55,26 @@ the Subbox repository:
 Unmodified upstream Feishin code retains the copyright of its original authors.
 
 
+THIRD-PARTY COMPONENTS IN THE WEB PLAYER
+----------------------------------------
+
+The web player's image serves these files, which a browser loads only while it
+finds an upload's beats:
+
+  * ffmpeg-core (FFmpeg n5.1.4 and the libraries it is built with, compiled to
+    WebAssembly by the ffmpeg.wasm project), unmodified, as published in the npm
+    package @ffmpeg/core 0.12.10. GPL-2.0-or-later.
+    Source: https://github.com/ffmpegwasm/ffmpeg.wasm (its Dockerfile names the
+    version of FFmpeg and of every library) and https://github.com/FFmpeg/FFmpeg
+
+  * ONNX Runtime Web 1.31.1. Copyright (c) Microsoft Corporation. MIT.
+    Source: https://github.com/microsoft/onnxruntime
+
+  * Beat This! "final0", exported to ONNX. Copyright (c) Institute of
+    Computational Perception, JKU Linz. MIT.
+    Source: https://github.com/CPJKU/beat_this
+
+
 TRADEMARKS
 ----------
 

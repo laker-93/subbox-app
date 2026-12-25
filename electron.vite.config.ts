@@ -71,12 +71,19 @@ const config: UserConfig = {
         },
         plugins: [react(), ViteEjsPlugin({ web: false })],
         resolve: {
-            alias: {
-                '/@/i18n': resolve('src/i18n'),
-                '/@/remote': resolve('src/remote'),
-                '/@/renderer': resolve('src/renderer'),
-                '/@/shared': resolve('src/shared'),
-            },
+            // In order: the first match wins, so the stub comes before '/@/renderer'.
+            alias: [
+                // The web player's beats engine and its wasm files stay out of the desktop build,
+                // which finds beats in the main process.
+                {
+                    find: '/@/renderer/features/beats/engine',
+                    replacement: resolve('src/renderer/features/beats/engine.stub.ts'),
+                },
+                { find: '/@/i18n', replacement: resolve('src/i18n') },
+                { find: '/@/remote', replacement: resolve('src/remote') },
+                { find: '/@/renderer', replacement: resolve('src/renderer') },
+                { find: '/@/shared', replacement: resolve('src/shared') },
+            ],
         },
         server: {
             port: 4343,

@@ -266,6 +266,33 @@ async function main(): Promise<void> {
         assert.equal('grid' in byId['id-1'], false);
     }
 
+    // ── releaseAtOnce (the web player): a failed track goes back before the run ends ───
+    {
+        const calls: string[] = [];
+        const pool = okPool(new Set(['/m/0.mp3', '/m/3.mp3']));
+        const s = await runUploadBeats({
+            analyser: () => ANALYSER,
+            inFlight: 1,
+            pool,
+            post: async (route, body: any) => {
+                calls.push(
+                    `${route} ${(body.subbox_ids ?? body.tracks.map((t: any) => t.subbox_id)).join()}`,
+                );
+                return { accepted: true, stored: body.tracks?.length ?? 0 };
+            },
+            releaseAtOnce: true,
+            tracks: tracks(5),
+        });
+        assert.equal(s.failed, 2);
+        const released = calls.filter((c) => c.includes('release'));
+        assert.deepEqual(released, [
+            '/analysis/beats/release id-0',
+            '/analysis/beats/release id-3',
+        ]);
+        const last = calls.findIndex((c) => c.startsWith('/analysis/beats ') && c.endsWith('id-4'));
+        assert.ok(calls.indexOf(released[0]) < last);
+    }
+
     // ── ffmpeg's banner ───
     assert.deepEqual(
         parseFfmpegBanner(

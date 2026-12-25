@@ -976,6 +976,14 @@ axiosClient.interceptors.response.use(
     },
 );
 
+/**
+ * A POST whose failure keeps its HTTP status, which the client below drops: the beats run
+ * (shared/beats/upload-beats.ts, whose routes and bodies the desktop's main process shares) stops
+ * for good on a 404 from an older pymix.
+ */
+export const pymixPost = async (path: string, body: unknown, timeout = 60_000) =>
+    (await axiosClient.post(`${urlConfig.pymix}${path}`, body, { timeout })).data;
+
 export const pymixApiClient = (args: {
     baseUrl: string;
     responseType?: ResponseType;
