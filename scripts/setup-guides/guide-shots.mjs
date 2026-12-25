@@ -8,23 +8,25 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { _electron as electron } from 'playwright';
 
-const QA = '/Users/lukepurnell/workspace/feishin-qa';
-const { _electron: electron } = await import(`${QA}/node_modules/playwright/index.mjs`);
-const { performLogin } = await import(`${QA}/scripts/ui-snapshot-shared.mjs`);
+import { performLogin } from '../ui-snapshot-shared.mjs';
 
 const FORMAT = process.argv[2];
 const P = { 'quick-start': 'dz', rekordbox: 'rb', serato: 'se' }[FORMAT];
 const { APP, FIXTURE, OUT } = process.env;
-const XML = path.join(FIXTURE, 'rb/rekordbox.xml');
+const REKORDBOX = path.join(FIXTURE, 'rb/rekordbox');
 const SERATO = path.join(FIXTURE, 'serato/_Serato_');
 const FOLDER = path.join(FIXTURE, 'folder/Music');
-const credentials = { password: 'GuideShots2026pass', username: 'guide231026' };
+const credentials = {
+    password: process.env.GUIDE_PASSWORD || 'GuideShots2026pass',
+    username: process.env.GUIDE_USER || 'guide231026',
+};
 fs.mkdirSync(OUT, { recursive: true });
 
 // What a reader would see on their own machine instead of the fixture dir.
 const REWRITES = [
-    [XML, '/Users/you/Documents/rekordbox.xml'],
+    [REKORDBOX, '/Users/you/Library/Pioneer/rekordbox'],
     [SERATO, '/Users/you/Music/_Serato_'],
     [FOLDER, '/Users/you/Music/New Music'],
     [FIXTURE, '/Users/you'],
@@ -77,6 +79,10 @@ const unmark = () => page.evaluate(() => document.getElementById('guide-marks')?
 
 const shot = async (name, { clip, marks = [] } = {}) => {
     await tidy();
+    // These pages are public.
+    if ((await page.locator('body').innerText()).includes(os.homedir())) {
+        throw new Error(`${name}: a path from this computer is on the screen`);
+    }
     if (marks.length) await mark(marks);
     await page.screenshot({ clip, path: path.join(OUT, `${name}.png`) });
     await unmark();
@@ -96,23 +102,35 @@ const around = async (locator, { padX = 24, padY = 24 } = {}) => {
     };
 };
 
-const radioLabel = async (value) => {
-    const id = await page
-        .locator(`input[type="radio"][value="${value}"]`)
-        .first()
-        .getAttribute('id');
-    return page.locator(`label[for="${id}"]`);
-};
+const radioLabel = async (value) =>
+    page.locator(`input[type="radio"][value="${value}"] + label`).first();
 // Mantine re-ids a segmented control's radios when it re-renders, so find the label by text.
 const segmentLabel = async (name) => page.locator('label').filter({ hasText: name });
 
+// The finished import's own page: its heading down to the counts.
+const shotDone = async (name) => {
+    const heading = page.getByRole('heading', { name: /^(added to your library|done)$/i });
+    await heading.waitFor({ timeout: 600_000 });
+    await page.waitForTimeout(1000);
+    const top = await around(heading);
+    // Below the counts comes a line this shot has no room for.
+    const bottom = await around(page.getByTestId('upload-summary'), { padY: 6 });
+    await shot(name, {
+        clip: { height: bottom.y + bottom.height - top.y, width: 1280, x: 0, y: top.y },
+    });
+};
+
 const app = await electron.launch({
-    args: [APP, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'guide-'))}`],
+    args: [
+        APP,
+        `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'guide-'))}`,
+        ...(process.env.APP_ARGS?.split(' ') ?? []),
+    ],
     env: { ...process.env, DISABLE_AUTO_UPDATES: '1', NODE_ENV: 'development' },
 });
 await app.evaluate(async ({ dialog }, target) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] });
-}, { 'quick-start': FOLDER, rekordbox: XML, serato: SERATO }[FORMAT]);
+}, { 'quick-start': FOLDER, rekordbox: REKORDBOX, serato: SERATO }[FORMAT]);
 
 page = await app.firstWindow();
 await page.waitForLoadState('load');
@@ -157,9 +175,12 @@ const syncLabel = await radioLabel('sync');
 await syncLabel.click();
 
 if (FORMAT === 'quick-start') {
-    const watchTab = page.getByRole('button', { name: /^watch$/i }).first();
-    await watchTab.waitFor({ timeout: 30_000 });
-    await watchTab.click();
+    await page
+        .getByRole('button', { name: /^upload$/i })
+        .first()
+        .click();
+    const files = await segmentLabel(/^files$/i);
+    await files.click();
     await page.waitForTimeout(800);
     const dropzone = page.getByTestId('sync-dropzone');
     const dzBox = await dropzone.boundingBox();
@@ -169,7 +190,7 @@ if (FORMAT === 'quick-start') {
         x: 0,
         y: 0,
     };
-    await shot('dz-start', { clip: toDropzone, marks: [syncLabel, watchTab, dropzone] });
+    await shot('dz-start', { clip: toDropzone, marks: [syncLabel, files, dropzone] });
     // Choose Files' hidden input takes the same path through the upload as a drop.
     const drop = fs
         .readdirSync(FOLDER, { recursive: true })
@@ -178,17 +199,7 @@ if (FORMAT === 'quick-start') {
         .slice(0, 4)
         .map((f) => path.join(FOLDER, f));
     await page.getByTestId('sync-dropzone-files').setInputFiles(drop);
-    await page
-        .getByText(/added to your library/i)
-        .first()
-        .waitFor({ timeout: 600_000 });
-    await page.waitForTimeout(1000);
-    const status = page.getByTestId('sync-dropzone-status');
-    const top = await around(dropzone, { padX: 24, padY: 24 });
-    const bottom = await around(status, { padX: 24, padY: 24 });
-    await shot('dz-done', {
-        clip: { ...top, height: bottom.y + bottom.height - top.y },
-    });
+    await shotDone('dz-done');
     await (await radioLabel('library')).click();
     await page.waitForTimeout(3000);
     const tracks = page.getByText(/^tracks$/i).first();
@@ -222,33 +233,36 @@ await uploadTab.waitFor({ timeout: 30_000 });
 await uploadTab.click();
 await page.waitForTimeout(800);
 
-if (FORMAT === 'rekordbox') {
-    const rb = await segmentLabel(/^rekordbox$/i);
-    await rb.click();
-    await page.waitForTimeout(600);
-    const select = page.getByRole('button', { name: /select xml file/i });
-    await shot('rb-start', { marks: [syncLabel, rb, select] });
-    await select.first().click();
-} else {
-    const se = await segmentLabel(/^serato$/i);
-    await se.click();
-    await page.waitForTimeout(600);
-    await page.getByRole('button', { name: 'Settings' }).first().click();
-    const settings = page.getByRole('dialog');
-    await settings.waitFor();
-    const change = settings.getByRole('button').filter({ hasText: /serato folder/i });
-    await change.first().click();
-    await page.waitForTimeout(600);
-    await shot('se-settings', {
-        clip: await around(settings, { padX: 12, padY: 12 }),
-        marks: [change],
-    });
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(500);
-    const read = page.getByRole('button', { name: /read library/i });
-    await shot('se-start', { marks: [syncLabel, se, read] });
-    await read.first().click();
-}
+const source = await segmentLabel(new RegExp(`^${FORMAT}$`, 'i'));
+await source.click();
+await page.waitForTimeout(600);
+await page
+    .getByRole('button', { name: /^settings$/i })
+    .first()
+    .click();
+const settings = page.getByRole('dialog');
+await settings.waitFor();
+const change = settings.getByRole('button', {
+    name: { rekordbox: /rekordbox library/i, serato: /serato folder/i }[FORMAT],
+});
+await change.click();
+await page.waitForTimeout(1000);
+// The app starts on this Mac's own library. Never read that one: the fixture has to be the
+// path under this very button.
+const onFixture = (await settings.innerText())
+    .split(await change.innerText())
+    .at(-1)
+    .includes({ rekordbox: REKORDBOX, serato: SERATO }[FORMAT]);
+await shot(`${P}-settings`, {
+    clip: await around(settings, { padX: 12, padY: 12 }),
+    marks: [change],
+});
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+if (!onFixture) throw new Error(`${FORMAT}: the app is not on the fixture library`);
+const read = page.getByRole('button', { name: /read library/i });
+await shot(`${P}-start`, { marks: [syncLabel, source, read] });
+await read.first().click();
 
 await page
     .getByText(/preview changes/i)
@@ -257,12 +271,7 @@ await page
 const upload = page.getByRole('button', { name: /^upload$/i }).last();
 await shot(`${P}-preview`, { marks: [upload] });
 await upload.click();
-await page.waitForTimeout(2500);
-await shot(`${P}-uploading`, { clip: { height: 220, width: 640, x: 320, y: 290 } });
-const done = page.getByText(/upload complete|import complete/i).first();
-await done.waitFor({ timeout: 600_000 });
-await page.waitForTimeout(1000);
-await shot(`${P}-done`, { clip: { height: 300, width: 600, x: 340, y: 250 } });
+await shotDone(`${P}-done`);
 
 // Back to the library, open Gigs › Warm Up.
 await (await radioLabel('library')).click();
@@ -274,7 +283,10 @@ await page
     .catch(() => {});
 await page.waitForTimeout(1000);
 const warmUp = page.getByText(/^warm up$/i).first();
-await warmUp.click();
+await warmUp.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+await page.waitForTimeout(500);
+// Its left end: hovering puts a Play button over the rest.
+await warmUp.click({ position: { x: 8, y: 8 } });
 await page.waitForTimeout(4000);
 await shot(`${P}-playlist`, { clip: { height: 680, width: 1280, x: 0, y: 0 }, marks: [warmUp] });
 await app.close();

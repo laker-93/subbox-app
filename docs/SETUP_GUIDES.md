@@ -1,6 +1,6 @@
 # The setup guides
 
-Six step-by-step guides for new users: install the desktop app, sign in, and upload music. One per combination of Mac/Windows × starting point, plus a page that picks between them and an overview of Sub-box's main features. The starting points are a **quick start**, dragging a few tracks onto the Sync → Watch dropzone (no DJ software needed; it also covers watching a folder, as an optional extra), **Rekordbox** and **Serato**. The chooser puts the quick-start guides first, so nobody has to have a DJ library to hand before they can try Sub-box.
+Six step-by-step guides for new users: install the desktop app, sign in, and upload music. One per combination of Mac/Windows × starting point, plus a page that picks between them and an overview of Sub-box's main features. The starting points are a **quick start**, dragging a few tracks onto the Sync → Upload → Files dropzone (no DJ software needed; it also covers watching a folder under Sync → Watch, as an optional extra), **Rekordbox** and **Serato**. The chooser puts the quick-start guides first, so nobody has to have a DJ library to hand before they can try Sub-box.
 
 | URL | File |
 | --- | --- |
@@ -28,10 +28,11 @@ On the web build, `www.sub-box.net`'s front page (`features/home/components/land
 These files are generated; don't hand-edit them. The tools are in `scripts/setup-guides/`:
 
 1. `make_guide_fixture.py <dir>` (run with pymix's venv) builds a small Rekordbox XML and Serato crate library from the CC demo library, with three hot cues per track, plus a plain folder of eight other tracks for the quick-start guides (four are dropped, the folder is shown ready to watch). Rebuild it before every run: an upload writes a SUBBOX_ID tag into the files.
-2. `guide-shots.mjs rekordbox|serato|quick-start` drives a dev-mode build against the local dev stack as the `guide231026` user, and writes the cropped screenshots with their numbered click outlines. Reset that user's library before each run (`feishin-qa/scripts/qa/reset-library.mjs`). It needs `APP`, `FIXTURE` and `OUT`.
+   Then `make-guide-rekordbox.mjs <dir>` turns that XML into the encrypted `master.db` the app reads, with `KEY` set to the key the local pymix serves. The app can't be shown without one: by default it opens the computer's own Rekordbox library. The script stops if the fixture isn't the chosen library, or if a path from the computer is on screen.
+2. `guide-shots.mjs rekordbox|serato|quick-start` drives a dev-mode build against the local dev stack as the `guide231026` user, and writes the cropped screenshots with their numbered click outlines. Reset that user's library before each run (`feishin-qa/scripts/qa/reset-library.mjs`). It needs `APP`, `FIXTURE` and `OUT`; `GUIDE_USER` and `GUIDE_PASSWORD` pick another user, and `APP_ARGS` passes switches to the app.
 3. `python3 build_guides.py <dir>` (expects the screenshots in `<dir>/img/`) writes the pages. Copy `<dir>/app/` over `src/renderer/public/`.
 
-Retake the screenshots when the Sync → Upload or Sync → Watch screens (dropzone included) change. `rb-export.png` is the one exception: it is Rekordbox's own File menu, taken by hand, and the script doesn't make it.
+Retake the screenshots, and reread the steps, when the Sync → Upload or Sync → Watch screens (dropzone included) change. Nothing checks this: the guides once described an older app for two weeks. `rb-export.png` is the one exception: it is Rekordbox's own File menu, taken by hand, and the script doesn't make it.
 
 Edit `build_guides.py`, not the HTML. A hand edit to the pages is lost at the next rebuild.
 

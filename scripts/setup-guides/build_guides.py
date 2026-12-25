@@ -268,22 +268,26 @@ def mac_allow(folders):
 
 
 def upload_rekordbox(os_):
+    path = "/Users/<i>you</i>/Library/Pioneer/rekordbox" if os_ == "mac" else r"C:\Users\<i>you</i>\AppData\Roaming\Pioneer\rekordbox"
     allow = mac_allow("Documents or Music") if os_ == "mac" else ""
     # Taken by hand in Rekordbox on a Mac (#281); there's no Windows one.
     export = (fig("rb-export", "Rekordbox on a Mac with the File menu open and Export Collection in xml format highlighted") + "\n"
               if os_ == "mac" else "")
     return f"""
-<li><p><strong>Export your collection from Rekordbox.</strong> In Rekordbox, choose {menu("File", "Export Collection in xml format")} and save the file in your Documents folder.</p>
-{export}<div class="note"><p>Sub-box finds each track where Rekordbox says it is, so don’t move or rename music files before you upload.</p></div></li>
-
-<li><p><strong>Pick the file in Sub-box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, choose <span class="quote">Rekordbox</span> <span class="n">2</span>, then click {ui("Select XML File")} <span class="n">3</span> and pick the file you just saved.</p>
-{fig("rb-start", "The Sync screen: Sync, Rekordbox and Select XML File outlined and numbered 1 to 3")}{allow}</li>
+<li><p><strong>Read your library in Sub-box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, choose <span class="quote">Rekordbox</span> <span class="n">2</span>, then click {ui("Read Library")} <span class="n">3</span>. Sub-box finds your Rekordbox 6 or 7 library by itself, usually in <span class="file">{path}</span>. There’s nothing to export from Rekordbox, and nothing is uploaded yet.</p>
+{fig("rb-start", "The Sync screen: Sync, Rekordbox and Read Library outlined and numbered 1 to 3")}{allow}
+<details><summary>It can’t find my library, or it’s somewhere else</summary>
+<p>Click the gear next to <span class="quote">Sync From Rekordbox</span>, then the <span class="quote">Rekordbox Library</span> button, and pick the folder that holds <span class="file">master.db</span>.</p>
+{fig("rb-settings", "Upload Settings with Change Rekordbox Library outlined", size="mid")}</details>
+<details><summary>I’d rather use an exported XML file</summary>
+<p>In Rekordbox, choose {menu("File", "Export Collection in xml format")} and save the file in your Documents folder. In Sub-box, click <span class="quote">Use an exported XML file instead</span> and pick that file. Don’t move or rename music files in between: Sub-box looks for each track where the file says it is.</p>
+{export}</details></li>
 
 <li><p><strong>Click {ui("Upload")}.</strong> Every playlist is ticked. Untick any you don’t want to send. Leave <span class="quote">Import metadata only</span> unticked.</p>
 {fig("rb-preview", "Preview Changes: three playlists ticked, 13 tracks, with the Upload button outlined")}</li>
 
-<li><p><strong>Wait for <span class="quote">Upload Complete</span>.</strong> Keep Sub-box open while it works. A big library can take a while.</p>
-{fig("rb-done", "Upload Complete: 13 tracks uploaded and imported", size="mid")}</li>
+<li><p><strong>Wait for <span class="quote">Added to your library</span>.</strong> Keep Sub-box open while it works. A big library can take a while. Your tracks are then ready to play, and Sub-box goes on checking their beat grids. When that finishes it says <span class="quote">Done</span>.</p>
+{fig("rb-done", "Added to your library: 13 tracks uploaded and added, with the beat grids still being checked")}</li>
 
 <li><p><strong>Find your playlists.</strong> Click <span class="quote">Library</span> at the top right. Your playlists are in the sidebar, in the same folders as in Rekordbox, with their cue points.</p>
 {fig("rb-playlist", "The Warm Up playlist open inside the Gigs folder, each track showing 3 cues")}</li>"""
@@ -304,8 +308,8 @@ def upload_serato(os_):
 <li><p><strong>Click {ui("Upload")}.</strong> Every crate is ticked. Untick any you don’t want to send. Leave <span class="quote">Playlists only</span> unticked.</p>
 {fig("se-preview", "Preview Changes: three crates ticked, 11 tracks, with the Upload button outlined")}</li>
 
-<li><p><strong>Wait for <span class="quote">Import Complete</span>.</strong> Keep Sub-box open while it works. A big library can take a while.</p>
-{fig("se-done", "Import Complete: 11 tracks uploaded and imported", size="mid")}</li>
+<li><p><strong>Wait for <span class="quote">Added to your library</span>.</strong> Keep Sub-box open while it works. A big library can take a while. Your tracks are then ready to play, and Sub-box goes on checking their beat grids. When that finishes it says <span class="quote">Done</span>.</p>
+{fig("se-done", "Added to your library: 11 tracks uploaded and added, with the beat grids still being checked")}</li>
 
 <li><p><strong>Find your crates.</strong> Click <span class="quote">Library</span> at the top right. Each crate is now a playlist in the sidebar, subcrates sit inside folders, and your hot cues come with them.</p>
 {fig("se-playlist", "The Warm Up playlist open inside the Gigs folder, each track showing 3 cues")}</li>"""
@@ -313,15 +317,15 @@ def upload_serato(os_):
 
 def upload_drop(os_):
     return f"""
-<li><p><strong>Open the drop box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, then <span class="quote">Watch</span> <span class="n">2</span>. Under the folder watcher there’s a box that says <span class="quote">Drop audio files or a folder here</span> <span class="n">3</span>.</p>
-{fig("dz-start", "The Sync screen: Sync, Watch and the Drop Files box outlined and numbered 1 to 3")}
-<div class="note"><p>Using Sub-box in a web browser instead? The same box is under {menu("Sync", "Add Files")}.</p></div></li>
+<li><p><strong>Open the drop box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, then <span class="quote">Files</span> <span class="n">2</span>. The box says <span class="quote">Drop audio files or a folder here</span> <span class="n">3</span>.</p>
+{fig("dz-start", "The Sync screen: Sync, Files and the drop box outlined and numbered 1 to 3")}
+<div class="note"><p>Using Sub-box in a web browser instead? The box is in the same place.</p></div></li>
 
 <li><p><strong>Drag a few tracks onto the box.</strong> A handful of favourites is enough to try Sub-box. You can also drop a whole folder, or click {ui("Choose Files")} or {ui("Choose Folder")} instead of dragging.</p>
 <div class="note"><p>Your files stay as they are. Sub-box uploads a copy and doesn’t change the files on your computer.</p></div></li>
 
-<li><p><strong>Wait for <span class="quote">tracks added to your library</span>.</strong> It shows <span class="quote">Uploading</span>, then <span class="quote">Importing</span> while Sub-box sorts the tracks into your library. Keep Sub-box open until it finishes.</p>
-{fig("dz-done", "The Drop Files box with the message 4 tracks added to your library")}</li>
+<li><p><strong>Wait for <span class="quote">Added to your library</span>.</strong> Keep Sub-box open until it says so. Your tracks are then ready to play, and Sub-box goes on checking their beat grids. When that finishes it says <span class="quote">Done</span>.</p>
+{fig("dz-done", "Added to your library: 4 tracks added, with the beat grids still being checked")}</li>
 
 <li><p><strong>Find your tracks.</strong> Click <span class="quote">Library</span> at the top right, then <span class="quote">Tracks</span> in the sidebar. Click one to play it.</p>
 {fig("dz-library", "The Tracks page listing the 4 dropped tracks, with Tracks outlined in the sidebar")}</li>"""
@@ -333,7 +337,7 @@ def watch_folder(os_):
 <section class="part" aria-labelledby="p3b"><div class="part-head"><div class="eyebrow">Optional</div><h2 id="p3b">Upload new music automatically</h2></div>
 <p class="lede">If you save new tracks into one folder, Sub-box can watch it and upload anything that lands there.</p>
 <ol class="steps">
-<li><p><strong>Pick the folder.</strong> On the same <span class="quote">Watch</span> screen, click {ui("Select Directory")} <span class="n">1</span> and choose the folder (the button then reads <span class="quote">Change Directory</span>). Folders inside it are included. Then click {ui("Start Watching")} <span class="n">2</span>.</p>
+<li><p><strong>Pick the folder.</strong> Click <span class="quote">Sync</span>, then <span class="quote">Watch</span>. Click {ui("Select Directory")} <span class="n">1</span> and choose the folder (the button then reads <span class="quote">Change Directory</span>). Folders inside it are included. Then click {ui("Start Watching")} <span class="n">2</span>.</p>
 {fig("wa-ready", "The Watch screen with the chosen folder, Change Directory and Start Watching outlined and numbered 1 and 2")}{allow}
 <div class="note"><p>Sub-box uploads every track already in the folder, then each new one you save there, for as long as the app is open. It doesn’t move, rename or convert them, but it does add a small ID tag to each file so it can recognise the track later. Click <span class="quote">Stop Watching</span> to turn it off.</p></div></li>
 </ol></section>"""
@@ -343,9 +347,9 @@ def troubleshooting_drop():
     return f"""
 <details><summary>Some files were “skipped”</summary>
 <p>Sub-box uploads MP3, FLAC, WAV, AAC, M4A, OGG, Opus and WMA files. Anything else, empty files and folders whose name starts with a dot are skipped, and the list says why. Everything else uploads normally.</p></details>
-<details><summary>Some tracks “have not reached your library”</summary>
-<p>They uploaded, but Sub-box couldn’t add them to your library, usually because the file is damaged. Take a screenshot and send it to us on <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</p></details>
-<details><summary>It says “Storage Limit Reached”</summary>
+<details><summary>Some tracks are “left out”, or fewer were added than I dropped</summary>
+<p>Sub-box couldn’t add them to your library, usually because the file is damaged. Take a screenshot and send it to us on <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</p></details>
+<details><summary>It says “Your library is full”</summary>
 <p>What you dropped adds up to more than the space left on your account. Nothing was uploaded. Drop fewer tracks and try again.</p></details>
 <details><summary>A track shows up twice after I uploaded my Rekordbox or Serato library</summary>
 <p>Sub-box tags the copy it keeps, not the file on your computer, so it can’t tell that a dropped track and the same track from your DJ library are one track. If you plan to upload your library later, try Sub-box with tracks that aren’t in it, or delete the dropped copies afterwards.</p></details>"""
@@ -364,17 +368,21 @@ def troubleshooting(sw):
     container = "playlist" if sw == "rekordbox" else "crate"
     if sw == "rekordbox":
         # The Rekordbox screen's own words (sync-rekordbox.tsx), which differ from Serato's (#283).
-        skipped = """<details><summary>Some tracks are “skipped (file not found, or already uploaded)”</summary>
-<p>This covers two different things: a file that was moved or deleted after Rekordbox last saw it, or a track you already uploaded in an earlier sync (harmless). Everything else uploaded normally. If you think a track is missing, check Rekordbox for a warning icon on it, export the collection again, then put the fixed tracks in a new playlist and upload just that one.</p></details>"""
+        skipped = """<details><summary>Some tracks are “not found on this computer”</summary>
+<p>Their file was moved or deleted after Rekordbox last saw it, so they weren’t uploaded, and the playlists they’re in are missing them. The import’s page lists them. Fix them in Rekordbox (a warning icon marks a missing file; relocate it), then upload again. Tracks already uploaded aren’t sent twice.</p></details>
+<details><summary>Some tracks are “already in your library”</summary>
+<p>An earlier upload already sent them. That’s harmless, and they weren’t sent again.</p></details>
+<details><summary>What is “Tracks not in any playlist”?</summary>
+<p>The tracks in your Rekordbox collection that aren’t in any playlist. Leave it ticked to upload them too: they land in your library without a playlist. Untick it to upload only your playlists.</p></details>"""
     else:
-        skipped = f"""<details><summary>Some tracks “could not be read from this computer”</summary>
-<p>Those files were moved or deleted after Serato last saw them. Everything else uploaded normally. In Serato, use <span class="quote">Relocate Lost Files</span> to find them. Then put the fixed tracks in a new crate and upload just that one.</p></details>"""
+        skipped = """<details><summary>Some tracks are “left out” or “not found on this computer”</summary>
+<p>Those files were moved or deleted after Serato last saw them. Everything else uploaded normally. In Serato, use <span class="quote">Relocate Lost Files</span> to find them, quit Serato, then upload again. Tracks already uploaded aren’t sent twice.</p></details>"""
     return f"""
-<details><summary>It says “Storage Limit Reached”</summary>
+<details><summary>It says “Your library is full”</summary>
 <p>The playlists you ticked add up to more than the space on your account. Nothing was uploaded. Go back, untick some {container}s and try again.</p></details>
 {skipped}
 <details><summary>The upload failed</summary>
-<p>Click <span class="quote">Copy details</span> on the error screen and paste it to us on <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>. Your library isn’t changed by a failed upload, so it’s safe to click <span class="quote">Retry</span>.</p></details>
+<p>Click <span class="quote">Retry</span>. Files that were already sent aren’t sent again. If it fails again, take a screenshot and send it to us on <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</p></details>
 <details><summary>I want to add more music later</summary>
 <p>Do the upload part again and tick only the new {container}s. Tracks you add to {SW_NAME[sw]} later need a new upload to appear in Sub-box.</p></details>"""
 
@@ -870,7 +878,7 @@ def full_doc(head, body):
 
 
 USED = ({"landing", "login"} | {f"{p}-{n}" for p in ("rb", "se") for n in ("start", "preview", "done", "playlist")}
-        | {"rb-export", "se-settings", "wa-ready"} | {f"dz-{n}" for n in ("start", "done", "library")})
+        | {"rb-export", "rb-settings", "se-settings", "wa-ready"} | {f"dz-{n}" for n in ("start", "done", "library")})
 
 VIEWPORT_META = '<meta name="claude:viewport-fit-sides" content="cover">\n'
 
