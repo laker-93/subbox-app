@@ -25,8 +25,8 @@ ARG VITE_DEMO_PASSWORD=""
 ENV VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD
 
 # The Beat This! model the web player finds an upload's beats with (~83 MB, checked against its
-# hash; already there if models/ came with the context). Without it the build still works, and
-# the server finds the beats.
+# hash; already there if models/ came with the context). The build stops if it can't be had, so a
+# release never quietly ships without it.
 RUN node scripts/beats/fetch-model.mjs
 
 RUN if [ "$BUILD_MODE" = "production" ]; then \
