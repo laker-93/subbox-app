@@ -5,6 +5,7 @@ import { createWithEqualityFn } from 'zustand/traditional';
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { connectionWait, serverAnswers } from '/@/renderer/features/sync/utils/ride-out';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useAppStore, useAuthStore, useCurrentServerId } from '/@/renderer/store';
 import {
@@ -12,6 +13,7 @@ import {
     type UploadJobSource,
     type UploadJobTransfer,
 } from '/@/shared/api/pymix/pymix-types';
+import { toast } from '/@/shared/components/toast/toast';
 
 /**
  * Upload jobs (subbox-workspace#119 UI items 2 + 4).
@@ -69,6 +71,30 @@ export const refreshUploadJobs = (uploadId?: null | string) => {
 };
 
 /**
+ * Make a call the upload's page can't do without. If the server is away when it fails, wait for
+ * it and try again; if the server is there and said no, that stands. pymix takes a repeat of
+ * any of these as the same call.
+ */
+const throughOutage = async <T>(
+    call: () => Promise<T>,
+    onOffline: (offline: boolean) => void = () => {},
+): Promise<T> => {
+    for (;;) {
+        try {
+            return await call();
+        } catch (err: any) {
+            if (err?.name === 'PymixUploadForbiddenError') throw err;
+            const link = await connectionWait({
+                onOffline,
+                probe: () => serverAnswers(urlConfig.pymix),
+                sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+            })();
+            if (link !== 'back') throw err;
+        }
+    }
+};
+
+/**
  * Make the job for an upload that is starting. The id is the app's own, so the upload can
  * refer to it before pymix answers. Null when pymix has no upload jobs (404) or can't be
  * reached: the upload goes on without a page. Throws only when pymix refuses the account
@@ -81,15 +107,27 @@ export const createUploadJob = async (
 ): Promise<null | string> => {
     const uploadId = newId();
     try {
-        const made = await PymixController.createUploadJob({
-            baseUrl: urlConfig.pymix,
-            body: {
-                label,
-                source,
-                transfer: { state: 'running', ...transfer },
-                upload_id: uploadId,
+        const made = await throughOutage(
+            () =>
+                PymixController.createUploadJob({
+                    baseUrl: urlConfig.pymix,
+                    body: {
+                        label,
+                        source,
+                        transfer: { state: 'running', ...transfer },
+                        upload_id: uploadId,
+                    },
+                }),
+            (offline) => {
+                // There is no page to say it on yet.
+                if (offline) {
+                    toast.warn({
+                        message:
+                            'Can’t reach Sub-box. Your upload starts by itself when the connection is back.',
+                    });
+                }
             },
-        });
+        );
         if (!made) return null;
         refreshUploadJobs(made);
         return made;
@@ -107,10 +145,14 @@ export const updateUploadJob = async (
         summary?: Record<string, unknown>;
         transfer?: UploadJobTransfer;
     },
+    // A running count is replaced by the next one. Anything said only once has to arrive.
+    { mustArrive = false }: { mustArrive?: boolean } = {},
 ) => {
     if (!uploadId) return;
+    const send = () =>
+        PymixController.updateUploadJob({ baseUrl: urlConfig.pymix, body, uploadId });
     try {
-        await PymixController.updateUploadJob({ baseUrl: urlConfig.pymix, body, uploadId });
+        await (mustArrive ? throughOutage(send) : send());
     } catch (err) {
         console.warn('[upload-job] update failed', err);
     }
@@ -123,11 +165,13 @@ export const nameUploadJobTracks = async (
 ) => {
     if (!uploadId || !tracks.length) return;
     for (let i = 0; i < tracks.length; i += 2000) {
-        await PymixController.addUploadJobTracks({
-            baseUrl: urlConfig.pymix,
-            tracks: tracks.slice(i, i + 2000),
-            uploadId,
-        }).catch((err) => console.warn('[upload-job] tracks not named', err));
+        await throughOutage(() =>
+            PymixController.addUploadJobTracks({
+                baseUrl: urlConfig.pymix,
+                tracks: tracks.slice(i, i + 2000),
+                uploadId,
+            }),
+        ).catch((err) => console.warn('[upload-job] tracks not named', err));
     }
 };
 
@@ -159,7 +203,7 @@ export const transferReporter = (uploadId: null | string) => {
             if (heartbeat) clearInterval(heartbeat);
             if (timer) clearTimeout(timer);
             latest = { ...latest, ...defined(last) };
-            await updateUploadJob(uploadId, { summary, transfer: latest });
+            await updateUploadJob(uploadId, { summary, transfer: latest }, { mustArrive: true });
         },
         update: (transfer: UploadJobTransfer) => {
             latest = { ...latest, ...defined(transfer) };

@@ -167,17 +167,20 @@ details.feat + details.feat { margin-top: 0; }
 
 <section class="part" aria-labelledby="p3"><div class="part-head"><div class="eyebrow">Part 3 of 3</div><h2 id="p3">Upload your Rekordbox playlists</h2></div>
 <ol class="steps">
-<li><p><strong>Export your collection from Rekordbox.</strong> In Rekordbox, choose <span class="menu">File<i>›</i>Export Collection in xml format</span> and save the file in your Documents folder.</p>
-<div class="note"><p>Sub-box finds each track where Rekordbox says it is, so don’t move or rename music files before you upload.</p></div></li>
-
-<li><p><strong>Pick the file in Sub-box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, choose <span class="quote">Rekordbox</span> <span class="n">2</span>, then click <span class="ui">Select XML File</span> <span class="n">3</span> and pick the file you just saved.</p>
-<figure><img src="img/rb-start.png" alt="The Sync screen: Sync, Rekordbox and Select XML File outlined and numbered 1 to 3" width="1280" height="800" loading="lazy"></figure></li>
+<li><p><strong>Read your library in Sub-box.</strong> Click <span class="quote">Sync</span> at the top right <span class="n">1</span>, choose <span class="quote">Rekordbox</span> <span class="n">2</span>, then click <span class="ui">Read Library</span> <span class="n">3</span>. Sub-box finds your Rekordbox 6 or 7 library by itself, usually in <span class="file">C:\Users\<i>you</i>\AppData\Roaming\Pioneer\rekordbox</span>. There’s nothing to export from Rekordbox, and nothing is uploaded yet.</p>
+<figure><img src="img/rb-start.png" alt="The Sync screen: Sync, Rekordbox and Read Library outlined and numbered 1 to 3" width="1280" height="800" loading="lazy"></figure>
+<details><summary>It can’t find my library, or it’s somewhere else</summary>
+<p>Click the gear next to <span class="quote">Sync From Rekordbox</span>, then the <span class="quote">Rekordbox Library</span> button, and pick the folder that holds <span class="file">master.db</span>.</p>
+<figure class="mid"><img src="img/rb-settings.png" alt="Upload Settings with Change Rekordbox Library outlined" width="464" height="272" loading="lazy"></figure></details>
+<details><summary>I’d rather use an exported XML file</summary>
+<p>In Rekordbox, choose <span class="menu">File<i>›</i>Export Collection in xml format</span> and save the file in your Documents folder. In Sub-box, click <span class="quote">Use an exported XML file instead</span> and pick that file. Don’t move or rename music files in between: Sub-box looks for each track where the file says it is.</p>
+</details></li>
 
 <li><p><strong>Click <span class="ui">Upload</span>.</strong> Every playlist is ticked. Untick any you don’t want to send. Leave <span class="quote">Import metadata only</span> unticked.</p>
 <figure><img src="img/rb-preview.png" alt="Preview Changes: three playlists ticked, 13 tracks, with the Upload button outlined" width="1280" height="800" loading="lazy"></figure></li>
 
-<li><p><strong>Wait for <span class="quote">Upload Complete</span>.</strong> Keep Sub-box open while it works. A big library can take a while.</p>
-<figure class="mid"><img src="img/rb-done.png" alt="Upload Complete: 13 tracks uploaded and imported" width="600" height="300" loading="lazy"></figure></li>
+<li><p><strong>Wait for <span class="quote">Added to your library</span>.</strong> Keep Sub-box open while it works. A big library can take a while. Your tracks are then ready to play, and Sub-box goes on checking their beat grids. When that finishes it says <span class="quote">Done</span>.</p>
+<figure><img src="img/rb-done.png" alt="Added to your library: 13 tracks uploaded and added, with the beat grids still being checked" width="1280" height="364" loading="lazy"></figure></li>
 
 <li><p><strong>Find your playlists.</strong> Click <span class="quote">Library</span> at the top right. Your playlists are in the sidebar, in the same folders as in Rekordbox, with their cue points.</p>
 <figure><img src="img/rb-playlist.png" alt="The Warm Up playlist open inside the Gigs folder, each track showing 3 cues" width="1280" height="680" loading="lazy"></figure></li></ol></section>
@@ -185,16 +188,16 @@ details.feat + details.feat { margin-top: 0; }
 
 <section class="part" aria-labelledby="p4"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="p4">Common problems</h2></div>
 <div>
-<details><summary>It says “Storage Limit Reached”</summary>
+<details><summary>It says “Your library is full”</summary>
 <p>The playlists you ticked add up to more than the space on your account. Nothing was uploaded. Go back, untick some playlists and try again.</p></details>
 <details><summary>Some tracks are “not found on this computer”</summary>
-<p>Their file was moved or deleted after Rekordbox last saw it, so they weren’t uploaded, and the playlists they’re in are missing them. Click <span class="quote">Show missing tracks</span> to see which ones and where Rekordbox expected them. Fix them in Rekordbox (a warning icon marks a missing file; relocate it), export the collection again, then upload again. Tracks already uploaded aren’t sent twice.</p></details>
-<details><summary>Some tracks are “already uploaded”</summary>
+<p>Their file was moved or deleted after Rekordbox last saw it, so they weren’t uploaded, and the playlists they’re in are missing them. The import’s page lists them. Fix them in Rekordbox (a warning icon marks a missing file; relocate it), then upload again. Tracks already uploaded aren’t sent twice.</p></details>
+<details><summary>Some tracks are “already in your library”</summary>
 <p>An earlier upload already sent them. That’s harmless, and they weren’t sent again.</p></details>
 <details><summary>What is “Tracks not in any playlist”?</summary>
 <p>The tracks in your Rekordbox collection that aren’t in any playlist. Leave it ticked to upload them too: they land in your library without a playlist. Untick it to upload only your playlists.</p></details>
 <details><summary>The upload failed</summary>
-<p>Click <span class="quote">Copy details</span> on the error screen and paste it to us on <a href="https://discord.gg/mqrRbex3hs" target="_blank" rel="noopener">Discord</a>. Your library isn’t changed by a failed upload, so it’s safe to click <span class="quote">Retry</span>.</p></details>
+<p>Click <span class="quote">Retry</span>. Files that were already sent aren’t sent again. If it fails again, take a screenshot and send it to us on <a href="https://discord.gg/mqrRbex3hs" target="_blank" rel="noopener">Discord</a>.</p></details>
 <details><summary>I want to add more music later</summary>
 <p>Do the upload part again and tick only the new playlists. Tracks you add to Rekordbox later need a new upload to appear in Sub-box.</p></details></div></section>
 

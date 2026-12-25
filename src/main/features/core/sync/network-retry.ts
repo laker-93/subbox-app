@@ -105,11 +105,41 @@ export async function keepAwake<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Why a file couldn't be sent, for the person who owns it. The error itself (a system code and
+ * a local path, or tus's own wording) goes to the log and pymix's report instead.
+ */
+export function plainReason(err: unknown): string {
+    if (isNetworkError(err)) return 'the connection kept dropping';
+    const status = isAxiosError(err)
+        ? err.response?.status
+        : err instanceof tus.DetailedError
+          ? err.originalResponse?.getStatus()
+          : undefined;
+    if (status) return `the server refused it (${status})`;
+    switch ((err as null | { code?: unknown })?.code) {
+        case 'EACCES':
+        case 'EPERM':
+            return 'Sub-box isn’t allowed to read this file';
+        case 'EBUSY':
+            return 'another app is using this file';
+        case 'ENOENT':
+            return 'the file is no longer on this computer';
+        default:
+            return 'it couldn’t be read or sent';
+    }
+}
+
+/**
  * Wait until `url` answers, polling every few seconds. Any response short of a
  * gateway error counts: a 401 or 404 still proves the server is reachable.
- * Resolves true once it answers, false if it hasn't within `timeoutMs`.
+ * Resolves true once it answers, false if it hasn't within `timeoutMs`. `onUnreachable`
+ * hears about each poll that got no answer.
  */
-export async function waitForServer(url: string, timeoutMs = CONNECTION_WAIT_MS): Promise<boolean> {
+export async function waitForServer(
+    url: string,
+    timeoutMs = CONNECTION_WAIT_MS,
+    onUnreachable?: () => void,
+): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
         try {
@@ -122,6 +152,7 @@ export async function waitForServer(url: string, timeoutMs = CONNECTION_WAIT_MS)
         } catch {
             // Unreachable: keep waiting.
         }
+        onUnreachable?.();
         if (Date.now() >= deadline) return false;
         await sleep(PROBE_INTERVAL_MS);
     }
@@ -179,7 +210,7 @@ export const connectionLostError = (sent: number, unsent: number) =>
 export async function runUploadQueue<T>(args: {
     concurrency: number;
     items: T[];
-    onFailed: (item: T, reason: string) => void;
+    onFailed: (item: T, reason: string, err: unknown) => void;
     /** Told when the queue pauses for the server and when it comes back. */
     onPause?: (paused: boolean) => void;
     probeUrl: string;
@@ -229,7 +260,7 @@ export async function runUploadQueue<T>(args: {
                     console.warn(`[network] server reachable again, resuming the upload queue`);
                     continue;
                 }
-                onFailed(item, err instanceof Error ? err.message : String(err));
+                onFailed(item, err instanceof Error ? err.message : String(err), err);
             }
         }
     });

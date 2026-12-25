@@ -40,12 +40,12 @@ import {
 } from '../src/main/features/core/sync/rekordbox-db';
 import {
     buildRekordboxXml,
-    LIBRARY_XML_PREFIX,
     locationOf,
     writeRekordboxLibraryXml,
     xmlAttr,
 } from '../src/main/features/core/sync/rekordbox-db-xml';
 import { extractPlaylists } from '../src/main/features/core/sync/rekordbox-xml';
+import { LIBRARY_XML_PREFIX } from '../src/shared/constants/rekordbox';
 
 const TEST_KEY = 'subboxtestkey0123456789abcdef';
 

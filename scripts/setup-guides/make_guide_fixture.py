@@ -80,8 +80,8 @@ def build_rekordbox() -> None:
                     Size=path.stat().st_size, TotalTime=int(meta["durationSeconds"] or 0),
                     AverageBpm=float(meta["bpm"] or 0),
                 )
-                for num, (name, start, _) in enumerate(CUES):
-                    track.add_mark(Name=name, Type="cue", Start=start, Num=num)
+                for num, (cue, start, _) in enumerate(CUES):
+                    track.add_mark(Name=cue, Type="cue", Start=start, Num=num)
                 ids[title] = track.TrackID
             playlist.add_track(ids[title])
     xml.save(root / "rekordbox.xml")
@@ -101,8 +101,8 @@ def build_serato() -> None:
             if title not in tracks:
                 path, meta = copy(title, root)
                 tracks[title] = Track.from_path(path)
-                for index, (name, start, colour) in enumerate(CUES):
-                    tracks[title].add_hot_cue(HotCue(name=name, type=HotCueType.CUE, start=int(start * 1000),
+                for index, (cue, start, colour) in enumerate(CUES):
+                    tracks[title].add_hot_cue(HotCue(name=cue, type=HotCueType.CUE, start=int(start * 1000),
                                                      index=index, color=colour))
                 # Written per track: Builder's encoder pass misses a sub-crate's tracks.
                 V2Encoder().write(tracks[title])

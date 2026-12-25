@@ -4,6 +4,7 @@ import { ListContext } from '/@/renderer/context/list-context';
 import { GenreListContent } from '/@/renderer/features/genres/components/genre-list-content';
 import { GenreListHeader } from '/@/renderer/features/genres/components/genre-list-header';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { ItemListKey } from '/@/shared/types/types';
 
@@ -25,7 +26,9 @@ const GenreListRoute = () => {
         <AnimatedPage>
             <ListContext.Provider value={providerValue}>
                 <GenreListHeader />
-                <GenreListContent />
+                <EmptyLibraryGate>
+                    <GenreListContent />
+                </EmptyLibraryGate>
             </ListContext.Provider>
         </AnimatedPage>
     );

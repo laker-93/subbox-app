@@ -254,7 +254,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     if (typeof s.found === 'number') {
         lines.push({
             dim: true,
-            text: `${plural(s.found, 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
+            text: `${plural(s.found, job.source === 'files' ? 'file' : 'track')} found`,
         });
     }
     if (typeof s.uploaded === 'number')
@@ -273,9 +273,10 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     listed(s.failed, 'couldn’t be uploaded', s.failed_names);
     listed(s.missing, 'not found on this computer', s.missing_names);
     listed(s.untagged, 'uploaded but not tagged, so not added', s.untagged_names);
-    listed(s.dropped, 'in the XML had no usable title', s.dropped_names);
+    // Each name carries its own reason: no title, or (Serato) a file that's gone or unreadable.
+    listed(s.dropped, 'left out', s.dropped_names);
     if (s.skipped > 0) {
-        lines.push({ text: `${plural(s.skipped, 'file')} skipped (not audio)`, warn: true });
+        lines.push({ text: `${plural(s.skipped, 'file')} skipped`, warn: true });
         for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });
     }
     if (s.unreadable?.length) {
@@ -362,6 +363,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     let bytesTotal = upload.bytes_total ?? 0;
     let transferNote: null | string = null;
     let active: string[] = [];
+    const offline = !!(run?.step === 'uploading' ? run.progress?.offline : drop?.offline);
     if (run?.step === 'uploading') {
         uploadState = 'running';
         const p = run.progress;
@@ -463,6 +465,10 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     const gridErrors = [beats.error, grids.error].filter((e): e is string => !!e);
 
     const finished = job.state === 'done' && uploadState !== 'running';
+    // Everything is in, and playable; only the grid checks are left. On a big library those
+    // take hours, so the page must not still say "Importing…" over them.
+    const onlyGridsLeft =
+        !finished && library.state === 'done' && ['done', 'skipped'].includes(uploadState);
     const failedAt = [library.state, upload.state].includes('failed');
 
     // ── What a failure offers, while this app still has the run that hit it.
@@ -516,9 +522,16 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                     ? job.problems || failedAt
                         ? 'Done, with problems'
                         : 'Done'
-                    : 'Importing…'
+                    : onlyGridsLeft
+                      ? 'Added to your library'
+                      : 'Importing…'
             }
         >
+            {onlyGridsLeft && (
+                <Text data-testid="upload-only-grids-left" size="sm">
+                    Your tracks are ready to play. Sub-box is still checking their beat grids.
+                </Text>
+            )}
             <Paper data-testid="upload-job" p="md" withBorder>
                 <Stack gap="md">
                     <StageRow
@@ -528,6 +541,12 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         state={uploadState}
                         testId="upload"
                     >
+                        {offline && (
+                            <Text c="yellow" data-testid="upload-offline" size="xs">
+                                Can’t reach Sub-box. Check your internet connection. The upload
+                                carries on by itself when it’s back.
+                            </Text>
+                        )}
                         {transferNote && (
                             <Text c="dimmed" size="xs">
                                 {transferNote}

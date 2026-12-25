@@ -14,6 +14,7 @@ import {
     readTrackCues,
     readTrackGrid,
     resolveSeratoFolder,
+    sanitizeCrateName,
     SeratoBeatgridWire,
     SeratoCueWire,
     storedTrackPath,
@@ -254,6 +255,7 @@ function main(): void {
     checkAnExistingParentCrateSurvives();
     checkAParentAndItsSubCrateInOneCall();
     checkAReplacedCrateIsBackedUp();
+    checkNamesWithPunctuationAreKept();
     checkNamesThatCannotBeFilenames();
     checkCuesAreWrittenButNeverOverwritten();
     checkCueWritesPreserveTheAnalysis();
@@ -759,6 +761,43 @@ function checkNamesThatCannotBeFilenames(): void {
     const keys = readCrateTree(writeSerato).map((n) => nodeKey(n.components));
     assert.ok(keys.includes('Deep - Dub / a-b'), 'the renamed crate parses back as one branch');
     console.log('  writing: a name that cannot be a filename is renamed and reported — OK');
+}
+
+/** Most real crate names. Each one was renamed, unreported, and then neither backed up nor
+ *  given Serato's own paths, because its file wasn't where those steps looked. */
+function checkNamesWithPunctuationAreKept(): void {
+    const library = path.join(writeDir, 'punctuation', '_Serato_');
+    const names = ['R&B', 'Été', 'Techno (2024)', "Dj's #1", 'Friday 🔥 & more', '夜', '朝'];
+    const crates = names.map((name) => ({
+        pathComponents: ['Mixes & more', name],
+        tracks: [{ localPath: localTrack('Artist/Album/four.mp3') }],
+    }));
+    const expected = names.map((name) => `Mixes & more%%${name}.crate`).sort();
+
+    const first = writeCrates(library, crates);
+    assert.deepEqual(first.renamed, []);
+    const onDisk = fs
+        .readdirSync(path.join(library, 'SubCrates'))
+        .filter((f) => f.includes('%%'))
+        .map((f) => f.normalize('NFC'))
+        .sort();
+    assert.deepEqual(onDisk, expected, 'one crate file per playlist, under its own name');
+    for (const file of expected) {
+        const stored = ptrkOf(path.join(library, 'SubCrates', file));
+        assert.ok(!stored.startsWith('/'), `${file} holds Serato's own path form: ${stored}`);
+    }
+
+    // Windows can't hold some of them in a filename; a Mac can.
+    assert.equal(sanitizeCrateName('Why? 12:30', 'win32'), 'Why- 12-30');
+    assert.equal(sanitizeCrateName('Why? 12:30', 'darwin'), 'Why? 12:30');
+    assert.equal(sanitizeCrateName('R&B', 'win32'), 'R&B');
+
+    const again = writeCrates(library, crates);
+    assert.ok(again.backupFolder, 'replacing them backs them up');
+    for (const file of expected) {
+        assert.ok(fs.existsSync(path.join(again.backupFolder, file)), `${file} is backed up`);
+    }
+    console.log('  writing: punctuation, accents and emoji in a name are kept — OK');
 }
 
 /**
