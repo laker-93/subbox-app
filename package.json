@@ -75,6 +75,7 @@
         "check:drive-compare": "tsx scripts/check-drive-compare.ts",
         "check:dj-edit": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-edit.ts",
         "check:dj-offset": "tsx --import ./scripts/renderer-alias.mjs scripts/check-dj-offset.ts",
+        "check:shown-bpm": "tsx scripts/check-shown-bpm.ts",
         "check:musical-key": "tsx scripts/check-musical-key.ts",
         "check:beats-features": "tsx scripts/check-beats-features.ts",
         "check:beats-pool": "tsx scripts/check-beats-pool.ts",
