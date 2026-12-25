@@ -260,6 +260,19 @@ export async function fetchTracks(args: {
     return result;
 }
 
+/**
+ * `work`, or DownloadCancelled as soon as the user cancels. For the waits before any track is
+ * fetched: a request to a server that is away is retried for minutes, and Cancel must not wait
+ * for that. What was asked for is left to finish by itself.
+ */
+export const untilCancelled = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+        const cancel = () => reject(new DownloadCancelled());
+        if (signal.aborted) cancel();
+        signal.addEventListener('abort', cancel, { once: true });
+        work.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    });
+
 /** Bytes free on the volume holding `dir` (or its nearest existing parent). */
 export async function freeBytes(dir: string): Promise<null | number> {
     let probe = path.resolve(dir);
@@ -325,16 +338,19 @@ export async function waitForDownloadJob(
         onStatus(status);
         await sleep(POLL_DELAYS_MS[Math.min(poll, POLL_DELAYS_MS.length - 1)]);
         if (signal.aborted) throw new DownloadCancelled();
-        const response = await withNetworkRetry(
-            () =>
-                withPymixAuth<DownloadJobStatus>(auth, (cookie) =>
-                    axios.get(`${pymixUrl}/sync/download/jobs/${status.jobId}`, {
-                        headers: { Cookie: cookie },
-                        httpsAgent,
-                        timeout: 30_000,
-                    }),
-                ),
-            (err) => run?.networkWait((err as Error).message),
+        const response = await untilCancelled(
+            withNetworkRetry(
+                () =>
+                    withPymixAuth<DownloadJobStatus>(auth, (cookie) =>
+                        axios.get(`${pymixUrl}/sync/download/jobs/${status.jobId}`, {
+                            headers: { Cookie: cookie },
+                            httpsAgent,
+                            timeout: 30_000,
+                        }),
+                    ),
+                (err) => run?.networkWait((err as Error).message),
+            ),
+            signal,
         );
         status = response.data;
     }

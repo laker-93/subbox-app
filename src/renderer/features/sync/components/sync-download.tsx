@@ -980,6 +980,7 @@ export const SyncDownload = () => {
                           ? 'Downloading and extracting tracks...'
                           : 'Preparing download...'
                 }
+                onCancel={isElectron() ? handleCancelDownload : undefined}
             />
         );
     }
