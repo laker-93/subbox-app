@@ -1225,7 +1225,7 @@ export const PymixController = {
         return res.body.data;
     },
 
-    // 'changed': the playlist has been changed since, so pymix left it alone.
+    // 'changed': the playlist has been changed or deleted since, so pymix did nothing.
     undoAgentChange: async (
         args: PymixClientArgs & { changeId: string },
     ): Promise<'changed' | 'undone'> => {

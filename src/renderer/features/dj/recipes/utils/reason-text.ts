@@ -19,6 +19,11 @@ const KNOWN = [
     'unknown_length',
 ];
 
-/** pymix's reason for placing nothing, in words; its code for one this client predates. */
-export const reasonText = (t: TFunction, reason: string) =>
-    KNOWN.includes(reason) ? t(`page.autoCues.reason.${reason}`) : reason;
+/**
+ * pymix's reason for placing nothing, in words; its code for one this client predates.
+ * `unheard`: this library isn't listened to at all, so waiting won't help.
+ */
+export const reasonText = (t: TFunction, reason: string, unheard: boolean) => {
+    if (reason === 'not_analysed' && unheard) return t('page.autoCues.reason.not_listened_to');
+    return KNOWN.includes(reason) ? t(`page.autoCues.reason.${reason}`) : reason;
+};
