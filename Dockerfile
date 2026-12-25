@@ -29,7 +29,9 @@ ENV VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD
 # release never quietly ships without it.
 RUN node scripts/beats/fetch-model.mjs
 
-RUN if [ "$BUILD_MODE" = "production" ]; then \
+# Node's own heap limit on a machine with 8 GB is ~2 GB, and this build needs more.
+RUN export NODE_OPTIONS=--max-old-space-size=4096; \
+    if [ "$BUILD_MODE" = "production" ]; then \
       pnpm run build:web; \
     else \
       pnpm run build:web:${BUILD_MODE}; \
