@@ -1,5 +1,6 @@
 import isElectron from 'is-electron';
 
+import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { InviteLockedPanel } from '/@/renderer/features/invite/components/invite-locked-panel';
 import { SyncFlow, SyncFlowFill } from '/@/renderer/features/sync/components/shared';
 import { SyncDropzone } from '/@/renderer/features/sync/components/sync-dropzone';
@@ -76,7 +77,17 @@ export const SyncUpload = () => {
             />
             {!electron && (
                 <Text c="dimmed" size="xs">
-                    Rekordbox and Serato need the desktop app.
+                    Rekordbox and Serato need the{' '}
+                    <Text
+                        component="a"
+                        href={GUIDE_URLS.gettingStarted}
+                        size="xs"
+                        style={{ textDecoration: 'underline' }}
+                        target="_blank"
+                    >
+                        desktop app
+                    </Text>
+                    .
                 </Text>
             )}
         </Stack>

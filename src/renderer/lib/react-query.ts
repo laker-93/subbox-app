@@ -14,7 +14,12 @@ const queryCache = new QueryCache({
     onError: (error: any, query) => {
         if (query.state.data !== undefined) {
             console.error(error);
-            toast.show({ message: `${error.message}`, type: 'error' });
+            // By message, so polling through an outage says it once, not once per poll.
+            toast.show({
+                id: `query-error-${error.message}`,
+                message: `${error.message}`,
+                type: 'error',
+            });
         }
     },
 });

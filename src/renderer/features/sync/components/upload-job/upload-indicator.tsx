@@ -16,13 +16,15 @@ export const UploadIndicator = () => {
     return (
         <Button
             data-testid="upload-indicator"
+            // The page headers make room for it by this (main-content.module.css).
+            data-upload-indicator
             leftSection={<Spinner size={10} />}
             onClick={() => openUploadJob(job.upload_id)}
             size="xs"
             tooltip={{ label: `${describeRunning(job)}. Open this import.`, openDelay: 300 }}
             variant="subtle"
         >
-            Importing…
+            {job.stages.library.state === 'done' ? 'Checking grids…' : 'Importing…'}
             {running.length > 1 ? ` (${running.length})` : ''}
         </Button>
     );

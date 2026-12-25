@@ -11,12 +11,10 @@ import {
     readRekordboxLibrary,
     RekordboxLibraryError,
 } from '/@/main/features/core/sync/rekordbox-db';
-import {
-    LIBRARY_XML_PREFIX,
-    writeRekordboxLibraryXml,
-} from '/@/main/features/core/sync/rekordbox-db-xml';
+import { writeRekordboxLibraryXml } from '/@/main/features/core/sync/rekordbox-db-xml';
 import { fetchRekordboxLibraryKey } from '/@/main/features/core/sync/rekordbox-library-key';
 import { uploadLog } from '/@/main/features/core/sync/upload-telemetry';
+import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
 
 // ── Upload (Rekordbox) from the user's library, no XML export (#347) ────────
 //

@@ -1,7 +1,7 @@
 import isElectron from 'is-electron';
 import { createWithEqualityFn } from 'zustand/traditional';
 
-import { fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
+import { fbResourceSize, fbResourceUpload } from '/@/renderer/api/filebrowser/filebrowser-api';
 import { isUploadForbidden, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { urlConfig } from '/@/renderer/config/url-config';
 import {
@@ -14,6 +14,11 @@ import {
     type DroppedFile,
     type SkippedFile,
 } from '/@/renderer/features/sync/utils/collect-dropped-files';
+import {
+    connectionWait,
+    sendRidingOut,
+    serverAnswers,
+} from '/@/renderer/features/sync/utils/ride-out';
 import { useAuthStore } from '/@/renderer/store';
 
 /**
@@ -37,8 +42,6 @@ const webUtils = isElectron() ? window.electron.webUtils : null;
 
 /** Files uploading at once. Enough to fill the pipe; few enough that a retry is cheap. */
 const UPLOAD_CONCURRENCY = 3;
-const UPLOAD_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [2_000, 6_000];
 
 export type DropPhase = 'cancelled' | 'checking' | 'error' | 'sent' | 'storage' | 'uploading';
 
@@ -47,6 +50,8 @@ export interface DropRun {
     bytesTotal: number;
     bytesUploaded: number;
     error: null | string;
+    /** The server can't be reached: the upload is waiting for the connection to come back. */
+    offline: boolean;
     phase: DropPhase;
     /** Not uploaded: wrong type, hidden folder, unreadable. */
     skipped: SkippedFile[];
@@ -118,12 +123,7 @@ const describeUploadError = (err: unknown) => {
     const status = (err as { response?: { status?: number } })?.response?.status;
     if (status === 403) return 'the server refused it (403)';
     if (status) return `the server answered ${status}`;
-    return err instanceof Error ? err.message : 'the upload failed';
-};
-
-const isRetryable = (err: unknown) => {
-    const status = (err as { response?: { status?: number } })?.response?.status;
-    return !status || status >= 500 || status === 408 || status === 429;
+    return 'it couldn’t be sent. Check the file is still there, then try again';
 };
 
 const newId = () =>
@@ -190,6 +190,7 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
             bytesTotal,
             bytesUploaded: 0,
             error: null,
+            offline: false,
             phase: 'checking',
             skipped,
             storageInfo: null,
@@ -288,38 +289,52 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
             });
         };
 
+        const connection = connectionWait({
+            onOffline: (offline) => patch({ offline }),
+            probe: () => serverAnswers(`${urlConfig.filebrowser}/health`),
+            signal,
+            sleep: (ms) => sleep(ms, signal),
+        });
         await pool(files, UPLOAD_CONCURRENCY, async (f) => {
             if (signal.aborted) return;
             active.add(f.relativePath);
             report();
-            for (let attempt = 1; attempt <= UPLOAD_ATTEMPTS; attempt++) {
-                try {
-                    await fbResourceUpload({
-                        baseUrl: urlConfig.filebrowser,
-                        body: f.file,
-                        onUploadProgress: (bytes) => {
-                            loaded.set(f, bytes);
-                            report();
-                        },
-                        resourcePath: `watch/${batch}/${f.relativePath}`,
-                        signal,
-                        // Read per attempt: the interceptor may have refreshed it.
-                        token: useAuthStore.getState().currentServer?.fbToken,
+            const resourcePath = `watch/${batch}/${f.relativePath}`;
+            try {
+                await sendRidingOut({
+                    connection,
+                    isSent: async () =>
+                        (await fbResourceSize({
+                            baseUrl: urlConfig.filebrowser,
+                            resourcePath,
+                            signal,
+                            token: useAuthStore.getState().currentServer?.fbToken,
+                        })) === f.file.size,
+                    send: () =>
+                        fbResourceUpload({
+                            baseUrl: urlConfig.filebrowser,
+                            body: f.file,
+                            onUploadProgress: (bytes) => {
+                                loaded.set(f, bytes);
+                                report();
+                            },
+                            resourcePath,
+                            signal,
+                            // Read per attempt: the interceptor may have refreshed it.
+                            token: useAuthStore.getState().currentServer?.fbToken,
+                        }),
+                    signal,
+                    sleep: (ms) => sleep(ms, signal),
+                });
+                loaded.set(f, f.file.size);
+                uploadedFiles.push(f);
+            } catch (err) {
+                if (!signal.aborted) {
+                    loaded.delete(f);
+                    uploadFailed.push({
+                        reason: describeUploadError(err),
+                        relativePath: f.relativePath,
                     });
-                    loaded.set(f, f.file.size);
-                    uploadedFiles.push(f);
-                    break;
-                } catch (err) {
-                    if (signal.aborted) break;
-                    if (attempt === UPLOAD_ATTEMPTS || !isRetryable(err)) {
-                        loaded.delete(f);
-                        uploadFailed.push({
-                            reason: describeUploadError(err),
-                            relativePath: f.relativePath,
-                        });
-                        break;
-                    }
-                    await sleep(RETRY_DELAYS_MS[attempt - 1], signal);
                 }
             }
             active.delete(f.relativePath);

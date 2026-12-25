@@ -4,6 +4,7 @@ import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumArtistListContent } from '/@/renderer/features/artists/components/album-artist-list-content';
 import { AlbumArtistListHeader } from '/@/renderer/features/artists/components/album-artist-list-header';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { ItemListKey } from '/@/shared/types/types';
 
@@ -25,7 +26,9 @@ const AlbumArtistListRoute = () => {
         <AnimatedPage>
             <ListContext.Provider value={providerValue}>
                 <AlbumArtistListHeader />
-                <AlbumArtistListContent />
+                <EmptyLibraryGate>
+                    <AlbumArtistListContent />
+                </EmptyLibraryGate>
             </ListContext.Provider>
         </AnimatedPage>
     );

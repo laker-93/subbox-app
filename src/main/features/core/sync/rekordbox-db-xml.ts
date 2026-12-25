@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { LIBRARY_XML_PREFIX } from '../../../../shared/constants/rekordbox';
 import { anchorsFromBeats, AnlzParseError, readPqtzFile, TempoAnchor } from './rekordbox-anlz';
 import { anlzFilePath, RbCue, RbNode, RbTrack, RekordboxLibrary } from './rekordbox-db';
 
@@ -22,8 +23,6 @@ import { anlzFilePath, RbCue, RbNode, RbTrack, RekordboxLibrary } from './rekord
 // What differs on purpose: no line wrapping, LF line ends, PRODUCT names subbox,
 // and no `Colour` attribute (nothing reads it; the colour mapping is unmeasured).
 // `Mix` is `djmdContent.Subtitle`.
-
-export const LIBRARY_XML_PREFIX = 'rekordbox-library-';
 
 export interface BuiltLibraryXml {
     /** Per-track problems that didn't stop the build (an unreadable ANLZ file). */

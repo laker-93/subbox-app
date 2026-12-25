@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 
 import { ListContext } from '/@/renderer/context/list-context';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { ListWithSidebarContainer } from '/@/renderer/features/shared/components/list-with-sidebar-container';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { SongListContent } from '/@/renderer/features/songs/components/song-list-content';
@@ -71,7 +72,9 @@ const SongListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <SongListHeader />
                 <ListWithSidebarContainer>
-                    <SongListContent />
+                    <EmptyLibraryGate>
+                        <SongListContent />
+                    </EmptyLibraryGate>
                 </ListWithSidebarContainer>
             </ListContext.Provider>
         </AnimatedPage>
