@@ -857,6 +857,16 @@ export const PymixController = {
         return res.body.data;
     },
 
+    /** End this device's pymix session. */
+    logout: async (args: PymixClientArgs) => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).logout();
+
+        if (res.status !== 200) {
+            throw new Error('Failed to log out');
+        }
+    },
+
     matchTracks: async (args: MatchTracksArgs & PymixClientArgs) => {
         const { baseUrl, body, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).matchTracks({ body });

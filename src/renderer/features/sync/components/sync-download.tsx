@@ -928,6 +928,25 @@ export const SyncDownload = () => {
         );
     }
 
+    const xmlHelpModal = (
+        <Modal
+            handlers={xmlHelpHandlers}
+            opened={xmlHelpOpened}
+            size="lg"
+            title="Importing the XML into Rekordbox"
+        >
+            <Stack gap="lg">
+                <Text size="sm">
+                    After downloading, follow these steps to bring the exported playlists into your
+                    Rekordbox collection.
+                </Text>
+                <Stack gap="md">
+                    <RekordboxImportSteps />
+                </Stack>
+            </Stack>
+        </Modal>
+    );
+
     // ── Done ───────────────────────────────────────────────────────────────
     if (view === 'done') {
         // As the run was started, not as the format control says now.
@@ -971,6 +990,18 @@ export const SyncDownload = () => {
                         {xmlOnlyMissing === 1 ? 'it' : 'them'}.
                     </Text>
                 )}
+                {doneXml && (
+                    <Button
+                        data-testid="xml-import-steps"
+                        leftSection={<Icon icon="info" />}
+                        onClick={xmlHelpHandlers.open}
+                        size="sm"
+                        variant="default"
+                    >
+                        How to import it into Rekordbox
+                    </Button>
+                )}
+                {xmlHelpModal}
                 {isElectron() && (shownResult?.musicPath || shownResult?.xmlPath) && (
                     <Group gap="sm" justify="center" wrap="wrap">
                         {shownResult?.musicPath && (
@@ -1622,22 +1653,7 @@ export const SyncDownload = () => {
                 )}
             </SyncSettingsModal>
 
-            <Modal
-                handlers={xmlHelpHandlers}
-                opened={xmlHelpOpened}
-                size="lg"
-                title="Importing the XML into Rekordbox"
-            >
-                <Stack gap="lg">
-                    <Text size="sm">
-                        After downloading, follow these steps to bring the exported playlists into
-                        your Rekordbox collection.
-                    </Text>
-                    <Stack gap="md">
-                        <RekordboxImportSteps />
-                    </Stack>
-                </Stack>
-            </Modal>
+            {xmlHelpModal}
         </SyncFlow>
     );
 };

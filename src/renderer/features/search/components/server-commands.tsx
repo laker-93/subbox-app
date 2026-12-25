@@ -1,6 +1,7 @@
 import { Dispatch, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { endPymixSession } from '/@/renderer/features/pymix/utils/pymix-login';
 import { Command, CommandPalettePages } from '/@/renderer/features/search/components/command';
 import { useAuthStoreActions, useCurrentServer } from '/@/renderer/store';
 
@@ -17,6 +18,7 @@ export const ServerCommands = ({ handleClose, setPages, setQuery }: ServerComman
 
     const handleLogOff = useCallback(() => {
         if (currentServer) {
+            endPymixSession();
             deleteServer(currentServer.id);
             setCurrentServer(null);
         }
