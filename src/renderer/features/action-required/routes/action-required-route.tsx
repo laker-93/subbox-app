@@ -7,6 +7,7 @@ import { ServerCredentialRequired } from '/@/renderer/features/action-required/c
 import { ServerRequired } from '/@/renderer/features/action-required/components/server-required';
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
 import LoginRoute from '/@/renderer/features/login/routes/login-route';
+import { endPymixSession } from '/@/renderer/features/pymix/utils/pymix-login';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -45,6 +46,7 @@ const ActionRequiredRoute = () => {
 
     const handleLogOff = () => {
         if (currentServer) {
+            endPymixSession();
             deleteServer(currentServer.id);
             setCurrentServer(null);
         }
