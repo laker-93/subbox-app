@@ -1654,8 +1654,9 @@ ipcMain.handle('sync:cancel-download', async (): Promise<void> => {
 /** Bytes free where a download puts tracks, for the preview; null if unknown. */
 ipcMain.handle('sync:free-space', async (): Promise<null | number> => freeBytes(getMusicPath()));
 
+/** As the preview counts them (formatBytes): the same disk read 15.4 GB there and 16.3 here. */
 function formatGigabytes(bytes: number): string {
-    return `${(bytes / 1e9).toFixed(1)} GB`;
+    return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
 ipcMain.handle('sync:get-local-tracks', async (): Promise<LocalTrack[]> => {

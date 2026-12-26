@@ -246,6 +246,9 @@ export const SyncDownload = () => {
     // Free space where tracks land, so the preview can say a download won't fit
     // before it starts. Desktop only; null when unknown.
     const [freeSpace, setFreeSpace] = useState<null | number>(null);
+    const [spaceChecks, setSpaceChecks] = useState(0);
+    // "Download anyway" on a plan that doesn't fit: that plan only (#332).
+    const [startAnyway, setStartAnyway] = useState<null | SyncPlanResponse>(null);
     // How many of the plan's tracks were found where the user uploaded them from,
     // and whether the plan was made counting them (#214).
     const [plannedInPlace, setPlannedInPlace] = useKeptState<null | {
@@ -657,7 +660,7 @@ export const SyncDownload = () => {
         return () => {
             current = false;
         };
-    }, [includeTracks, step]);
+    }, [includeTracks, spaceChecks, step]);
 
     const handleCancelDownload = useCallback(() => {
         window.api.ipc.invoke('sync:cancel-download');
@@ -1203,6 +1206,9 @@ export const SyncDownload = () => {
               ? 'Choose your _Serato_ folder under the cog to write crates.'
               : null;
 
+    // Pressing Download on this only finds out after minutes of work on the server (#332).
+    const wontFit = includeTracks && freeSpace !== null && summary.downloadSizeBytes > freeSpace;
+
     const tabs = [
         { count: tracks.missing.length, key: 'missing' as const, label: 'Missing' },
         { count: tracks.existing.length, key: 'existing' as const, label: 'Already Present' },
@@ -1270,13 +1276,18 @@ export const SyncDownload = () => {
                         (!isElectron() &&
                             includeRekordboxXml &&
                             webExtractPath.trim().length === 0) ||
-                        Boolean(rootUnavailable)
+                        Boolean(rootUnavailable) ||
+                        (wontFit && startAnyway !== plan)
                     }
                     fullWidth
                     onClick={handleDownload}
                     size="md"
                     tooltip={{
-                        label: blockedReason ?? downloadButtonTooltip,
+                        label:
+                            blockedReason ??
+                            (wontFit && startAnyway !== plan
+                                ? 'There isn’t enough free space on this computer.'
+                                : downloadButtonTooltip),
                         multiline: true,
                         openDelay: 300,
                         w: 300,
@@ -1361,11 +1372,37 @@ export const SyncDownload = () => {
                 </Stack>
             )}
 
-            {includeTracks && freeSpace !== null && summary.downloadSizeBytes > freeSpace && (
-                <Text c="yellow" data-testid="download-wont-fit" size="sm">
-                    This download is {formatBytes(summary.downloadSizeBytes)}, and this computer has{' '}
-                    {formatBytes(freeSpace)} free. Free up some space, or choose fewer playlists.
-                </Text>
+            {wontFit && (
+                <Stack data-testid="download-wont-fit" gap={6}>
+                    <Text c="yellow" size="sm">
+                        This download is {formatBytes(summary.downloadSizeBytes)}, and this computer
+                        has {formatBytes(freeSpace)} free. Free up some space, or choose fewer
+                        playlists.
+                    </Text>
+                    {startAnyway !== plan && (
+                        <Group gap="xs">
+                            <Button
+                                onClick={() => setSpaceChecks((n) => n + 1)}
+                                size="xs"
+                                variant="default"
+                            >
+                                Check again
+                            </Button>
+                            <Button
+                                onClick={() => setStartAnyway(plan)}
+                                size="xs"
+                                tooltip={{
+                                    label: 'Let Download start. It still stops before fetching anything if the tracks don’t fit.',
+                                    multiline: true,
+                                    w: 260,
+                                }}
+                                variant="subtle"
+                            >
+                                Download anyway
+                            </Button>
+                        </Group>
+                    )}
+                </Stack>
             )}
 
             {rootUnavailable && (
