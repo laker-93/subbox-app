@@ -980,7 +980,9 @@ export const SyncDownload = () => {
                           ? 'Downloading and extracting tracks...'
                           : 'Preparing download...'
                 }
-                onCancel={isElectron() ? handleCancelDownload : undefined}
+                // Once the result is in, only Serato crates are left to write, and there is no
+                // download to cancel.
+                onCancel={downloadRun && !downloadRun.result ? handleCancelDownload : undefined}
             />
         );
     }
