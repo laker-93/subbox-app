@@ -23,7 +23,16 @@ export const useDjSummary = (subboxId: null | string, options?: { enabled?: bool
     const serverId = useCurrentServerId();
     return useQuery({
         enabled: Boolean(serverId && subboxId) && (options?.enabled ?? true),
-        queryFn: ({ signal }) => batcher.load(subboxId!, signal),
+        queryFn: ({ client, queryKey, signal }) => {
+            const asked = batcher.load(subboxId!, signal);
+            // Reading `signal` makes react-query throw away the answer of a row that has
+            // scrolled off by the time it lands. Keep it, or scrolling back asks again.
+            asked.then(
+                (row) => signal.aborted && client.setQueryData(queryKey, row),
+                () => {},
+            );
+            return asked;
+        },
         queryKey: queryKeys.dj.summary(serverId, subboxId ?? ''),
         // A table re-rendering on scroll mustn't refetch; edits made in subbox
         // invalidate the row themselves.

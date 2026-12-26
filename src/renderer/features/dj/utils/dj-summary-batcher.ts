@@ -78,8 +78,8 @@ export const createDjSummaryBatcher = (
             signal?.addEventListener(
                 'abort',
                 () => {
-                    // Only an ask still queued can be taken back; one already sent is
-                    // cached by the answer, which is no loss.
+                    // Only an ask still queued can be taken back. One already sent still
+                    // resolves, and useDjSummary caches it.
                     const still = queue.get(subboxId);
                     if (!still?.delete(pending)) return;
                     if (still.size === 0) queue.delete(subboxId);
