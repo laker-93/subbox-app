@@ -1031,7 +1031,7 @@ export const SyncDownload = () => {
                    download; the sentence underneath would contradict it. */
                 title={!doneTracks && !doneXml ? 'Crates Written' : 'Download Complete'}
             >
-                <Text c="dimmed" size="sm">
+                <Text c="dimmed" size="sm" ta="center">
                     {!doneTracks
                         ? doneXml
                             ? 'Rekordbox XML downloaded. No audio files, as requested.'
