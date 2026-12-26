@@ -52,7 +52,7 @@ export interface GuideLinkCopy {
 export type GuideName = keyof typeof GUIDE_URLS;
 export interface LandingCopy {
     closing: { lede: string; requestInvite: string; title: string; tryDemo: string };
-    faq: { eyebrow: string; items: { a: string; q: string }[]; title: string };
+    faq: { eyebrow: string; items: { a: string; id?: string; q: string }[]; title: string };
     features: {
         eyebrow: string;
         lede?: string;
@@ -120,6 +120,14 @@ export interface LandingCopy {
         howItWorks: string;
         login: string;
         tryDemo: string;
+    };
+    /** Used instead of the invite texts while accounts can be made without an invite. */
+    signup: {
+        closingLede: string;
+        cta: string;
+        faqAnswer: string;
+        note: string;
+        signInLine: string;
     };
     video: { play: string; title: string };
     worksWith: { items: string[]; label: string };

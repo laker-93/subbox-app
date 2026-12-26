@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router';
 
 import { demoConfig, isDemoLoginEnabled } from '/@/renderer/config/demo-config';
@@ -7,6 +7,8 @@ import { isServerLock } from '/@/renderer/features/action-required/utils/window-
 import { LandingPage } from '/@/renderer/features/home/components/landing-page';
 import { PymixAuthModal } from '/@/renderer/features/pymix/components/pymix-auth-modal';
 import { loginWithPymix } from '/@/renderer/features/pymix/utils/pymix-login';
+import { useAuthRequestStore } from '/@/renderer/features/signup/store/auth-request-store';
+import { countSiteEvent } from '/@/renderer/features/signup/utils/site-visit';
 import { useAuthStoreActions, useCurrentServer } from '/@/renderer/store';
 import { toast } from '/@/shared/components/toast/toast';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
@@ -66,6 +68,7 @@ export const AppOutlet = () => {
                 remember: false,
                 username: demoConfig.username,
             });
+            countSiteEvent('demo');
             setShowLanding(false);
         } catch (err: any) {
             toast.error({ message: err?.message });
@@ -73,6 +76,15 @@ export const AppOutlet = () => {
             setIsDemoLoading(false);
         }
     }, []);
+
+    // A demo visitor who asked for an account of their own, now that the demo is logged off.
+    const createAccountAsked = useAuthRequestStore((s) => s.createAccount);
+    useEffect(() => {
+        if (!isActionsRequired || !createAccountAsked) return;
+        useAuthRequestStore.setState({ createAccount: false });
+        setShowLanding(true);
+        handleCreateAccount();
+    }, [createAccountAsked, handleCreateAccount, isActionsRequired]);
 
     if (isActionsRequired) {
         return (

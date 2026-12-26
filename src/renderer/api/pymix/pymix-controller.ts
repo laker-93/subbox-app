@@ -17,6 +17,7 @@ import {
     DjTrack,
     EditsReverted,
     FileEdit,
+    FullAccessRequest,
     GridCorrections,
     LibraryHealth,
     PlaylistTree,
@@ -36,6 +37,7 @@ import {
     TracksArtworkWritten,
     UpdatePlaylistNodeBody,
     UploadJob,
+    UserPlan,
     UserSettings,
 } from '/@/shared/api/pymix/pymix-types';
 
@@ -350,12 +352,23 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // The song table's DJ columns for up to 500 tracks (#240, pymix#269).
+    /** The oldest desktop client version pymix supports, or null for no floor. */
+    countSiteEvent: async (
+        args: PymixClientArgs & { body: z.infer<typeof pymixType._parameters.siteEvent> },
+    ): Promise<void> => {
+        const { baseUrl, body, signal, token } = args;
+        await pymixApiClient({ baseUrl, signal, token }).countSiteEvent({ body });
+    },
+
     create: async (args: CreateArgs & PymixClientArgs) => {
         const { baseUrl, body, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).create({ body });
 
         if (res.status !== 200) {
-            throw new PymixCreateError(createFailure(res.status));
+            throw new PymixCreateError(
+                createFailure(res.status, (res.body as { data?: unknown })?.data),
+            );
         }
 
         return res.body.data;
@@ -373,7 +386,6 @@ export const PymixController = {
         }
         return res.body.data;
     },
-
     // The tree's write routes (#148). A refusal (400 bad move, 404 node gone, 409 no
     // tree) throws: the caller rolls back and the next tree read shows the truth.
     createPlaylistFolder: async (
@@ -392,6 +404,7 @@ export const PymixController = {
 
         return res.body.data;
     },
+
     createPlaylistInFolder: async (
         args: PymixClientArgs & {
             body: z.infer<typeof pymixType._parameters.createPlaylistInFolder>;
@@ -416,6 +429,8 @@ export const PymixController = {
         return res.body.data;
     },
 
+    // --- Artwork and edit history (subbox-app#379, pymix#389) ---
+
     createUploadJob: async (
         args: PymixClientArgs & { body: z.infer<typeof pymixType._parameters.createUploadJob> },
     ): Promise<null | string> => {
@@ -426,8 +441,6 @@ export const PymixController = {
         if (res.status !== 200) throw new Error('Failed to start the upload');
         return res.body.data.upload_id;
     },
-
-    // --- Artwork and edit history (subbox-app#379, pymix#389) ---
 
     deleteDuplicates: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
@@ -575,8 +588,6 @@ export const PymixController = {
         return res.body.data;
     },
 
-    // The song table's DJ columns for up to 500 tracks (#240, pymix#269).
-    /** The oldest desktop client version pymix supports, or null for no floor. */
     getClientPolicy: async (args: PymixClientArgs) => {
         const { baseUrl, signal, token } = args;
         const res = await pymixApiClient({ baseUrl, signal, token }).getClientPolicy();
@@ -674,6 +685,13 @@ export const PymixController = {
         const res = await pymixApiClient({ baseUrl, signal, token }).getRecipes();
         if (res.status === 404) return null;
         if (res.status !== 200) throw recipeFailure(res, 'Failed to get your recipes');
+        return res.body.data;
+    },
+
+    getSignupStatus: async (args: PymixClientArgs) => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getSignupStatus();
+        if (res.status !== 200) throw new Error('Failed to get the signup status');
         return res.body.data;
     },
 
@@ -797,6 +815,15 @@ export const PymixController = {
         if (res.status === 404) return null;
         if (res.status !== 200) throw new Error('Failed to get the uploads');
         return res.body.data.uploads;
+    },
+
+    /** Null from a pymix without self-service accounts. */
+    getUserPlan: async (args: PymixClientArgs): Promise<null | UserPlan> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).getUserPlan();
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw new Error('Failed to get the plan');
+        return res.body.data;
     },
 
     getUserSettings: async (args: PymixClientArgs): Promise<null | UserSettings> => {
@@ -1002,6 +1029,15 @@ export const PymixController = {
         });
         if (res.status !== 200) throw artworkFailure(res, 'Failed to undo the ignore');
         return res.body.data.reopened;
+    },
+
+    requestFullAccess: async (
+        args: PymixClientArgs & { body: FullAccessRequest },
+    ): Promise<UserPlan> => {
+        const { baseUrl, body, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).requestFullAccess({ body });
+        if (res.status !== 200) throw new Error('Failed to request full access');
+        return res.body.data;
     },
 
     /**

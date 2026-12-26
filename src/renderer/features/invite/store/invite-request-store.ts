@@ -7,7 +7,13 @@ import { createWithEqualityFn } from 'zustand/traditional';
  * whole point of the funnel: someone who just hit a locked upload needs a different
  * first sentence from someone idly clicking a banner.
  */
-export type InviteRequestSource = 'blockedAction' | 'createAccount' | 'demoBanner' | 'landing';
+export type InviteRequestSource =
+    | 'blockedAction'
+    | 'createAccount'
+    | 'demoBanner'
+    | 'landing'
+    /** A signed-in self-service account: pymix has its email, so the form doesn't ask. */
+    | 'moreStorage';
 
 /**
  * Session-scoped, deliberately not persisted to localStorage: a dismissal should last

@@ -1,5 +1,5 @@
 import isElectron from 'is-electron';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // The Subbox app icon — the same artwork electron-builder ships as the desktop
@@ -38,10 +38,17 @@ import tracksShot from '/@/renderer/assets/landing/tracks.webp';
 import { urlConfig } from '/@/renderer/config/url-config';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { useLegalLinks } from '/@/renderer/features/shared/hooks/use-legal-links';
+import { useSignupStatus } from '/@/renderer/features/signup/hooks/use-signup';
+import { countSiteEvent } from '/@/renderer/features/signup/utils/site-visit';
 import { Button } from '/@/shared/components/button/button';
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+
+/** While accounts can be made without an invite, the page offers one instead of the form. */
+interface JoinProps {
+    signup: { open: boolean; storage: string };
+}
 
 interface LandingPageProps {
     /** Omitted when no demo account is configured for this build — the button then doesn't render. */
@@ -50,6 +57,8 @@ interface LandingPageProps {
     onLogin: () => void;
     onTryDemo?: () => void;
 }
+
+const withStorage = (text: string, storage: string) => text.replace('{storage}', storage);
 
 const SHOWCASE_IMAGES: Record<ShowcaseImage, string> = {
     grid: prepCuesShot,
@@ -78,25 +87,30 @@ export const LandingPage = (props: LandingPageProps) => {
     // the web server, not in the app bundle. On the web this is the front page of
     // sub-box.net, so it carries the whole story.
     const rich = !isElectron();
+    // Until pymix answers, the page shows what it usually will: Create account checks again.
+    const { open, storage } = useSignupStatus();
+    const signup = { open: open !== false, storage };
+
+    useEffect(() => countSiteEvent('visit'), []);
 
     return (
         <div className={styles.page} data-rich={rich || undefined}>
             {rich ? (
                 <>
                     <TopBar {...props} />
-                    <WebHero {...props} />
+                    <WebHero {...props} signup={signup} />
                     <WorksWith />
                     <OverviewVideo />
                     <HowItWorks />
                     <Showcases />
                     <MoreFeatures />
                     <Guides />
-                    <Faq />
-                    <ClosingCta {...props} />
-                    <Footer {...props} />
+                    <Faq signup={signup} />
+                    <ClosingCta {...props} signup={signup} />
+                    <Footer {...props} signup={signup} />
                 </>
             ) : (
-                <DesktopHero {...props} />
+                <DesktopHero {...props} signup={signup} />
             )}
         </div>
     );
@@ -150,8 +164,9 @@ const TopBar = ({ demoLoading, onLogin, onTryDemo }: LandingPageProps) => (
 );
 
 // "Already invited? {logIn} or {createAccount}." with the two tokens made links.
-const SignInLine = ({ onCreateAccount, onLogin }: LandingPageProps) => {
-    const parts = COPY.hero.signInLine.split(/(\{logIn\}|\{createAccount\})/);
+const SignInLine = ({ onCreateAccount, onLogin, signup }: JoinProps & LandingPageProps) => {
+    const line = signup.open ? COPY.signup.signInLine : COPY.hero.signInLine;
+    const parts = line.split(/(\{logIn\}|\{createAccount\})/);
     return (
         <p className={styles.quiet}>
             {parts.map((part, index) => {
@@ -173,8 +188,8 @@ const SignInLine = ({ onCreateAccount, onLogin }: LandingPageProps) => {
     );
 };
 
-const WebHero = (props: LandingPageProps) => {
-    const { demoLoading, onTryDemo } = props;
+const WebHero = (props: JoinProps & LandingPageProps) => {
+    const { demoLoading, onCreateAccount, onTryDemo, signup } = props;
 
     return (
         <section className={styles.hero}>
@@ -207,13 +222,16 @@ const WebHero = (props: LandingPageProps) => {
                     )}
                     <Button
                         fullWidth
-                        onClick={() => openInviteRequest('landing')}
+                        onClick={signup.open ? onCreateAccount : () => openInviteRequest('landing')}
                         size="lg"
                         variant={onTryDemo ? 'default' : 'filled'}
                     >
-                        {COPY.hero.requestInvite}
+                        {signup.open ? COPY.signup.cta : COPY.hero.requestInvite}
                     </Button>
                 </Stack>
+                {signup.open && (
+                    <p className={styles.quiet}>{withStorage(COPY.signup.note, signup.storage)}</p>
+                )}
 
                 <div className={styles['hero-footer']}>
                     <SignInLine {...props} />
@@ -225,7 +243,13 @@ const WebHero = (props: LandingPageProps) => {
 };
 
 // The desktop app's sign-in screen: unchanged in shape, and still translated.
-const DesktopHero = ({ demoLoading, onCreateAccount, onLogin, onTryDemo }: LandingPageProps) => {
+const DesktopHero = ({
+    demoLoading,
+    onCreateAccount,
+    onLogin,
+    onTryDemo,
+    signup,
+}: JoinProps & LandingPageProps) => {
     const { t } = useTranslation();
     const legalLinks = useLegalLinks();
 
@@ -284,17 +308,27 @@ const DesktopHero = ({ demoLoading, onCreateAccount, onLogin, onTryDemo }: Landi
                 </Stack>
 
                 <div className={styles['hero-footer']}>
-                    <p className={styles.quiet}>
-                        {t('page.landing.privateBeta', {
-                            defaultValue: 'sub-box is in private beta.',
-                        })}{' '}
-                        <TextButton onClick={() => openInviteRequest('landing')}>
-                            {t('page.invite.cta', {
-                                defaultValue: 'Request an invite',
-                                postProcess: 'sentenceCase',
+                    {signup.open ? (
+                        <p className={styles.quiet}>
+                            {t('page.signup.offer', {
+                                defaultValue:
+                                    'Free, with every feature and {{storage}} of storage.',
+                                storage: signup.storage,
                             })}
-                        </TextButton>
-                    </p>
+                        </p>
+                    ) : (
+                        <p className={styles.quiet}>
+                            {t('page.landing.privateBeta', {
+                                defaultValue: 'sub-box is in private beta.',
+                            })}{' '}
+                            <TextButton onClick={() => openInviteRequest('landing')}>
+                                {t('page.invite.cta', {
+                                    defaultValue: 'Request an invite',
+                                    postProcess: 'sentenceCase',
+                                })}
+                            </TextButton>
+                        </p>
+                    )}
                     <div className={styles['link-row']}>
                         <TextButton onClick={onCreateAccount}>
                             {t('page.landing.createAccount', {
@@ -522,7 +556,7 @@ const Guides = () => {
     );
 };
 
-const Faq = () => (
+const Faq = ({ signup }: JoinProps) => (
     <section className={styles.section}>
         <SectionHead eyebrow={COPY.faq.eyebrow} id="landing-faq" title={COPY.faq.title} />
         <div className={styles.faq}>
@@ -532,17 +566,28 @@ const Faq = () => (
                         <span>{item.q}</span>
                         <Icon className={styles['faq-chevron']} icon="arrowDownS" size="md" />
                     </summary>
-                    <p className={styles['faq-a']}>{item.a}</p>
+                    <p className={styles['faq-a']}>
+                        {signup.open && item.id === 'account'
+                            ? withStorage(COPY.signup.faqAnswer, signup.storage)
+                            : item.a}
+                    </p>
                 </details>
             ))}
         </div>
     </section>
 );
 
-const ClosingCta = ({ demoLoading, onTryDemo }: LandingPageProps) => (
+const ClosingCta = ({
+    demoLoading,
+    onCreateAccount,
+    onTryDemo,
+    signup,
+}: JoinProps & LandingPageProps) => (
     <section className={styles.closing}>
         <h2 className={styles['closing-title']}>{COPY.closing.title}</h2>
-        <p className={styles['section-lede']}>{COPY.closing.lede}</p>
+        <p className={styles['section-lede']}>
+            {signup.open ? COPY.signup.closingLede : COPY.closing.lede}
+        </p>
         <div className={styles['closing-actions']}>
             {onTryDemo && (
                 <Button loading={demoLoading} onClick={onTryDemo} size="lg" variant="filled">
@@ -550,17 +595,17 @@ const ClosingCta = ({ demoLoading, onTryDemo }: LandingPageProps) => (
                 </Button>
             )}
             <Button
-                onClick={() => openInviteRequest('landing')}
+                onClick={signup.open ? onCreateAccount : () => openInviteRequest('landing')}
                 size="lg"
                 variant={onTryDemo ? 'default' : 'filled'}
             >
-                {COPY.closing.requestInvite}
+                {signup.open ? COPY.signup.cta : COPY.closing.requestInvite}
             </Button>
         </div>
     </section>
 );
 
-const Footer = ({ onCreateAccount, onTryDemo }: LandingPageProps) => {
+const Footer = ({ onCreateAccount, onTryDemo, signup }: JoinProps & LandingPageProps) => {
     const legalLinks = useLegalLinks();
     const c = COPY.footer;
 
@@ -578,9 +623,11 @@ const Footer = ({ onCreateAccount, onTryDemo }: LandingPageProps) => {
                         </a>
                     ))}
                     {onTryDemo && <FooterButton onClick={onTryDemo}>{c.tryDemo}</FooterButton>}
-                    <FooterButton onClick={() => openInviteRequest('landing')}>
-                        {c.requestInvite}
-                    </FooterButton>
+                    {!signup.open && (
+                        <FooterButton onClick={() => openInviteRequest('landing')}>
+                            {c.requestInvite}
+                        </FooterButton>
+                    )}
                     <FooterButton onClick={onCreateAccount}>{c.createAccount}</FooterButton>
                 </FooterGroup>
                 <FooterGroup title={c.guidesTitle}>

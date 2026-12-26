@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-import { useInviteRequestActions } from '/@/renderer/features/invite/store/invite-request-store';
+import { useJoinFromDemo } from '/@/renderer/features/signup/hooks/use-join';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -23,7 +23,7 @@ interface InviteLockedPanelProps {
  */
 export const InviteLockedPanel = ({ description, title }: InviteLockedPanelProps) => {
     const { t } = useTranslation();
-    const { openInviteRequest } = useInviteRequestActions();
+    const { join, open, storage } = useJoinFromDemo('blockedAction');
 
     return (
         <Center style={{ height: '100%' }}>
@@ -44,19 +44,22 @@ export const InviteLockedPanel = ({ description, title }: InviteLockedPanelProps
                         })}
                 </Text>
                 <Text c="dimmed" size="sm" ta="center">
-                    {t('page.invite.lockedBeta', {
-                        defaultValue: 'Sub-box is in private beta. Request an invite.',
-                    })}
+                    {open
+                        ? t('page.signup.offer', {
+                              defaultValue: 'Free, with every feature and {{storage}} of storage.',
+                              storage,
+                          })
+                        : t('page.invite.lockedBeta', {
+                              defaultValue: 'Sub-box is in private beta. Request an invite.',
+                          })}
                 </Text>
-                <Button
-                    fullWidth
-                    onClick={() => openInviteRequest('blockedAction')}
-                    variant="filled"
-                >
-                    {t('page.invite.cta', {
-                        defaultValue: 'Request an invite',
-                        postProcess: 'sentenceCase',
-                    })}
+                <Button fullWidth onClick={join} variant="filled">
+                    {open
+                        ? t('page.signup.cta', { defaultValue: 'Create a free account' })
+                        : t('page.invite.cta', {
+                              defaultValue: 'Request an invite',
+                              postProcess: 'sentenceCase',
+                          })}
                 </Button>
             </Stack>
         </Center>

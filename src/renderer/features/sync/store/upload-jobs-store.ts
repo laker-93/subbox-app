@@ -253,7 +253,12 @@ export const useUploadJob = (uploadId: null | string) => {
         },
         queryKey: queryKeys.uploadJobs.detail(id, uploadId ?? ''),
         refetchInterval: (query) =>
-            query.state.data === undefined || isRunning(query.state.data) ? 2_000 : false,
+            query.state.data === undefined ||
+            isRunning(query.state.data) ||
+            // Done, but pymix is still reading the files for covers.
+            query.state.data?.report?.artwork_counted === false
+                ? 2_000
+                : false,
     });
 };
 

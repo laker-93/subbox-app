@@ -2,6 +2,7 @@ import isElectron from 'is-electron';
 
 import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { InviteLockedPanel } from '/@/renderer/features/invite/components/invite-locked-panel';
+import { TrialStorageNote } from '/@/renderer/features/signup/components/more-storage';
 import { SyncFlow, SyncFlowFill } from '/@/renderer/features/sync/components/shared';
 import { SyncDropzone } from '/@/renderer/features/sync/components/sync-dropzone';
 import { SyncRekordbox } from '/@/renderer/features/sync/components/sync-rekordbox';
@@ -94,6 +95,7 @@ export const SyncUpload = () => {
     );
     const top = (
         <>
+            <TrialStorageNote />
             <UploadsList />
             {control}
         </>
