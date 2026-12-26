@@ -103,6 +103,24 @@
         "eyebrow": "And more",
         "cards": [
             {
+                "icon": "mediaPlay",
+                "title": "Auto hot cues",
+                "body": "Pick a playlist or some tracks and sub-box listens to each track and auto sets cues according to configurable recipes, like the beat coming in or a breakdown.",
+                "guideLink": {
+                    "to": "autoCues",
+                    "label": "Set hot cues automatically"
+                }
+            },
+            {
+                "icon": "search",
+                "title": "Ask your AI assistant",
+                "body": "Connect an assistant such as Claude and ask in your own words: “Make me a warm-up playlist that starts slow and builds.”",
+                "guideLink": {
+                    "to": "aiAssistant",
+                    "label": "Connect your assistant"
+                }
+            },
+            {
                 "icon": "image",
                 "title": "Find missing artwork",
                 "body": "Have subbox automatically fix missing artwork.",
@@ -191,6 +209,14 @@
             {
                 "q": "Which DJ software and computers does it work with?",
                 "a": "Rekordbox and Serato, in both directions: bring a library in from one and take it out as the other. The desktop app runs on Mac and Windows, and the player also runs in a web browser."
+            },
+            {
+                "q": "Can sub-box set my hot cues for me?",
+                "a": "Yes. Choose where you want cues, such as the start, the drop or 16 bars before it, then pick the tracks. You see how many cues will be added before anything changes. If sub-box isn’t sure about a spot, it leaves it empty rather than guessing."
+            },
+            {
+                "q": "What can an AI assistant do with my library?",
+                "a": "It can search your tracks and make playlists, and only if you connect it. It can’t delete anything or hear your music. Your track details, such as titles, artists and BPM, are sent to the company that runs the assistant."
             },
             {
                 "q": "Can I listen on my phone?",
