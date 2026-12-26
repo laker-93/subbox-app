@@ -787,6 +787,15 @@ function checkNamesWithPunctuationAreKept(): void {
         assert.ok(!stored.startsWith('/'), `${file} holds Serato's own path form: ${stored}`);
     }
 
+    // And the upload preview shows them as they are: "R&B" was "R-B", and 夜 and 朝 one crate.
+    assert.deepEqual(
+        readCrateTree(library)
+            .map((n) => nodeKey(n.components).normalize('NFC'))
+            .sort(),
+        names.map((name) => `Mixes & more / ${name}`).sort(),
+        'every crate is read back as itself',
+    );
+
     // Windows can't hold some of them in a filename; a Mac can.
     assert.equal(sanitizeCrateName('Why? 12:30', 'win32'), 'Why- 12-30');
     assert.equal(sanitizeCrateName('Why? 12:30', 'darwin'), 'Why? 12:30');

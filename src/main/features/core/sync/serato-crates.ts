@@ -48,8 +48,7 @@ export interface CrateNode {
  * children.
  */
 export interface CratePreview {
-    /** Basenames of the `.crate` files that feed this crate. Usually one; two
-     *  crates whose names differ only in a character Serato rewrites can merge. */
+    /** Basenames of the `.crate` files that feed this crate. */
     files: string[];
     name: string;
     /** Ancestor crate names, outermost first. Empty for a top-level crate. */
@@ -119,12 +118,11 @@ export function nodeKey(components: string[]): string {
  * crate tree, recording which file each node's tracks came from.
  *
  * Each file is parsed on its own, in a scratch directory, rather than parsing the
- * whole folder in one call. Two reasons, and they are the same reason: nesting is
- * encoded in the *filename* (`parent%%child.crate`), and tserato rewrites a name
- * that contains a character Serato disallows in a filename. Parsing per file is
- * the only way to know which file feeds which node without reimplementing that
- * rewrite here — and knowing that is what lets the upload zip exactly the crates
- * the user ticked.
+ * whole folder in one call: a crate's name and nesting are its *filename*
+ * (`parent%%child.crate`), and tserato's Crate dashes the first character of each
+ * name outside A-Z, 0-9, "_" and space. So the names come from the filename, as pymix
+ * reads them, and only the tracks from tserato. Taken from its crates, "R&B" was
+ * previewed as "R-B", and "夜" and "朝" were one crate called "-".
  */
 export function readCrateTree(seratoFolder: string): CrateNode[] {
     const subcrates = path.join(seratoFolder, 'SubCrates');
@@ -159,13 +157,12 @@ export function readCrateTree(seratoFolder: string): CrateNode[] {
                 fs.rmSync(staged, { force: true });
             }
 
+            const components = path.basename(fileName, '.crate').split('%%');
             // A single file parses to a single root with a single branch; walk to
-            // the end of it, collecting the names as we go.
+            // the end of it.
             for (const root of parsed.values()) {
                 let crate: Crate | undefined = root;
-                const components: string[] = [];
                 while (crate) {
-                    components.push(crate.name);
                     const [child] = crate.children.values();
                     if (!child) break;
                     crate = child;
