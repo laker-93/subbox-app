@@ -10,7 +10,6 @@ import * as unzipper from 'unzipper';
 
 import { appConfig } from '/@/main/config/app-config';
 import { beatsSupported, startUploadBeats } from '/@/main/features/core/beats';
-import { BeatsTrack } from '/@/main/features/core/beats/upload-beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
 import {
     alreadyDownloaded,
@@ -84,6 +83,7 @@ import {
     reportUploadJob,
 } from '/@/main/features/core/sync/upload-jobs';
 import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
+import { BeatsTrack } from '/@/shared/beats/upload-beats';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
 
 /** What pymix calls the Rekordbox XML it writes, in the zip and on its own. */

@@ -4,6 +4,7 @@ import { defineConfig, normalizePath } from 'vite';
 import { ViteEjsPlugin } from 'vite-plugin-ejs';
 import { VitePWA } from 'vite-plugin-pwa';
 
+import { beatsModel } from './scripts/vite-plugin-beats-model';
 import { licenceFiles } from './scripts/vite-plugin-licence-files';
 
 export default defineConfig({
@@ -62,6 +63,7 @@ export default defineConfig({
     plugins: [
         react(),
         licenceFiles(__dirname),
+        beatsModel(__dirname),
         ViteEjsPlugin({
             root: normalizePath(path.resolve(__dirname, './src/renderer')),
             web: true,
@@ -148,4 +150,6 @@ export default defineConfig({
     server: {
         port: 4343,
     },
+    // The beats worker loads its runtime's wasm by address, which needs an ES module worker.
+    worker: { format: 'es' },
 });

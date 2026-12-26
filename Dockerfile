@@ -24,11 +24,22 @@ ARG BUILD_MODE=production
 ARG VITE_DEMO_PASSWORD=""
 ENV VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD
 
-RUN if [ "$BUILD_MODE" = "production" ]; then \
+# The Beat This! model the web player finds an upload's beats with (~83 MB, checked against its
+# hash; already there if models/ came with the context). The build stops if it can't be had, so a
+# release never quietly ships without it.
+RUN node scripts/beats/fetch-model.mjs
+
+# Node's own heap limit on a machine with 8 GB is ~2 GB, and this build needs more.
+RUN export NODE_OPTIONS=--max-old-space-size=4096; \
+    if [ "$BUILD_MODE" = "production" ]; then \
       pnpm run build:web; \
     else \
       pnpm run build:web:${BUILD_MODE}; \
     fi
+
+# Compressed once here, not by nginx on every request (gzip_static in ng.conf.template): the two
+# wasm files the beats use are ~61 MB, ~17 MB compressed.
+RUN gzip -k -9 out/web/assets/*.wasm
 
 # --- Production stage
 FROM nginxinc/nginx-unprivileged:alpine-slim

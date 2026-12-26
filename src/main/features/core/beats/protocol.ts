@@ -1,5 +1,5 @@
 // Messages between the beats pool (main process) and its workers (./worker.ts).
-import type { BeatsResult } from './frontend';
+import type { BeatsResult } from '/@/shared/beats/result';
 
 export type ExecutionProvider = 'cpu' | 'webgpu';
 
