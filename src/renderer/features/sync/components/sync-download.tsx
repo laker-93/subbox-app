@@ -1016,6 +1016,10 @@ export const SyncDownload = () => {
         const doneXml = downloadRun ? downloadRun.includeRekordboxXml : includeRekordboxXml;
         const doneSerato = downloadRun?.seratoResult ?? seratoResult;
         const extractTo = !isElectron() && doneTracks && doneXml && webExtractPath.trim();
+        // Usual for somebody getting their own library back: "0 tracks exported" read as a
+        // download that had failed.
+        const nothingNeeded =
+            isElectron() && shownResult?.tracksExported === 0 && !shownResult.warnings;
         return (
             <SyncResult
                 action={
@@ -1032,15 +1036,17 @@ export const SyncDownload = () => {
                         ? doneXml
                             ? 'Rekordbox XML downloaded. No audio files, as requested.'
                             : 'Serato crates written from the tracks you already have. Nothing was downloaded.'
-                        : shownResult
-                          ? `${shownResult.tracksExported} track${shownResult.tracksExported === 1 ? '' : 's'} exported${
-                                doneXml
-                                    ? isElectron()
-                                        ? ', with a Rekordbox XML saved alongside them'
-                                        : ", with subbox_rb_export.xml inside the zip's music folder"
-                                    : ''
-                            }.`
-                          : 'Download finished.'}
+                        : nothingNeeded
+                          ? `${doneXml ? 'Rekordbox XML saved. ' : ''}Your tracks were already on this computer, so none had to be downloaded.`
+                          : shownResult
+                            ? `${shownResult.tracksExported} track${shownResult.tracksExported === 1 ? '' : 's'} exported${
+                                  doneXml
+                                      ? isElectron()
+                                          ? ', with a Rekordbox XML saved alongside them'
+                                          : ", with subbox_rb_export.xml inside the zip's music folder"
+                                      : ''
+                              }.`
+                            : 'Download finished.'}
                 </Text>
                 {extractTo && (
                     <Text size="sm">
@@ -1073,19 +1079,21 @@ export const SyncDownload = () => {
                 {xmlHelpModal}
                 {isElectron() && (shownResult?.musicPath || shownResult?.xmlPath) && (
                     <Group gap="sm" justify="center" wrap="wrap">
-                        {shownResult?.musicPath && (
-                            <Button
-                                leftSection={<Icon icon="folder" />}
-                                onClick={handleOpenMusicFolder}
-                                size="sm"
-                                tooltip={{
-                                    label: 'Open the folder your music was downloaded to',
-                                }}
-                                variant="default"
-                            >
-                                Show Music
-                            </Button>
-                        )}
+                        {/* The user's own files, used in place, aren't in that folder. */}
+                        {shownResult?.musicPath &&
+                            !(nothingNeeded && shownResult.tracksInPlace) && (
+                                <Button
+                                    leftSection={<Icon icon="folder" />}
+                                    onClick={handleOpenMusicFolder}
+                                    size="sm"
+                                    tooltip={{
+                                        label: 'Open the folder your music was downloaded to',
+                                    }}
+                                    variant="default"
+                                >
+                                    Show Music
+                                </Button>
+                            )}
                         {shownResult?.xmlPath && (
                             <Button
                                 leftSection={<Icon icon="folder" />}
