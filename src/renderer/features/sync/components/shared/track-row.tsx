@@ -4,13 +4,16 @@ import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 
-interface TrackRowProps {
+export interface TrackRowProps {
     album?: null | string;
     artist: string;
     /** The right-hand side: a status badge, a duration and size, a reason. */
     detail?: ReactNode;
     title: string;
 }
+
+/** What a row takes up, gap included. TrackList places rows by it, so a title is one line. */
+export const TRACK_ROW_HEIGHT = 44;
 
 /**
  * One track in a review list.
@@ -22,16 +25,18 @@ interface TrackRowProps {
 export const TrackRow = ({ album, artist, detail, title }: TrackRowProps) => (
     <Group
         gap="md"
+        h={TRACK_ROW_HEIGHT}
         style={{
             borderRadius: 'var(--theme-radius-sm)',
-            padding: 'var(--theme-spacing-xs) var(--theme-spacing-sm)',
+            padding: '0 var(--theme-spacing-sm)',
         }}
+        wrap="nowrap"
     >
-        <Stack gap={2} style={{ flex: 1 }}>
-            <Text fw={500} size="sm">
+        <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+            <Text fw={500} size="sm" truncate>
                 {title}
             </Text>
-            <Text c="dimmed" size="xs">
+            <Text c="dimmed" size="xs" truncate>
                 {artist}
                 {album ? ` · ${album}` : ''}
             </Text>

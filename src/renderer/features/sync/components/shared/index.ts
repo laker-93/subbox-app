@@ -25,7 +25,7 @@ export { SyncLoading, SyncProgress } from './sync-progress';
 export { SyncResult } from './sync-result';
 export { SyncSettingsButton, SyncSettingsModal } from './sync-settings';
 export { SyncSummary, type SyncSummaryItem } from './sync-summary';
-export { TrackRow } from './track-row';
+export { TrackList } from './track-list';
 export { type LibraryRootStatus, usesTracksInPlace, xmlOnlyMissingCount } from './tracks-in-place';
 export { UntaggedTracks } from './untagged-tracks';
 export { UploadKeepOpen } from './upload-keep-open';

@@ -29,7 +29,7 @@ import {
     SyncSettingsButton,
     SyncSettingsModal,
     SyncSummary,
-    TrackRow,
+    TrackList,
     useSelection,
     useSeratoCrates,
     usesTracksInPlace,
@@ -68,7 +68,6 @@ import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Modal } from '/@/shared/components/modal/modal';
-import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -1253,40 +1252,37 @@ export const SyncDownload = () => {
 
     // Shared by both layouts: the desktop plan's "Missing" tab and the web manifest
     // are the same list of tracks, described differently.
-    const missingTrackList = (
-        <Stack gap="xs">
-            {tracks.missing.length === 0 ? (
-                <Text c="dimmed" size="sm">
-                    {isWeb
-                        ? 'These playlists have no tracks to download.'
-                        : 'No missing tracks. Everything is already present locally.'}
-                </Text>
-            ) : (
-                tracks.missing.map((track, i) => (
-                    <TrackRow
-                        album={track.album}
-                        artist={track.artist}
-                        detail={
-                            <Group gap="xs">
-                                {track.duration != null && (
-                                    <Text c="dimmed" size="xs">
-                                        {formatDuration(track.duration)}
-                                    </Text>
-                                )}
-                                {track.fileSize != null && (
-                                    <Text c="dimmed" size="xs">
-                                        {formatBytes(track.fileSize)}
-                                    </Text>
-                                )}
-                            </Group>
-                        }
-                        key={`${track.artist}-${track.title}-${i}`}
-                        title={track.title}
-                    />
-                ))
-            )}
-        </Stack>
-    );
+    const missingTrackList =
+        tracks.missing.length === 0 ? (
+            <Text c="dimmed" size="sm">
+                {isWeb
+                    ? 'These playlists have no tracks to download.'
+                    : 'No missing tracks. Everything is already present locally.'}
+            </Text>
+        ) : (
+            <TrackList
+                row={(track) => ({
+                    album: track.album,
+                    artist: track.artist,
+                    detail: (
+                        <Group gap="xs">
+                            {track.duration != null && (
+                                <Text c="dimmed" size="xs">
+                                    {formatDuration(track.duration)}
+                                </Text>
+                            )}
+                            {track.fileSize != null && (
+                                <Text c="dimmed" size="xs">
+                                    {formatBytes(track.fileSize)}
+                                </Text>
+                            )}
+                        </Group>
+                    ),
+                    title: track.title,
+                })}
+                tracks={tracks.missing}
+            />
+        );
 
     return (
         <SyncFlow
@@ -1565,37 +1561,33 @@ export const SyncDownload = () => {
             )}
 
             {/* Tab content (web renders the one list on its own) */}
-            <ScrollArea style={{ flex: 1 }}>
-                {isWeb && missingTrackList}
+            <Stack gap="xs" key={activeTab} style={{ flex: 1, minHeight: 0 }}>
+                {(isWeb || activeTab === 'missing') && missingTrackList}
 
-                {!isWeb && activeTab === 'missing' && missingTrackList}
-
-                {!isWeb && activeTab === 'existing' && (
-                    <Stack gap="xs">
-                        {tracks.existing.length === 0 ? (
-                            <Text c="dimmed" size="sm">
-                                No existing tracks found locally.
-                            </Text>
-                        ) : (
-                            tracks.existing.map((track, i) => (
-                                <TrackRow
-                                    album={track.album}
-                                    artist={track.artist}
-                                    detail={
-                                        <Badge color="green" size="sm" variant="light">
-                                            {track.status}
-                                        </Badge>
-                                    }
-                                    key={`${track.artist}-${track.title}-${i}`}
-                                    title={track.title}
-                                />
-                            ))
-                        )}
-                    </Stack>
-                )}
+                {!isWeb &&
+                    activeTab === 'existing' &&
+                    (tracks.existing.length === 0 ? (
+                        <Text c="dimmed" size="sm">
+                            No existing tracks found locally.
+                        </Text>
+                    ) : (
+                        <TrackList
+                            row={(track) => ({
+                                album: track.album,
+                                artist: track.artist,
+                                detail: (
+                                    <Badge color="green" size="sm" variant="light">
+                                        {track.status}
+                                    </Badge>
+                                ),
+                                title: track.title,
+                            })}
+                            tracks={tracks.existing}
+                        />
+                    ))}
 
                 {!isWeb && activeTab === 'drive' && driveCheck && (
-                    <Stack data-testid="drive-check" gap="xs">
+                    <Stack data-testid="drive-check" gap="xs" style={{ flex: 1, minHeight: 0 }}>
                         {driveNotOnDrive.length === 0 ? (
                             <Text c="dimmed" size="sm">
                                 Every track in these playlists is already on the drive.
@@ -1609,70 +1601,65 @@ export const SyncDownload = () => {
                                             ? 'The ones not on this computer are downloaded first.'
                                             : "The ones not on this computer aren't downloaded: XML only is set under the cog.")}
                                 </Text>
-                                {driveNotOnDrive.map((track, i) => (
-                                    <TrackRow
-                                        album={track.album}
-                                        artist={track.artist}
-                                        detail={
-                                            driveOnComputer.has(track) ? (
-                                                <Badge color="teal" size="sm" variant="light">
-                                                    on this computer
-                                                </Badge>
-                                            ) : (
-                                                <Badge color="orange" size="sm" variant="light">
-                                                    {includeTracks
-                                                        ? 'downloading'
-                                                        : 'not on this computer'}
-                                                </Badge>
-                                            )
-                                        }
-                                        key={`${track.artist}-${track.title}-${i}`}
-                                        title={track.title}
-                                    />
-                                ))}
+                                <TrackList
+                                    row={(track) => ({
+                                        album: track.album,
+                                        artist: track.artist,
+                                        detail: driveOnComputer.has(track) ? (
+                                            <Badge color="teal" size="sm" variant="light">
+                                                on this computer
+                                            </Badge>
+                                        ) : (
+                                            <Badge color="orange" size="sm" variant="light">
+                                                {includeTracks
+                                                    ? 'downloading'
+                                                    : 'not on this computer'}
+                                            </Badge>
+                                        ),
+                                        title: track.title,
+                                    })}
+                                    tracks={driveNotOnDrive}
+                                />
                             </>
                         )}
                     </Stack>
                 )}
 
-                {!isWeb && activeTab === 'metadata' && (
-                    <Stack gap="xs">
-                        {metadata.updates.length === 0 ? (
-                            <Text c="dimmed" size="sm">
-                                No metadata updates needed.
-                            </Text>
-                        ) : (
-                            metadata.updates.map((update, i) => (
-                                <TrackRow
-                                    artist={update.artist}
-                                    /* pymix doesn't populate `fields` today, so this
-                                       renders nothing; it used to throw on
-                                       undefined.map and take the whole preview screen
-                                       down the moment this tab was opened. */
-                                    detail={
-                                        update.fields && update.fields.length > 0 ? (
-                                            <Group gap={4}>
-                                                {update.fields.map((field) => (
-                                                    <Badge
-                                                        color="violet"
-                                                        key={field}
-                                                        size="xs"
-                                                        variant="light"
-                                                    >
-                                                        {field}
-                                                    </Badge>
-                                                ))}
-                                            </Group>
-                                        ) : undefined
-                                    }
-                                    key={`${update.artist}-${update.title}-${i}`}
-                                    title={update.title}
-                                />
-                            ))
-                        )}
-                    </Stack>
-                )}
-            </ScrollArea>
+                {!isWeb &&
+                    activeTab === 'metadata' &&
+                    (metadata.updates.length === 0 ? (
+                        <Text c="dimmed" size="sm">
+                            No metadata updates needed.
+                        </Text>
+                    ) : (
+                        <TrackList
+                            row={(update) => ({
+                                artist: update.artist,
+                                /* pymix doesn't populate `fields` today, so this
+                                   renders nothing; it used to throw on
+                                   undefined.map and take the whole preview screen
+                                   down the moment this tab was opened. */
+                                detail:
+                                    update.fields && update.fields.length > 0 ? (
+                                        <Group gap={4}>
+                                            {update.fields.map((field) => (
+                                                <Badge
+                                                    color="violet"
+                                                    key={field}
+                                                    size="xs"
+                                                    variant="light"
+                                                >
+                                                    {field}
+                                                </Badge>
+                                            ))}
+                                        </Group>
+                                    ) : undefined,
+                                title: update.title,
+                            })}
+                            tracks={metadata.updates}
+                        />
+                    ))}
+            </Stack>
 
             <SyncSettingsModal
                 handlers={settingsHandlers}
