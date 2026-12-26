@@ -152,6 +152,13 @@ const DOWNLOAD_PHASE_LABELS: Record<DownloadProgress['phase'], string> = {
     xml: 'Building your Rekordbox XML...',
 };
 
+/** The server's counts mean something to a user in one phase: the others go from nothing to
+ *  done in one step, and "0 / 1" for half a minute looked stuck (#333). */
+const preparingDetail = (p: DownloadProgress) =>
+    p.phase === 'collect' && p.nTotal > 0
+        ? `${p.nDone} of ${p.nTotal} playlists`
+        : 'A big library can take a few minutes to prepare.';
+
 type SyncPlanResponse = z.infer<typeof pymixType._response.syncPlan>;
 
 // The web build has no filesystem access, so a download has to happen inside the
@@ -965,9 +972,7 @@ export const SyncDownload = () => {
                         <>
                             <Text size="sm">
                                 {preparing
-                                    ? p.nTotal > 0
-                                        ? `${p.nDone} / ${p.nTotal}`
-                                        : ''
+                                    ? preparingDetail(p)
                                     : `${p.nDone} / ${p.nTotal} tracks · ${formatBytes(p.bytesDone)} of ${formatBytes(p.bytesTotal)}` +
                                       (p.bytesTotal > 0
                                           ? ` (${Math.floor((100 * p.bytesDone) / p.bytesTotal)}%)`
