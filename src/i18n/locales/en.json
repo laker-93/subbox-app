@@ -505,6 +505,7 @@
             "title": "edit $t(entity.playlist, {\"count\": 1})"
         },
         "removeFromPlaylist": {
+            "removeFailed": "Not every track was removed. The playlist now shows what is still in it",
             "notRepositioned_one": "The track was added back to the end of the playlist, but couldn't be moved to its old place",
             "notRepositioned_other": "The {{count}} tracks were added back to the end of the playlist, but couldn't be moved to their old places",
             "removed_one": "Removed 1 track from {{name}}",

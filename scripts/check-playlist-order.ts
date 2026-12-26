@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { removalBatches } from '../src/renderer/api/navidrome/playlist-entries';
 import {
     entryKey,
     isInOrder,
@@ -58,6 +59,21 @@ for (let run = 0; run < 300; run++) {
         [wanted[i], wanted[j]] = [wanted[j], wanted[i]];
     }
     apply(length, wanted);
+}
+
+// Removing: each batch renumbers what is left, so every batch must still name the right entries.
+{
+    const wanted = Array.from({ length: 2345 }, (_, i) => String(i + 1)).filter((_, i) => i % 7);
+    let now = Array.from({ length: 2345 }, (_, i) => i + 1);
+    for (const batch of removalBatches([...wanted].reverse())) {
+        assert.ok(batch.length <= 500);
+        const places = new Set(batch.map(Number));
+        now = now.filter((_, i) => !places.has(i + 1));
+    }
+    assert.deepEqual(
+        now,
+        Array.from({ length: 2345 }, (_, i) => i + 1).filter((_, i) => i % 7 === 0),
+    );
 }
 
 console.log('playlist order: ok');

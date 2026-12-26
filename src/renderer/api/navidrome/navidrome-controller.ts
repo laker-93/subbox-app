@@ -2,6 +2,7 @@ import { set } from 'idb-keyval';
 import orderBy from 'lodash/orderBy';
 
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
+import { removalBatches } from '/@/renderer/api/navidrome/playlist-entries';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
 import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
@@ -987,17 +988,19 @@ export const NavidromeController: InternalControllerEndpoint = {
     removeFromPlaylist: async (args) => {
         const { apiClientProps, query } = args;
 
-        const res = await ndApiClient(apiClientProps).removeFromPlaylist({
-            params: {
-                id: query.id,
-            },
-            query: {
-                id: query.songId,
-            },
-        });
+        for (const ids of removalBatches(query.songId)) {
+            const res = await ndApiClient(apiClientProps).removeFromPlaylist({
+                params: {
+                    id: query.id,
+                },
+                query: {
+                    id: ids,
+                },
+            });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to remove from playlist');
+            if (res.status !== 200) {
+                throw new Error('Failed to remove from playlist');
+            }
         }
 
         return null;

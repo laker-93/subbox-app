@@ -65,9 +65,9 @@ export const RemoveFromPlaylistAction = ({ items }: RemoveFromPlaylistActionProp
                 t,
                 withUndo: !isDemo,
             });
-        } catch (err: any) {
+        } catch {
             toast.error({
-                message: err.message,
+                message: t('form.removeFromPlaylist.removeFailed'),
                 title: t('error.genericError', { postProcess: 'sentenceCase' }),
             });
         }
