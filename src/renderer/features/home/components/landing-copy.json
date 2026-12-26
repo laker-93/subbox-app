@@ -1,5 +1,5 @@
 {
-    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go.",
+    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go. The 'signup' texts replace the invite ones while accounts can be made without an invite; {storage} is the free account's storage, from the server.",
     "nav": {
         "howItWorks": "How it works",
         "features": "Features",
@@ -19,6 +19,13 @@
         "logIn": "Log in",
         "createAccount": "create your account",
         "imageAlt": "sub-box preparing Swept from the Source by Luke Wright: a whole-track waveform with six lettered hot cues, a zoomed waveform with the beat grid and a four-bar loop, and the track playing in the player bar"
+    },
+    "signup": {
+        "cta": "Create a free account",
+        "note": "Every feature, free, with {storage} of storage. Full access has more: ask for it once you’re in.",
+        "signInLine": "Already have an account? {logIn}.",
+        "faqAnswer": "Create a free account here: it has every feature and {storage} of storage. When you need more, request full access from inside the app. sub-box is in beta, so we add storage as we have room.",
+        "closingLede": "Play and prep the demo library in your browser now, or create a free account and bring your own."
     },
     "worksWith": {
         "label": "Works with",
@@ -231,6 +238,7 @@
                 "a": "Yes. Try the demo opens a shared sample library of Creative Commons music, with cue points, loops and beat grids already set, so you can play and prep without signing up. Uploading needs your own account."
             },
             {
+                "id": "account",
                 "q": "How do I get an account?",
                 "a": "sub-box is in private beta. Request an invite and we’ll be in touch, or ask on Discord."
             },

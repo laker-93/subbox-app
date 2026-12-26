@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
-import { urlConfig } from '/@/renderer/config/url-config';
+import { MoreStorageButton } from '/@/renderer/features/signup/components/more-storage';
 import {
     formatBytes,
     ImportStalled,
@@ -10,6 +10,7 @@ import {
     SyncFlow,
     SyncLoading,
 } from '/@/renderer/features/sync/components/shared';
+import { UploadReportCard } from '/@/renderer/features/sync/components/upload-job/upload-report';
 import { useDropRun } from '/@/renderer/features/sync/store/drop-upload-store';
 import { useUploadJob } from '/@/renderer/features/sync/store/upload-jobs-store';
 import {
@@ -215,20 +216,12 @@ const sentence = (text: string) => {
 const UploadError = ({ kind, text }: { kind?: null | string; text?: null | string }) => {
     if (kind === 'storage') {
         return (
-            <Text c="red" size="xs">
-                {sentence(text || 'Your library is full')} To get more storage, ask on our{' '}
-                <Text
-                    c="blue"
-                    component="a"
-                    href={urlConfig.discord}
-                    rel="noopener noreferrer"
-                    size="xs"
-                    target="_blank"
-                >
-                    Discord
+            <Stack align="flex-start" gap="xs">
+                <Text c="red" size="xs">
+                    {sentence(text || 'Your library is full')}
                 </Text>
-                .
-            </Text>
+                <MoreStorageButton size="xs" variant="outline" />
+            </Stack>
         );
     }
     if (kind === 'forbidden') {
@@ -265,7 +258,8 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     if (typeof s.uploaded === 'number')
         lines.push({ text: `${plural(s.uploaded, 'track')} uploaded` });
     if (s.already > 0) lines.push({ dim: true, text: `${s.already} already in your library` });
-    if (!['skipped', 'waiting'].includes(job.stages.library.state)) {
+    // The report says it once there is one.
+    if (!job.report && !['skipped', 'waiting'].includes(job.stages.library.state)) {
         lines.push({ text: `${plural(libraryDone, 'track')} added to your library` });
     }
     const listed = (n: number, label: string, names?: string[]) => {
@@ -666,6 +660,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                 </Text>
             )}
 
+            {job.report && <UploadReportCard gridsState={grids.state} report={job.report} />}
             <SummaryLines job={job} />
             {libJob && !libJob.in_progress && (
                 <JobOutcome
