@@ -5,14 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { HelpModalContent } from '/@/renderer/features/help/components/help-modal-content';
-import { endPymixSession } from '/@/renderer/features/pymix/utils/pymix-login';
+import { useLogOff } from '/@/renderer/features/pymix/hooks/use-log-off';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
     useAppStore,
     useAppStoreActions,
-    useAuthStoreActions,
     useCommandPalette,
-    useCurrentServer,
     useGeneralSettings,
     useSettingsStoreActions,
 } from '/@/renderer/store';
@@ -82,8 +80,6 @@ export const AppMenu = () => {
     const { setSettings } = useSettingsStoreActions();
     const settings = useGeneralSettings();
     const { open: openCommandPalette } = useCommandPalette();
-    const currentServer = useCurrentServer();
-    const { deleteServer, setCurrentServer } = useAuthStoreActions();
 
     const handleBrowserDevTools = () => {
         browser?.devtools();
@@ -97,13 +93,7 @@ export const AppMenu = () => {
         setSideBar({ collapsed: false });
     };
 
-    const handleLogOff = () => {
-        if (currentServer) {
-            endPymixSession();
-            deleteServer(currentServer.id);
-            setCurrentServer(null);
-        }
-    };
+    const handleLogOff = useLogOff();
 
     const handleQuit = () => {
         browser?.quit();

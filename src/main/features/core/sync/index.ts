@@ -21,6 +21,7 @@ import {
     fetchTracks,
     freeBytes,
     startDownloadJob,
+    untilCancelled,
     waitForDownloadJob,
 } from '/@/main/features/core/sync/download-job';
 import { DownloadRun } from '/@/main/features/core/sync/download-telemetry';
@@ -1328,11 +1329,17 @@ handleKeepingAwake(
         // finish before we start so the two don't overlap. The flag is always
         // cleared in the finally so a failed download can't wedge the poller off.
         watchPaused = true;
-        if (inFlightPoll) {
-            // Poll errors are handled inside pollAndUpload; ignore them here.
-            await inFlightPoll.catch(() => {});
-        }
+        // From the first moment, so Cancel works before the server has answered at all.
+        const abort = new AbortController();
+        activeDownload = abort;
         try {
+            if (inFlightPoll) {
+                // Poll errors are handled inside pollAndUpload; ignore them here.
+                await untilCancelled(
+                    inFlightPoll.catch(() => {}),
+                    abort.signal,
+                );
+            }
             // Filebrowser auth that self-heals on a 401 by re-logging in with the
             // stored password — the token (~2h) can lapse before a long download.
             const fbAuth = createFbAuth({
@@ -1347,7 +1354,10 @@ handleKeepingAwake(
             // where the user uploaded them from: pymix leaves those out of the zip
             // and points the XML at them.
             const inPlace = useTracksInPlace
-                ? await findInPlace(pymixAuth, pymixUrl, playlistIds, !ignoreLibraryRoot)
+                ? await untilCancelled(
+                      findInPlace(pymixAuth, pymixUrl, playlistIds, !ignoreLibraryRoot),
+                      abort.signal,
+                  )
                 : null;
             // Never download what an unplugged root would have covered without the
             // user saying so (#214 point 11). The preview blocks it first; this is
@@ -1393,10 +1403,11 @@ handleKeepingAwake(
             // A pymix with download jobs: the server prepares the list, and the
             // tracks come one request each (laker-93/pymix#346, #347). Null from an
             // older pymix, which gets the one-zip download below.
-            const job = await startDownloadJob(pymixAuth, pymixUrl, downloadBody);
+            const job = await untilCancelled(
+                startDownloadJob(pymixAuth, pymixUrl, downloadBody),
+                abort.signal,
+            );
             if (job) {
-                const abort = new AbortController();
-                activeDownload = abort;
                 // What pymix and the log hear about this run (POST /sync/download_report).
                 const run = new DownloadRun({ pymixAuth, pymixUrl });
                 run.start(job.jobId);
@@ -1512,8 +1523,6 @@ handleKeepingAwake(
                     // A no-op after `partial`: the first finish wins.
                     run.finish(err instanceof DownloadCancelled ? 'cancelled' : 'failed', err);
                     throw err;
-                } finally {
-                    if (activeDownload === abort) activeDownload = null;
                 }
             }
 
@@ -1628,6 +1637,7 @@ handleKeepingAwake(
                 xmlPath,
             };
         } finally {
+            if (activeDownload === abort) activeDownload = null;
             watchPaused = false;
         }
     },
@@ -1644,8 +1654,9 @@ ipcMain.handle('sync:cancel-download', async (): Promise<void> => {
 /** Bytes free where a download puts tracks, for the preview; null if unknown. */
 ipcMain.handle('sync:free-space', async (): Promise<null | number> => freeBytes(getMusicPath()));
 
+/** As the preview counts them (formatBytes): the same disk read 15.4 GB there and 16.3 here. */
 function formatGigabytes(bytes: number): string {
-    return `${(bytes / 1e9).toFixed(1)} GB`;
+    return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
 ipcMain.handle('sync:get-local-tracks', async (): Promise<LocalTrack[]> => {

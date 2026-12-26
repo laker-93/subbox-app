@@ -502,6 +502,16 @@ function checkCratesAreWritten(): void {
     assert.deepEqual(result.missing, [path.join(musicRoot, 'Artist/Album/gone.mp3')]);
     assert.equal(result.backupFolder, null, 'nothing existed, so nothing was backed up');
 
+    // Counted once however many crates hold it: "21 tracks" for a library of six misleads.
+    const one = { localPath: localTrack('Artist/Album/one.mp3') };
+    const gone = { localPath: path.join(musicRoot, 'Artist/Album/gone.mp3') };
+    const shared = writeCrates(path.join(writeDir, 'shared', '_Serato_'), [
+        { pathComponents: ['A'], tracks: [one, gone] },
+        { pathComponents: ['B'], tracks: [one, gone] },
+    ]);
+    assert.deepEqual([shared.cratesWritten, shared.tracksWritten], [2, 1]);
+    assert.equal(shared.missing.length, 1);
+
     // Read back through the same parse the import uses, so the round trip is the
     // assertion rather than the bytes.
     const nodes = readCrateTree(writeSerato);
@@ -559,7 +569,19 @@ function checkCuesAreWrittenButNeverOverwritten(): void {
         ],
         'a FLAC round-trips exactly what an MP3 does',
     );
-    assert.equal(writeTrackCues([{ cues, localPath: flac }]).alreadyCued, 1);
+
+    // Every track downloaded back after a Serato upload already holds subbox's own cues.
+    // That is nothing to report, let alone a reason to turn on replacement.
+    for (const localPath of [fresh, flac]) {
+        const same = writeTrackCues([{ cues: [...cues].reverse(), localPath }]);
+        assert.deepEqual([same.written, same.alreadyCued], [0, 0], 'the same cues: nothing to say');
+        const moved = writeTrackCues([
+            { cues: [{ ...cues[0], start_ms: 8020 }, cues[1]], localPath },
+        ]);
+        assert.deepEqual([moved.written, moved.alreadyCued], [0, 1], 'one cue 20 ms away differs');
+        const fewer = writeTrackCues([{ cues: [cues[0]], localPath }]);
+        assert.deepEqual([fewer.written, fewer.alreadyCued], [0, 1], 'a missing loop differs');
+    }
 
     // WAV, AIFF and M4A have no reader on either side yet. Counted as
     // unsupported, not failed: nothing is wrong with the user's file.
@@ -721,7 +743,18 @@ function checkGridsAreWrittenButNeverOverwritten(): void {
     // expected numbers to go stale the next time the read side changes (as it
     // just did: readTrackGrid no longer rounds, so 46 is 46.00000008940697).
     assert.deepEqual(readTrackGrid(flac), readBack, 'a FLAC round-trips exactly what an MP3 does');
-    assert.equal(writeTrackGrid([{ beatgrid, localPath: flac }]).alreadyGridded, 1);
+
+    // As with cues: the file's own grid, sent back to it, is nothing to report.
+    for (const localPath of [fresh, flac]) {
+        const same = writeTrackGrid([{ beatgrid, localPath }]);
+        assert.deepEqual([same.written, same.alreadyGridded], [0, 0], 'the same grid');
+        const moved = beatgrid.map((anchor) => ({
+            ...anchor,
+            position_ms: anchor.position_ms + 5,
+        }));
+        const other = writeTrackGrid([{ beatgrid: moved, localPath }]);
+        assert.deepEqual([other.written, other.alreadyGridded], [0, 1], 'a grid 5 ms away differs');
+    }
 
     const wav = synthWav('Artist/Album/six.wav');
     const skipped = writeTrackGrid([{ beatgrid, localPath: wav }]);
@@ -786,6 +819,15 @@ function checkNamesWithPunctuationAreKept(): void {
         const stored = ptrkOf(path.join(library, 'SubCrates', file));
         assert.ok(!stored.startsWith('/'), `${file} holds Serato's own path form: ${stored}`);
     }
+
+    // And the upload preview shows them as they are: "R&B" was "R-B", and 夜 and 朝 one crate.
+    assert.deepEqual(
+        readCrateTree(library)
+            .map((n) => nodeKey(n.components).normalize('NFC'))
+            .sort(),
+        names.map((name) => `Mixes & more / ${name}`).sort(),
+        'every crate is read back as itself',
+    );
 
     // Windows can't hold some of them in a filename; a Mac can.
     assert.equal(sanitizeCrateName('Why? 12:30', 'win32'), 'Why- 12-30');

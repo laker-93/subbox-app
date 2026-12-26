@@ -155,9 +155,11 @@ export async function startDownloadRun(args: {
         update(token, { seratoResult, step: 'done' });
         if (args.downloadArgs) {
             toast.success({
-                message: args.includeTracks
-                    ? `Download complete: ${result.tracksExported} track${result.tracksExported === 1 ? '' : 's'}.`
-                    : 'Rekordbox XML downloaded.',
+                message: !args.includeTracks
+                    ? 'Rekordbox XML downloaded.'
+                    : result.tracksExported === 0 && !result.warnings
+                      ? 'Download complete. Your tracks were already here.'
+                      : `Download complete: ${result.tracksExported} track${result.tracksExported === 1 ? '' : 's'}.`,
             });
         }
     } catch (err) {

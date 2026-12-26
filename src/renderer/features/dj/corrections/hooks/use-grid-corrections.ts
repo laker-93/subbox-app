@@ -25,12 +25,33 @@ export const useGridCorrections = (options?: { enabled?: boolean }) => {
     });
 };
 
+// Keep All on a new library is thousands of tracks: pymix takes 5,000 a call, and at 5 ms or more
+// each that many would outlast a proxy's patience. What a failed call leaves is still undecided, so
+// pressing the button again carries on from there.
+const ACTION_BATCH = 500;
+
 export const useGridCorrectionsAction = () => {
     const queryClient = useQueryClient();
     const serverId = useCurrentServerId();
     return useMutation({
-        mutationFn: ({ action, subboxIds }: { action: 'keep' | 'revert'; subboxIds: string[] }) =>
-            PymixController.gridCorrectionsAction({ action, baseUrl: urlConfig.pymix, subboxIds }),
+        mutationFn: async ({
+            action,
+            onProgress,
+            subboxIds,
+        }: {
+            action: 'keep' | 'revert';
+            onProgress?: (done: number) => void;
+            subboxIds: string[];
+        }) => {
+            for (let i = 0; i < subboxIds.length; i += ACTION_BATCH) {
+                onProgress?.(i);
+                await PymixController.gridCorrectionsAction({
+                    action,
+                    baseUrl: urlConfig.pymix,
+                    subboxIds: subboxIds.slice(i, i + ACTION_BATCH),
+                });
+            }
+        },
         onSettled: (_data, _error, { subboxIds }) => {
             queryClient.invalidateQueries({ queryKey: queryKeys.gridCorrections.root(serverId) });
             // What a recipe does to a track depends on its grid having been checked.

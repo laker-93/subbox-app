@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+
+import {
+    gridsChecked,
+    gridSummary,
+    hasUploadProblems,
+} from '../src/renderer/features/sync/utils/upload-outcome';
+
+// What a finished upload says about itself. Three tracks whose grids all failed used to read
+// "Done, with problems", "3 of 3 checked" and "grids right" (subbox-app#407).
+//
+// Usage: pnpm run check:upload-outcome
+
+const grids = (g: object) => ({ done: 3, state: 'done' as const, total: 3, ...g });
+const job = (stages: object, problems = true) =>
+    ({
+        problems,
+        stages: {
+            beats: { done: 0, state: 'skipped', total: 0 },
+            grids: grids({}),
+            library: { done: 3, state: 'done', total: 3 },
+            upload: { done: 3, state: 'done', total: 3 },
+            ...stages,
+        },
+    }) as unknown as Parameters<typeof hasUploadProblems>[0];
+
+assert.equal(gridSummary(grids({ unchanged: 3 })), 'grids right');
+assert.equal(gridSummary(grids({ failed: 3 })), '3 couldn’t be checked');
+assert.equal(gridSummary(grids({ failed: 1 })), '2 right · 1 couldn’t be checked');
+assert.equal(
+    gridSummary(grids({ added: 1, failed: 1, fixed: 1 })),
+    '1 fixed · 1 new grid · 1 couldn’t be checked',
+);
+assert.equal(gridSummary(grids({ done: 2, not_checked: 1 })), '1 not checked');
+assert.equal(gridsChecked(grids({ failed: 3 })), 0);
+assert.equal(gridsChecked(grids({})), 3);
+
+// pymix sets `problems` for failed grids too; the music is in all the same.
+assert.equal(
+    hasUploadProblems(job({ grids: grids({ error: '3 couldn’t be checked', failed: 3 }) })),
+    false,
+);
+const short = { done: 2, error: '1 not added', state: 'done', total: 3 };
+assert.equal(hasUploadProblems(job({ library: short })), true);
+assert.equal(hasUploadProblems(job({ upload: { done: 0, state: 'failed', total: 3 } })), true);
+assert.equal(hasUploadProblems(job({}, false)), false);
+
+console.log('check-upload-outcome: ok');

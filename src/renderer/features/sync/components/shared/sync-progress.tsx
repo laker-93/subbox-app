@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { SyncCenteredState } from '/@/renderer/features/sync/components/shared/sync-centered-state';
+import { Button } from '/@/shared/components/button/button';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { TextTitle } from '/@/shared/components/text-title/text-title';
 import { Text } from '/@/shared/components/text/text';
@@ -8,6 +9,8 @@ import { Text } from '/@/shared/components/text/text';
 interface SyncLoadingProps {
     /** One dimmed line: what is happening, in the present tense. */
     label: string;
+    /** The way out of a wait that leaving the screen doesn't end (kept-state.ts). */
+    onCancel?: () => void;
 }
 
 interface SyncProgressProps {
@@ -35,12 +38,17 @@ interface SyncProgressProps {
  * Use `SyncProgress` instead as soon as there is something to count; a bare
  * spinner over a long job is the shape of the blind-until-idle bug (laker-93 #83).
  */
-export const SyncLoading = ({ label }: SyncLoadingProps) => (
+export const SyncLoading = ({ label, onCancel }: SyncLoadingProps) => (
     <SyncCenteredState>
         <Spinner />
         <Text c="dimmed" size="sm">
             {label}
         </Text>
+        {onCancel && (
+            <Button onClick={onCancel} size="xs" variant="subtle">
+                Cancel
+            </Button>
+        )}
     </SyncCenteredState>
 );
 
