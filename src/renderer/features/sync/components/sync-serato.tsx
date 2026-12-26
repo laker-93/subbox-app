@@ -105,7 +105,14 @@ export const SyncSerato = ({ formatControl }: SyncSeratoProps) => {
                 setLocalStep('preview');
             } catch (err: any) {
                 if (!wanted()) return;
-                setLocalError(err?.message || 'Failed to read the Serato library');
+                // The remembered folder can have moved, been renamed, or be on a drive that
+                // isn't plugged in. Electron would show main's own error, IPC prefix and all.
+                const message: string = err?.message || 'Failed to read the Serato library';
+                setLocalError(
+                    message.includes('no SubCrates folder in')
+                        ? "Can't find a _Serato_ folder there any more. It may have moved, been renamed, or be on a drive that isn't connected. Choose it again under the cog."
+                        : message,
+                );
                 setLocalStep('idle');
             }
         },
