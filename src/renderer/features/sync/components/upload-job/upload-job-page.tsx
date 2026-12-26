@@ -432,7 +432,23 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
               : null;
     // Behind another user's import (pymix imports.concurrency). An older pymix never says so.
     const libQueued = library.state === 'waiting' && (library.queued || libJob?.phase === 'queued');
-    const libNote = libQueued ? queuedImportText(library.queue_position) : libPhase;
+    // Tracks are only counted in once the whole audio pass is over, so for a large library
+    // the row read "0 of 9500" for minutes. The import's own count shows each pass moving.
+    const prog = run?.step === 'importing' ? run.importProgress : null;
+    const passCount =
+        prog && prog.phase === libJob?.phase
+            ? prog.phase === 'importing_audio'
+                ? ofN(
+                      Math.max(0, Math.min(prog.n_tracks_processed, prog.n_tracks_to_process)),
+                      prog.n_tracks_to_process,
+                  )
+                : ofN(prog.phase_n_processed ?? 0, prog.phase_n_total ?? 0)
+            : undefined;
+    const libNote = libQueued
+        ? queuedImportText(library.queue_position)
+        : libPhase && passCount
+          ? `${libPhase}: ${passCount}`
+          : libPhase;
 
     // ── Beat grids: one row for finding beats and checking grids. The bar's lighter fill is
     // beats found, the solid fill grids checked. With no beats from this app (web player, an
