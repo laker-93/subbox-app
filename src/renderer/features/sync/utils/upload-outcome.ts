@@ -32,3 +32,12 @@ export const gridSummary = (grids: Grids): string => {
 export const hasUploadProblems = ({ problems, stages }: UploadJob): boolean =>
     [stages.library, stages.upload].some((stage) => stage.state === 'failed') ||
     (!!problems && [stages.library, stages.upload].some((stage) => !!stage.error));
+
+/**
+ * Whether an upload with problems left the library as it was: refused, or every track left out.
+ * Tracks that were there already don't count as added, but then it wasn't for nothing.
+ */
+export const nothingAdded = ({ stages, summary }: UploadJob): boolean =>
+    [stages.library, stages.upload].some((stage) => stage.state === 'failed') &&
+    !stages.library.done &&
+    !Number((summary as null | Record<string, unknown> | undefined)?.already);
