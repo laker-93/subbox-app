@@ -1,5 +1,5 @@
 {
-    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go.",
+    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go. The 'signup' texts replace the invite ones while accounts can be made without an invite; {storage} is the free account's storage, from the server.",
     "nav": {
         "howItWorks": "How it works",
         "features": "Features",
@@ -20,9 +20,20 @@
         "createAccount": "create your account",
         "imageAlt": "sub-box preparing Swept from the Source by Luke Wright: a whole-track waveform with six lettered hot cues, a zoomed waveform with the beat grid and a four-bar loop, and the track playing in the player bar"
     },
+    "signup": {
+        "cta": "Create a free account",
+        "note": "Every feature, free, with {storage} of storage. Full access has more: ask for it once you’re in.",
+        "signInLine": "Already have an account? {logIn}.",
+        "faqAnswer": "Create a free account here: it has every feature and {storage} of storage. When you need more, request full access from inside the app. sub-box is in beta, so we add storage as we have room.",
+        "closingLede": "Play and prep the demo library in your browser now, or create a free account and bring your own."
+    },
     "worksWith": {
         "label": "Works with",
         "items": ["Rekordbox", "Serato", "Mac", "Windows", "Web browser", "iPhone & Android"]
+    },
+    "video": {
+        "title": "sub-box overview video",
+        "play": "Watch the overview"
     },
     "howItWorks": {
         "eyebrow": "How it works",
@@ -102,6 +113,24 @@
     "more": {
         "eyebrow": "And more",
         "cards": [
+            {
+                "icon": "mediaPlay",
+                "title": "Auto hot cues",
+                "body": "Pick a playlist or some tracks and sub-box listens to each track and auto sets cues according to configurable recipes, like the beat coming in or a breakdown.",
+                "guideLink": {
+                    "to": "autoCues",
+                    "label": "Set hot cues automatically"
+                }
+            },
+            {
+                "icon": "search",
+                "title": "Ask your AI assistant",
+                "body": "Connect an assistant such as Claude and ask in your own words: “Make me a warm-up playlist that starts slow and builds.”",
+                "guideLink": {
+                    "to": "aiAssistant",
+                    "label": "Connect your assistant"
+                }
+            },
             {
                 "icon": "image",
                 "title": "Find missing artwork",
@@ -193,6 +222,14 @@
                 "a": "Rekordbox and Serato, in both directions: bring a library in from one and take it out as the other. The desktop app runs on Mac and Windows, and the player also runs in a web browser."
             },
             {
+                "q": "Can sub-box set my hot cues for me?",
+                "a": "Yes. Choose where you want cues, such as the start, the drop or 16 bars before it, then pick the tracks. You see how many cues will be added before anything changes. If sub-box isn’t sure about a spot, it leaves it empty rather than guessing."
+            },
+            {
+                "q": "What can an AI assistant do with my library?",
+                "a": "It can search your tracks and make playlists, and only if you connect it. It can’t delete anything or hear your music. Your track details, such as titles, artists and BPM, are sent to the company that runs the assistant."
+            },
+            {
                 "q": "Can I listen on my phone?",
                 "a": "Yes. Any Subsonic-compatible music app on iPhone or Android can stream or download your playlists. The phone guide walks you through one."
             },
@@ -201,6 +238,7 @@
                 "a": "Yes. Try the demo opens a shared sample library of Creative Commons music, with cue points, loops and beat grids already set, so you can play and prep without signing up. Uploading needs your own account."
             },
             {
+                "id": "account",
                 "q": "How do I get an account?",
                 "a": "sub-box is in private beta. Request an invite and we’ll be in touch, or ask on Discord."
             },

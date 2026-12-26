@@ -19,7 +19,9 @@ import rawCopy from './landing-copy.json';
 // are only reachable on the web build, which is the only build that shows these
 // sections. Explicit filenames: a bare `/setup/` falls through to the SPA.
 export const GUIDE_URLS = {
+    aiAssistant: '/setup/ai-assistant.html',
     artwork: '/setup/artwork.html',
+    autoCues: '/setup/auto-cues.html',
     featureGuides: '/guides.html',
     gettingStarted: '/setup.html',
     gridFixes: '/setup/grid-fixes.html',
@@ -38,6 +40,11 @@ export const DOWNLOADS = [
     { href: `${RELEASES}/Subbox-win.exe`, label: 'Windows' },
 ] as const;
 
+// The overview video, on the subbox YouTube channel. `youtube-nocookie.com` is YouTube's
+// privacy-enhanced player. `rel=0` keeps the end-screen suggestions to our own channel.
+export const VIDEO_EMBED_URL =
+    'https://www.youtube-nocookie.com/embed/ZG3aDoYhAjk?autoplay=1&rel=0&playsinline=1';
+
 export interface GuideLinkCopy {
     label: string;
     to: string;
@@ -45,7 +52,7 @@ export interface GuideLinkCopy {
 export type GuideName = keyof typeof GUIDE_URLS;
 export interface LandingCopy {
     closing: { lede: string; requestInvite: string; title: string; tryDemo: string };
-    faq: { eyebrow: string; items: { a: string; q: string }[]; title: string };
+    faq: { eyebrow: string; items: { a: string; id?: string; q: string }[]; title: string };
     features: {
         eyebrow: string;
         lede?: string;
@@ -114,6 +121,15 @@ export interface LandingCopy {
         login: string;
         tryDemo: string;
     };
+    /** Used instead of the invite texts while accounts can be made without an invite. */
+    signup: {
+        closingLede: string;
+        cta: string;
+        faqAnswer: string;
+        note: string;
+        signInLine: string;
+    };
+    video: { play: string; title: string };
     worksWith: { items: string[]; label: string };
 }
 

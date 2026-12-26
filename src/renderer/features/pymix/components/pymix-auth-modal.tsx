@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -19,6 +19,8 @@ import {
     setRememberPreference,
 } from '/@/renderer/features/pymix/utils/pymix-login';
 import { LegalFooterLinks } from '/@/renderer/features/shared/components/legal-footer-links';
+import { useSignupStatus } from '/@/renderer/features/signup/hooks/use-signup';
+import { signupSource } from '/@/renderer/features/signup/utils/site-visit';
 import { useAuthStoreActions } from '/@/renderer/store';
 import { credentialStore } from '/@/renderer/utils/credential-store';
 import { Box } from '/@/shared/components/box/box';
@@ -111,6 +113,22 @@ export const PymixAuthModal = ({
     );
 };
 
+const TextLink = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+    <Text
+        c="blue"
+        component="a"
+        href="#"
+        onClick={(event) => {
+            event.preventDefault();
+            onClick();
+        }}
+        size="xs"
+        style={{ cursor: 'pointer' }}
+    >
+        {children}
+    </Text>
+);
+
 function CreateAccountView({
     baseUrl,
     onStatusChange,
@@ -124,6 +142,11 @@ function CreateAccountView({
 }) {
     const { t } = useTranslation();
     const [statusMessage, setStatusMessage] = useState('');
+    // While signup is open the invite is optional, and out of the way until asked for.
+    const signup = useSignupStatus();
+    const [hasInvite, setHasInvite] = useState(false);
+    const [noRoom, setNoRoom] = useState(false);
+    const needsInvite = hasInvite || signup.open === false;
     const { addServer, setCurrentServer } = useAuthStoreActions();
     // The account this form has already made. If signing in to it then fails, "Try again"
     // must only sign in: creating it again would be refused as a used invite.
@@ -156,8 +179,24 @@ function CreateAccountView({
     const showOnField = (err: unknown): boolean => {
         if (!(err instanceof PymixCreateError)) return false;
         switch (err.reason) {
+            case 'badEmail':
+                form.setFieldError(
+                    'email',
+                    t('page.invite.errorInvalidEmail', {
+                        defaultValue: "That doesn't look like a valid email address.",
+                    }),
+                );
+                return true;
             case 'badUsername':
                 form.setFieldError('username', badUsernameMessage);
+                return true;
+            case 'emailTaken':
+                form.setFieldError(
+                    'email',
+                    t('page.landing.emailTaken', {
+                        defaultValue: 'This email already has an account. Log in instead.',
+                    }),
+                );
                 return true;
             case 'token':
                 form.setFieldError(
@@ -183,6 +222,17 @@ function CreateAccountView({
 
     const failureMessage = (err: any): string => {
         if (err instanceof PymixCreateError) {
+            if (err.reason === 'tooMany') {
+                return t('page.landing.tooManyAccounts', {
+                    defaultValue: 'Too many tries from your network. Try again later.',
+                });
+            }
+            if (err.reason === 'noRoom' && !needsInvite) {
+                return t('page.landing.noRoomSelfService', {
+                    defaultValue:
+                        "There's no room for new accounts right now. Request an invite and we'll email you when there is.",
+                });
+            }
             return err.reason === 'noRoom'
                 ? t('page.landing.noRoom', {
                       defaultValue:
@@ -222,7 +272,8 @@ function CreateAccountView({
                     body: {
                         email: values.email.trim(),
                         password: values.password,
-                        token: values.token.trim(),
+                        source: signupSource(),
+                        token: (needsInvite && values.token.trim()) || undefined,
                         username,
                     },
                 });
@@ -282,13 +333,17 @@ function CreateAccountView({
                 onStatusChange('idle');
                 return;
             }
+            setNoRoom(err instanceof PymixCreateError && err.reason === 'noRoom' && !needsInvite);
             onStatusChange('error');
             setStatusMessage(failureMessage(err));
         }
     });
 
     const isSubmitDisabled =
-        !form.values.username || !form.values.password || !form.values.email || !form.values.token;
+        !form.values.username ||
+        !form.values.password ||
+        !form.values.email ||
+        (needsInvite && !form.values.token);
 
     if (status === 'loading' || status === 'success') {
         return (
@@ -307,6 +362,18 @@ function CreateAccountView({
                 <Text c="red" size="sm" ta="center">
                     {statusMessage}
                 </Text>
+                {noRoom && (
+                    <Button
+                        fullWidth
+                        onClick={() => openInviteRequest('createAccount')}
+                        variant="filled"
+                    >
+                        {t('page.invite.cta', {
+                            defaultValue: 'Request an invite',
+                            postProcess: 'sentenceCase',
+                        })}
+                    </Button>
+                )}
                 <Button fullWidth onClick={() => onStatusChange('idle')} variant="default">
                     {t('common.tryAgain', {
                         defaultValue: 'Try again',
@@ -356,42 +423,56 @@ function CreateAccountView({
                         variant="filled"
                         {...form.getInputProps('password')}
                     />
-                    <TextInput
-                        label="Invite Token"
-                        required
-                        size="sm"
-                        variant="filled"
-                        {...AS_TYPED}
-                        {...form.getInputProps('token')}
-                    />
-                    {/* Without this the form is a wall: a required field with no stated
-                        way to obtain a value, so the user simply leaves. */}
-                    <Text c="dimmed" size="xs">
-                        {t('page.landing.inviteTokenHint', {
-                            defaultValue: 'Sub-box is in private beta. No token?',
-                        })}{' '}
-                        <Text
-                            c="blue"
-                            component="a"
-                            href="#"
-                            onClick={(event) => {
-                                event.preventDefault();
-                                openInviteRequest('createAccount');
-                            }}
-                            size="xs"
-                            style={{ cursor: 'pointer' }}
-                        >
-                            {t('page.invite.cta', {
-                                defaultValue: 'Request an invite',
-                                postProcess: 'sentenceCase',
-                            })}
+                    {needsInvite && (
+                        <>
+                            <TextInput
+                                label="Invite Token"
+                                required
+                                size="sm"
+                                variant="filled"
+                                {...AS_TYPED}
+                                {...form.getInputProps('token')}
+                            />
+                            {/* Without this the form is a wall: a required field with no stated
+                                way to obtain a value, so the user simply leaves. */}
+                            <Text c="dimmed" size="xs">
+                                {t('page.landing.inviteTokenHint', {
+                                    defaultValue: 'You need an invite to join right now. No token?',
+                                })}{' '}
+                                <TextLink onClick={() => openInviteRequest('createAccount')}>
+                                    {t('page.invite.cta', {
+                                        defaultValue: 'Request an invite',
+                                        postProcess: 'sentenceCase',
+                                    })}
+                                </TextLink>
+                            </Text>
+                        </>
+                    )}
+                    {!needsInvite && (
+                        <Text c="dimmed" data-testid="self-signup-offer" size="xs">
+                            {t('page.signup.offer', {
+                                defaultValue:
+                                    'Free, with every feature and {{storage}} of storage.',
+                                storage: signup.storage,
+                            })}{' '}
+                            <TextLink onClick={() => setHasInvite(true)}>
+                                {t('page.signup.haveInvite', {
+                                    defaultValue: 'I have an invite',
+                                })}
+                            </TextLink>
                         </Text>
-                    </Text>
+                    )}
                 </Stack>
                 <Button disabled={isSubmitDisabled} fullWidth type="submit" variant="filled">
                     {t('common.create', { defaultValue: 'Create', postProcess: 'titleCase' })}{' '}
                     Account
                 </Button>
+                <Text c="dimmed" size="xs" ta="center">
+                    {t('page.signup.agree', {
+                        defaultValue:
+                            'By creating an account you confirm you are 18 or over and accept the terms below.',
+                    })}
+                </Text>
             </Stack>
         </form>
     );

@@ -203,9 +203,27 @@ const syncPlan = z.object({
 const createParameters = z.object({
     email: z.string(),
     password: z.string(),
-    token: z.string(),
+    // Where the person came from (site-visit.ts).
+    source: z.string().optional(),
+    // An invite. Without one it is a self-service account, with a small library.
+    token: z.string().optional(),
     username: z.string(),
 });
+
+// Self-service signup and the funnel (pymix routers/signup.py).
+const signupStatus = z.object({ max_library_size: z.number(), open: z.boolean() });
+
+const siteEventParameters = z.object({
+    event: z.enum(['demo', 'visit']),
+    source: z.string().optional(),
+});
+
+const userPlan = z.object({
+    full_access_requested: z.boolean(),
+    max_library_size: z.number(),
+    trial: z.boolean(),
+});
+export type UserPlan = z.infer<typeof userPlan>;
 
 const loginParameters = z.object({
     password: z.string(),
@@ -387,6 +405,9 @@ const inviteRequestParameters = z.object({
     dj_software_other: z.string().optional(),
     email: z.string(),
 });
+
+const fullAccessRequestParameters = inviteRequestParameters.omit({ email: true });
+export type FullAccessRequest = z.infer<typeof fullAccessRequestParameters>;
 
 const inviteRequest = z.object({
     status: z.string(),
@@ -1438,6 +1459,20 @@ const uploadJob = z.object({
     finished_at: z.number().nullish(),
     label: z.string().nullish(),
     problems: z.boolean().optional(),
+    // What came in and what it still needs, once the tracks are in the library. It is as of
+    // now, so it goes down as the user works through it. Absent from an older pymix.
+    report: z
+        .object({
+            // False while pymix is still reading the files for covers.
+            artwork_counted: z.boolean(),
+            grids_corrected: z.number(),
+            grids_done: z.boolean(),
+            grids_to_review: z.number(),
+            tracks: z.number(),
+            without_artwork: z.number().nullable(),
+            without_hot_cues: z.number(),
+        })
+        .nullish(),
     source: z.enum(['files', 'rekordbox', 'serato', 'watch']),
     stages: z.object({
         beats: z.object(uploadStageBase),
@@ -1525,6 +1560,7 @@ export type UploadJobList = z.infer<typeof uploadJobList>;
 export type UploadJobSource = UploadJob['source'];
 export type UploadJobStage = UploadJob['stages'][keyof UploadJob['stages']];
 export type UploadJobTransfer = z.infer<typeof uploadTransfer>;
+export type UploadReport = NonNullable<UploadJob['report']>;
 
 // --- The user's own settings (subbox-app#236, pymix#268) ---
 
@@ -1600,6 +1636,7 @@ export const pymixType = {
         djSummary: djSummaryParameters,
         download: downloadParameters,
         exportJob: rbExportParameters,
+        fullAccessRequest: fullAccessRequestParameters,
         gridCorrectionsAction: gridCorrectionsActionParameters,
         import: importParameters,
         importProgress: importProgressParameters,
@@ -1615,6 +1652,7 @@ export const pymixType = {
         revertEdits: revertEditsParameters,
         seratoExport: seratoExportParameters,
         seratoImport: seratoImportParameters,
+        siteEvent: siteEventParameters,
         storageCheck: storageCheckParameters,
         suggestionIds: suggestionIdsParameters,
         suggestionList: suggestionListParameters,
@@ -1679,6 +1717,7 @@ export const pymixType = {
         recipeRuns,
         recipeRunStarted,
         seratoExport,
+        signupStatus,
         storageCheck,
         suggestionList,
         suggestionsApplied,
@@ -1698,6 +1737,7 @@ export const pymixType = {
         uploadJob,
         uploadJobCreated,
         uploadJobList,
+        userPlan,
         userSettings,
         wishlistBulkCreateResponse,
         wishlistDeleteResponse,

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { useTranslation } from 'react-i18next';
 
-import { urlConfig } from '/@/renderer/config/url-config';
+import { MoreStorageButton } from '/@/renderer/features/signup/components/more-storage';
 import { SyncCenteredState } from '/@/renderer/features/sync/components/shared/sync-centered-state';
 import { TrashSpaceNote } from '/@/renderer/features/trash/components/trash-space-note';
 import { Button } from '/@/shared/components/button/button';
@@ -82,19 +82,7 @@ export const SyncStorageExceeded = ({
             )}
             {/* Deleted tracks keep counting until the trash is emptied (#152). */}
             <TrashSpaceNote />
-            <Button
-                component="a"
-                fullWidth
-                href={urlConfig.discord}
-                rel="noopener noreferrer"
-                target="_blank"
-                variant="filled"
-            >
-                {t('page.sync.requestStorage', {
-                    defaultValue: 'Request More Storage',
-                    postProcess: 'titleCase',
-                })}
-            </Button>
+            <MoreStorageButton fullWidth variant="filled" />
             <Button fullWidth onClick={onBack} variant="subtle">
                 {t('common.back', { defaultValue: 'Back', postProcess: 'titleCase' })}
             </Button>

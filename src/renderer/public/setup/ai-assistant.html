@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect Your AI Assistant to Sub-box</title>
+<meta name="description" content="Connect Claude to your Sub-box library, ask for playlists in your own words, and undo or disconnect at any time.">
+<style>
+/* Layout: one reading column, a sticky bar that switches between the four guides,
+   three parts in order, each a numbered list of steps with the app's own screens. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --line: #dcdfe5; --fg: #14161a; --muted: #5b6372;
+  --accent: #2b5cf0; --accent-fg: #ffffff; --accent-soft: #e6ecfe; --note: #fff6e0; --note-line: #f0d48a;
+  --shot-bg: #0c0d0f;
+  /* System fonts only: a font CDN would send every visitor's IP to a third party
+     that sub-box.net's privacy notice doesn't name. */
+  --display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar-in, .wrap { max-width: 780px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-block: 10px; }
+.mark { display: flex; align-items: center; gap: 8px; font: 700 18px/1 var(--display); color: var(--fg); text-decoration: none; margin-right: auto; }
+.mark svg { width: 22px; height: 22px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.seg a { padding: 4px 11px; border-radius: 6px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.seg a[aria-current="page"] { background: var(--accent-soft); color: var(--fg); }
+.seg a:hover { color: var(--fg); }
+
+.wrap { padding-block: 40px 72px; display: grid; gap: 48px; }
+header.hero { display: grid; gap: 14px; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(30px, 6vw, 42px)/1.12 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+h2 { font: 700 24px/1.25 var(--display); margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+
+section.part { display: grid; gap: 20px; }
+/* A jump to a part (#p3 from the quick start) clears the sticky bar and shows the part's eyebrow. */
+.part-head h2 { scroll-margin-top: 100px; }
+.part-head { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.part-head .eyebrow { padding-top: 22px; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 26px; }
+ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 14px; }
+ol.steps > li::before { content: counter(step); grid-row: 1 / span 20; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); font: 600 15px/1 var(--body); font-variant-numeric: tabular-nums; margin-top: 1px; }
+ol.steps > li > * { grid-column: 2; min-width: 0; }
+ol.steps p { margin: 0 0 8px; max-width: 64ch; }
+ol.steps p:last-child { margin-bottom: 0; }
+ol.steps ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 4px; }
+
+.ui { display: inline-block; padding: 0 7px; border-radius: 5px; background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: .92em; line-height: 1.6; white-space: nowrap; }
+.menu { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); white-space: normal; }
+.menu i { font-style: normal; color: var(--muted); padding: 0 2px; }
+code, .file { font-family: var(--mono); font-size: .86em; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.quote { font-weight: 600; }
+
+figure { margin: 12px 0 4px; display: grid; gap: 8px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--shot-bg); }
+figure.narrow img { max-width: 360px; }
+figure.mid img { max-width: 540px; }
+figcaption { font-size: 14px; color: var(--muted); }
+
+.note { margin: 10px 0 2px; padding: 12px 14px; border-radius: 10px; background: var(--note); border: 1px solid var(--note-line); font-size: 15.5px; display: grid; gap: 6px; }
+.note p { margin: 0; }
+.note strong { font-weight: 600; }
+.note.skip { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); max-width: 62ch; }
+.cmd { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.cmd code { flex: 1 1 240px; padding: 8px 10px; font-size: 14px; }
+.cmd button { font: 600 14px/1 var(--body); padding: 0 14px; min-height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-decoration: none; margin: 4px 0 8px; }
+.btn:hover { filter: brightness(1.08); }
+.btn.alt { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+p:has(> .btn) { display: flex; flex-wrap: wrap; gap: 0 10px; }
+/* Matches the numbered amber outlines drawn on the screenshots. */
+.n { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; background: #ffb020; color: #14161a; font-weight: 700; font-size: .8em; vertical-align: .1em; }
+
+details { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 16px; }
+details + details { margin-top: 10px; }
+summary { cursor: pointer; padding: 13px 0; font-weight: 600; }
+details p { margin: 0 0 14px; max-width: 64ch; }
+footer { color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 22px; }
+
+/* Chooser */
+.choose { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card { display: grid; gap: 6px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; }
+.card:hover { border-color: var(--accent); }
+.card b { font: 700 19px/1.3 var(--display); }
+.card span { color: var(--muted); font-size: 15px; }
+
+/* Overview: each feature is a row that opens to a short bullet list. */
+.feats { display: grid; gap: 10px; }
+details.feat { padding: 0; border-radius: 12px; }
+details.feat + details.feat { margin-top: 0; }
+.feat summary { list-style: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; align-items: center; gap: 2px 14px; padding: 14px 16px; }
+.feat summary::-webkit-details-marker { display: none; }
+.feat summary > svg:first-child { grid-row: 1 / span 2; width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.feat summary b { font: 700 17px/1.35 var(--display); text-wrap: balance; }
+.feat summary span { grid-column: 2; color: var(--muted); font-size: 15px; font-weight: 400; line-height: 1.45; }
+.feat .chev { grid-column: 3; grid-row: 1 / span 2; width: 20px; height: 20px; color: var(--muted); transition: transform .15s; }
+.feat[open] .chev { transform: rotate(180deg); }
+.feat summary:hover b { color: var(--accent); }
+.feat ul { margin: 0; padding: 2px 16px 16px 90px; display: grid; gap: 6px; font-size: 16px; max-width: 72ch; }
+.feat-tools { display: flex; justify-content: flex-end; margin: -36px 0 -40px; }
+.feat-tools button { font: 500 14px/1 var(--body); color: var(--accent); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+/* Phone guide: the username box that fills in the server address, and the app cards. */
+.field { display: grid; gap: 6px; max-width: 420px; }
+.field label { font-weight: 600; font-size: 15px; }
+.field input { font: 400 16px/1.4 var(--body); padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app { display: grid; gap: 6px; align-content: start; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.app b { font: 700 18px/1.3 var(--display); }
+.app .price { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.app p { margin: 0; color: var(--muted); font-size: 15px; }
+.app .btn { justify-self: start; margin: 6px 0 0; }
+.platform { display: grid; gap: 12px; }
+.platform h3 { font: 700 19px/1.3 var(--display); margin: 0; }
+@media (max-width: 560px) { .apps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .part-head h2 { scroll-margin-top: 150px; } .choose { grid-template-columns: minmax(0, 1fr); } body { font-size: 16px; } .feat ul { padding-left: 34px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="bar"><div class="bar-in"><a class="mark" href="../setup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="currentColor" opacity=".12"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 10v4M8 7v10M11 9v6M14 5v14M17 8v8M20 11v2"/></g></svg>Sub-box</a></div></div>
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · AI assistant</div>
+<h1>Ask your AI assistant</h1>
+<p class="lede">Connect an assistant such as Claude to your library, then ask for what you want in your own words. It can search your tracks and make playlists. It can’t delete anything, and you can undo what it makes.</p>
+<div class="note"><p><strong>What gets shared:</strong> track details such as titles, artists, genres and BPM are sent to the company that runs your assistant. Your music files aren’t.</p></div>
+<div class="note skip"><p><strong>You need a Claude account.</strong> The free plan works, with one connector of your own at a time. ChatGPT can’t connect to Sub-box yet. Other guides: <a href="../guides.html">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="m1"><div class="part-head"><div class="eyebrow">Part 1 of 3</div><h2 id="m1">Connect Claude</h2></div>
+<p class="lede">You do this once. You’ll copy two things from Sub-box into Claude, so keep both open.</p>
+<ol class="steps">
+<li><p><strong>In Sub-box, open <span class="menu">Settings<i>›</i>General</span></strong>, find <span class="quote">AI agents</span> and click <span class="ui">Connect an agent</span>.</p></li>
+<li><p><strong>Give it a name</strong>, such as Claude, and choose what it can do: <span class="ui">Read only</span> to search, or <span class="ui">Read, and make playlists</span>. Click <span class="ui">Create token</span>.</p>
+<p>Sub-box shows an address and a long code. Leave this open: the code isn’t shown again.</p></li>
+<li><p><strong>In Claude, open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Connectors</a></strong> on your computer. Click <span class="ui">Add</span>, then <span class="ui">Add custom connector</span>.</p></li>
+<li><p><strong>Paste the address</strong> from Sub-box, name it Sub-box, and click <span class="ui">Continue</span>.</p></li>
+<li><p><strong>For the sign-in method, choose <span class="ui">API key</span></strong> and paste the code. Delete the word <span class="quote">Bearer</span> and the space after it from the start. Under <span class="quote">Send as</span>, choose <span class="quote">Authorization: Bearer</span>, which puts that word back for you.</p></li>
+<li><p><strong>Click <span class="ui">Add</span>.</strong> Then click <span class="ui">Done</span> in Sub-box.</p></li>
+</ol>
+<div class="note"><p><strong>Treat the code like a password.</strong> Anyone who has it can use your library. If you’ve shared it by mistake, click <span class="ui">Disconnect</span> next to its name in Sub-box and connect again.</p></div>
+<details><summary>Claude at work, or a form that looks different</summary>
+<p>On a Team or Enterprise plan, only an owner can add a connector, and everyone there would share your library. Use a personal account instead.</p>
+<p>Claude’s form has more than one version. If yours has no <span class="quote">API key</span> choice, look for <span class="quote">Request headers</span> or <span class="quote">Add extra header</span>, choose <span class="quote">authorization</span>, and paste the whole code, this time with the word <span class="quote">Bearer</span>.</p></details>
+</section>
+
+<section class="part" aria-labelledby="m2"><div class="part-head"><div class="eyebrow">Part 2 of 3</div><h2 id="m2">Ask for something</h2></div>
+<ol class="steps">
+<li><p><strong>Start a chat in Claude.</strong> Click <span class="ui">+</span> by the message box, open <span class="quote">Connectors</span>, and check that Sub-box is on.</p></li>
+<li><p><strong>Ask in your own words.</strong> For example:</p>
+<ul><li>“Make me an hour-long warm-up playlist that starts slow and builds.”</li>
+<li>“Find tracks like the ones in my Sunday playlist that aren’t in it already.”</li>
+<li>“What have I added this month that mixes well with this track?”</li>
+<li>“Which of my genres are spelt more than one way?”</li></ul></li>
+<li><p><strong>Say yes when it asks to use Sub-box.</strong> Claude checks with you before it uses a connector.</p></li>
+<li><p><strong>Find the new playlist in Sub-box</strong>, with your others. Listen to it, change it, and download it for Rekordbox or Serato like any playlist.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="m3"><div class="part-head"><div class="eyebrow">Part 3 of 3</div><h2 id="m3">Undo a change, or disconnect</h2></div>
+<ol class="steps">
+<li><p><strong>Open <span class="menu">Settings<i>›</i>General</span></strong> in Sub-box and find <span class="quote">AI agents</span>. <span class="quote">What agents changed</span> lists the latest playlists your assistant made or added to.</p></li>
+<li><p><strong>Click <span class="ui">Undo</span></strong> next to one to take it back. If you’ve changed that playlist since, Sub-box leaves it alone.</p></li>
+<li><p><strong>Click <span class="ui">Disconnect</span></strong> next to the assistant’s name to stop it reaching your library, straight away.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="m4"><div class="part-head"><div class="eyebrow">Good to know</div><h2 id="m4">What it can and can’t do</h2></div>
+<ul class="lede" style="margin:0;padding-left:20px;display:grid;gap:6px">
+<li>It can’t hear your music. It goes by artist, genre, BPM, key, rating and your playlists, plus what it knows about the artists.</li>
+<li>It knows what you’ve played in Sub-box, not what you’ve played in Rekordbox or Serato.</li>
+<li>It can’t change tags or set cues. For cues, use <a href="auto-cues.html">Auto cues</a>.</li>
+<li>Tracks with no genre or BPM are harder for it to find.</li>
+<li>It can get things wrong, so check a playlist before you play it out.</li>
+</ul></section>
+
+<section class="part" aria-labelledby="m5"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="m5">Common problems</h2></div>
+<div>
+<details><summary>Claude can’t connect to Sub-box</summary>
+<p>It’s most likely the code. Remove the connector in Claude, click <span class="ui">Disconnect</span> in Sub-box, and start Part 1 again. Check that the word <span class="quote">Bearer</span> isn’t in there twice.</p></details>
+<details><summary>Claude answers without looking at my library</summary>
+<p>Check that Sub-box is on under <span class="ui">+</span> in that chat, then ask again and mention Sub-box by name.</p></details>
+<details><summary>It can search but won’t make a playlist</summary>
+<p>It was connected as <span class="quote">Read only</span>. Disconnect it, then connect again with <span class="quote">Read, and make playlists</span>.</p></details>
+<details><summary>It can’t find a track I just added</summary>
+<p>Wait five minutes and ask again.</p></details>
+</div></section>
+<footer>Stuck, or made something good? Tell us on the Sub-box <a href="https://discord.gg/mqrRbex3hs" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>
+</body>
+</html>

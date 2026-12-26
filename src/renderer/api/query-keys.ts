@@ -268,7 +268,6 @@ export const queryKeys: Record<
         track: (serverId: string, subboxId: string) =>
             [serverId, 'artwork', 'track', subboxId] as const,
     },
-    // Subbox: the oldest desktop client pymix supports. Not per server: it's pymix's.
     clientPolicy: {
         root: () => ['clientPolicy'] as const,
     },
@@ -418,6 +417,11 @@ export const queryKeys: Record<
     },
     server: {
         root: (serverId: string) => [serverId] as const,
+    },
+    // Subbox: the oldest desktop client pymix supports. Not per server: it's pymix's.
+    signup: {
+        plan: (serverId: string) => [serverId, 'plan'] as const,
+        status: () => ['signupStatus'] as const,
     },
     songs: {
         albumRadio: (serverId: string, query?: AlbumRadioQuery) => {

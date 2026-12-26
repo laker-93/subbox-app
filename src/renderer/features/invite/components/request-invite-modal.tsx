@@ -12,6 +12,7 @@ import {
     useInviteRequestOpened,
     useInviteRequestSource,
 } from '/@/renderer/features/invite/store/invite-request-store';
+import { useRequestFullAccess } from '/@/renderer/features/signup/hooks/use-signup';
 import { Button } from '/@/shared/components/button/button';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Modal } from '/@/shared/components/modal/modal';
@@ -46,6 +47,11 @@ const useSourceIntro = (source: InviteRequestSource): string => {
             return t('page.invite.introDemoBanner', {
                 defaultValue:
                     'Liking the demo? Get your own library and stream your collection anywhere.',
+            });
+        case 'moreStorage':
+            return t('page.invite.introMoreStorage', {
+                defaultValue:
+                    "Full access has more storage. It's part of our beta: tell us what you DJ on and we'll email you.",
             });
         default:
             return t('page.invite.introLanding', {
@@ -96,7 +102,10 @@ function RequestInviteForm({
     const intro = useSourceIntro(source);
     const [submittedEmail, setSubmittedEmail] = useState<null | string>(null);
     const [formError, setFormError] = useState<null | string>(null);
-    const { isPending, mutateAsync } = useRequestInvite();
+    const invite = useRequestInvite();
+    const fullAccess = useRequestFullAccess();
+    const hasAccount = source === 'moreStorage';
+    const isPending = invite.isPending || fullAccess.isPending;
 
     const form = useForm({
         initialValues: {
@@ -112,12 +121,16 @@ function RequestInviteForm({
         setFormError(null);
 
         try {
-            await mutateAsync({
+            const software = {
                 dj_software: values.djSoftware,
                 dj_software_other: isOther ? values.djSoftwareOther.trim() || undefined : undefined,
-                email: values.email.trim(),
-            });
-            setSubmittedEmail(values.email.trim());
+            };
+            if (hasAccount) {
+                await fullAccess.mutateAsync(software);
+            } else {
+                await invite.mutateAsync({ ...software, email: values.email.trim() });
+            }
+            setSubmittedEmail(hasAccount ? '' : values.email.trim());
         } catch (err) {
             const reason = err instanceof PymixInviteRequestError ? err.reason : 'failed';
 
@@ -150,7 +163,14 @@ function RequestInviteForm({
 
     const handleClose = useCallback(() => onDone(), [onDone]);
 
-    if (submittedEmail) {
+    const title = hasAccount
+        ? t('page.invite.titleFullAccess', { defaultValue: 'Request full access' })
+        : t('page.invite.title', {
+              defaultValue: 'Request an invite',
+              postProcess: 'sentenceCase',
+          });
+
+    if (submittedEmail !== null) {
         return (
             <Stack align="center" gap="md" p="md">
                 <Icon color="success" icon="success" size="2.5rem" />
@@ -161,11 +181,16 @@ function RequestInviteForm({
                     })}
                 </TextTitle>
                 <Text c="dimmed" size="sm" ta="center">
-                    {t('page.invite.successBody', {
-                        defaultValue:
-                            "We'll email {{email}} with an invite token when the next spot opens up. Keep exploring the demo in the meantime.",
-                        email: submittedEmail,
-                    })}
+                    {hasAccount
+                        ? t('page.invite.successFullAccess', {
+                              defaultValue:
+                                  "We'll email you when your account has more storage. Everything else keeps working in the meantime.",
+                          })
+                        : t('page.invite.successBody', {
+                              defaultValue:
+                                  "We'll email {{email}} with an invite token when the next spot opens up. Keep exploring the demo in the meantime.",
+                              email: submittedEmail,
+                          })}
                 </Text>
                 <Button fullWidth onClick={handleClose} variant="filled">
                     {t('common.close', { defaultValue: 'Close', postProcess: 'titleCase' })}
@@ -178,30 +203,27 @@ function RequestInviteForm({
         <form onSubmit={handleSubmit}>
             <Stack gap="md" p="md">
                 <Stack gap="xs">
-                    <TextTitle order={4}>
-                        {t('page.invite.title', {
-                            defaultValue: 'Request an invite',
-                            postProcess: 'sentenceCase',
-                        })}
-                    </TextTitle>
+                    <TextTitle order={4}>{title}</TextTitle>
                     <Text c="dimmed" size="sm">
                         {intro}
                     </Text>
                 </Stack>
 
                 <Stack gap="sm">
-                    <TextInput
-                        data-autofocus
-                        label={t('page.invite.emailLabel', {
-                            defaultValue: 'Email',
-                            postProcess: 'sentenceCase',
-                        })}
-                        required
-                        size="sm"
-                        type="email"
-                        variant="filled"
-                        {...form.getInputProps('email')}
-                    />
+                    {!hasAccount && (
+                        <TextInput
+                            data-autofocus
+                            label={t('page.invite.emailLabel', {
+                                defaultValue: 'Email',
+                                postProcess: 'sentenceCase',
+                            })}
+                            required
+                            size="sm"
+                            type="email"
+                            variant="filled"
+                            {...form.getInputProps('email')}
+                        />
+                    )}
                     <Select
                         comboboxProps={{
                             // This modal's own zIndex is bumped to 400 (see RequestInviteModal
@@ -251,16 +273,13 @@ function RequestInviteForm({
                         </Text>
                     )}
                     <Button
-                        disabled={!form.values.email.trim()}
+                        disabled={!hasAccount && !form.values.email.trim()}
                         fullWidth
                         loading={isPending}
                         type="submit"
                         variant="filled"
                     >
-                        {t('page.invite.submit', {
-                            defaultValue: 'Request an invite',
-                            postProcess: 'sentenceCase',
-                        })}
+                        {title}
                     </Button>
                     <Button fullWidth onClick={handleClose} variant="subtle">
                         {t('common.cancel', {

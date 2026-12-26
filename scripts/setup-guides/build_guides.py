@@ -602,6 +602,8 @@ ICON = {k: f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cur
             "phone": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
             "bookmark": '<path d="M6 3h12v18l-6-4-6 4z"/>',
             "columns": '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M9 9v11M15 9v11"/>',
+            "cues": '<path d="M6 21V4"/><path d="M6 4h11l-3 4 3 4H6"/>',
+            "chat": '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
             "grid": '<path d="M4 4v16M9 4v16M14 4v16M19 4v16"/><path d="M2 12h20" opacity=".5"/>',
             "image": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
         }.items()}
@@ -635,6 +637,13 @@ def overview(setup_href):
             "Every change to a track’s cues and loops is saved",
             "Undo and redo as you work",
             "Revert a track to any earlier version, including how it came in from Rekordbox or Serato",
+        ]),
+        ("cues", "Auto hot cues", "Auto cues listens to your tracks and marks the key moments.", [
+            "Choose where you want cues: the start, the drop, or each time the beat comes back",
+            "Run it on a track, a selection or a whole playlist, and see how many cues it will add first",
+            "Cues you set yourself stay where they are, unless you choose to replace them",
+            "If Sub-box isn’t sure about a spot, it leaves it empty",
+            f'<a href="{GUIDES}auto-cues.html">How to set hot cues automatically</a>',
         ]),
         ("grid", "Beat grids checked for you", "Sub-box fixes grids that sit off the beat.", [
             "Every grid that comes in with your tracks is checked against the music",
@@ -683,6 +692,13 @@ def overview(setup_href):
         ("columns", "Your DJ data in the track list", "Sort by BPM, key and cues, as in your DJ software.", [
             "BPM, key (Camelot, musical or both) and cue counts as columns",
             "Sort your library the way you would in Rekordbox or Serato",
+        ]),
+        ("chat", "Ask your AI assistant", "Tell it the playlist you want, in your own words.", [
+            "Connect an assistant such as Claude under Settings → General → AI agents",
+            "It can search your tracks and make playlists",
+            "It can’t delete anything, and you can undo what it makes",
+            "It works from track details such as artist, genre and BPM, which are sent to the company that runs it",
+            f'<a href="{GUIDES}ai-assistant.html">How to connect your assistant</a>',
         ]),
         ("image", "Find missing artwork", "Covers for tracks that have none, checked by you first.", [
             "Sub-box searches Deezer, iTunes and the Cover Art Archive for every track without a cover",
@@ -734,10 +750,14 @@ def guides_hub():
 <div class="choose"><a class="card" href="{GUIDES}artwork.html"><b>Fix your artwork</b><span>Find covers for tracks that have none and check them before they’re applied, or set any track’s or album’s cover yourself.</span></a></div></section>
 <section class="part" aria-labelledby="h2"><div class="part-head"><div class="eyebrow">Prepare tracks</div><h2 id="h2">Beat grids</h2></div>
 <div class="choose"><a class="card" href="{GUIDES}grid-fixes.html"><b>Review grid fixes</b><span>See the beat grids Sub-box fixed or added, hear the old and new grid, and keep or revert each one.</span></a></div></section>
+<section class="part" aria-labelledby="h3"><div class="part-head"><div class="eyebrow">Prepare tracks</div><h2 id="h3">Hot cues</h2></div>
+<div class="choose"><a class="card" href="{GUIDES}auto-cues.html"><b>Set hot cues automatically</b><span>Have Sub-box listen to your tracks and set cues at the start, the drop and more, then check them or take them back.</span></a></div></section>
+<section class="part" aria-labelledby="h4"><div class="part-head"><div class="eyebrow">Find music and make playlists</div><h2 id="h4">AI assistant</h2></div>
+<div class="choose"><a class="card" href="{GUIDES}ai-assistant.html"><b>Ask your AI assistant</b><span>Connect Claude to your library and ask for the playlist you want in your own words.</span></a></div></section>
 <footer>Stuck, or want a guide for something else? Ask on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
 </main>"""
     return (HEAD.replace("{title}", "Sub-box Feature Guides")
-            .replace("{desc}", "Step-by-step guides to Sub-box's tools: fix missing artwork, review beat grid fixes.")), body
+            .replace("{desc}", "Step-by-step guides to Sub-box's tools: fix missing artwork, review beat grid fixes, set hot cues automatically, connect an AI assistant.")), body
 
 
 def artwork():
@@ -873,6 +893,154 @@ def grid_fixes():
             .replace("{desc}", "See the beat grids Sub-box fixed or added, hear the old and new grid, and keep or revert each fix.")), body
 
 
+def auto_cues():
+    body = f"""{bar(home=True)}
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · Hot cues</div>
+<h1>Set hot cues automatically</h1>
+<p class="lede">Auto cues listens to your tracks and puts hot cues where you want them: the start, the drop, each time the beat comes back. You choose the tracks and see how many cues it will add before anything changes, and you can take them all back afterwards.</p>
+<div class="note skip"><p><strong>Auto cues is part of DJ mode.</strong> Part 1 turns it on. Other guides: <a href="{HUB}">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="c1"><div class="part-head"><div class="eyebrow">Part 1 of 4</div><h2 id="c1">Add cues to your tracks</h2></div>
+<ol class="steps">
+<li><p><strong>Turn on DJ mode</strong> in {menu("Settings", "General", "DJ mode")}, if it isn’t on already.</p></li>
+<li><p><strong>Right-click a playlist, or the tracks you’ve selected, and choose {menu("Auto cues…")}.</strong> Try it on two or three tracks first.</p></li>
+<li><p><strong>Pick a recipe.</strong> A recipe is a list of cues and where each one goes. These come with Sub-box:</p>
+<ul><li><span class="quote">Start and drop</span>: where the music starts, the drop, and 16 bars before the drop</li>
+<li><span class="quote">Every time the beat comes in</span>: where the beat first arrives, then each time it returns after a break</li>
+<li><span class="quote">Every section</span>: the places where the track clearly changes, up to eight</li>
+<li><span class="quote">Around my drop</span>: 32 and 16 bars either side of a cue you’ve already named <span class="quote">Drop</span></li></ul></li>
+<li><p><strong>Choose what happens to cues you already have.</strong></p>
+<ul><li>{ui("Fill empty pads")} leaves your cues where they are and uses the free pads</li>
+<li>{ui("Skip tracks with cues")} leaves those tracks alone</li>
+<li>{ui("Replace")} overwrites the pads the recipe uses</li></ul></li>
+<li><p><strong>Read the summary, then click {ui("Add cues")}.</strong> It says how many cues will go on how many tracks, and why any are left out.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c2"><div class="part-head"><div class="eyebrow">Part 2 of 4</div><h2 id="c2">Check them by ear</h2></div>
+<p class="lede">Auto cues gives you a head start, not the final word. Play a few before you rely on them.</p>
+<ol class="steps">
+<li><p><strong>Right-click a track and choose {menu("Prep track")}</strong> to see the new cues on its waveform.</p></li>
+<li><p><strong>Play each cue.</strong> Move, rename or delete any that aren’t where you’d put them, as you would a cue you set yourself.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c3"><div class="part-head"><div class="eyebrow">Part 3 of 4</div><h2 id="c3">Make your own recipe</h2></div>
+<ol class="steps">
+<li><p><strong>Open {ui("Auto Cues")} in the sidebar</strong>, in the library list.</p></li>
+<li><p><strong>Start from one that’s close.</strong> Choose it and click {ui("Copy to edit")}, or click {ui("New recipe")} to start from nothing.</p></li>
+<li><p><strong>Set each cue</strong>: its pad, its name, and where it goes. For example, pad B, 16 bars before the drop. {ui("Add cue")} adds another. A line can be a loop instead of a cue.</p></li>
+<li><p><strong>See it on a real track.</strong> Pick one under <span class="quote">Show it on</span>, and the cues move on its waveform as you edit. Nothing on this page changes your tracks.</p></li>
+<li><p><strong>Click {ui("Save")}.</strong> Your recipe is now in the list when you choose {menu("Auto cues…")}.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c4"><div class="part-head"><div class="eyebrow">Part 4 of 4</div><h2 id="c4">Take the cues back</h2></div>
+<ol class="steps">
+<li><p><strong>Straight away:</strong> click {ui("Undo")} in the message that appears when it finishes.</p></li>
+<li><p><strong>Later:</strong> open {ui("Auto Cues")} in the sidebar and find the run under <span class="quote">Recent runs</span>, then click {ui("Undo")}. Any cues it replaced come back.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c5"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="c5">Common problems</h2></div>
+<div>
+<details><summary>Some tracks got fewer cues than others, or none</summary>
+<p>When Sub-box isn’t sure where something is, it leaves the pad empty rather than guess. Not every track has a clear drop. The summary gives the reason before you add the cues.</p></details>
+<details><summary>It says “subbox hasn’t listened to it yet”</summary>
+<p>Sub-box listens to new tracks after you upload them, which can take a while for a big library. Try those tracks again later.</p></details>
+<details><summary>It asks me to check the beat grid</summary>
+<p>Cues are counted from the first bar, and Sub-box isn’t sure where that is on this track. Click {ui("Check the grid")}, listen, and press {ui("Keep")} if it’s right. Then run Auto cues again. <a href="grid-fixes.html">How to review grid fixes</a>.</p></details>
+<details><summary>I can’t see Auto cues</summary>
+<p>Check that DJ mode is on. If it is, update the desktop app, or reload the web player.</p></details>
+</div></section>
+<footer>Cues landing in the wrong place? Tell us which track on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>"""
+    return (HEAD.replace("{title}", "Set Hot Cues Automatically in Sub-box")
+            .replace("{desc}", "Have Sub-box listen to your tracks and set hot cues at the start, the drop and more, then check them or take them back.")), body
+
+
+# Connecting is a pasted token until sign-in ships (subbox-workspace docs/design-mcp.md, stage 3);
+# rewrite Part 1 then. Claude's steps are from claude.com/docs/connectors/custom/remote-mcp, read
+# 2026-12-26. Its form adds "Bearer" itself, while the app's Copy button includes it. ChatGPT takes
+# a sign-in only, not a token, so it can't connect yet.
+def ai_assistant():
+    body = f"""{bar(home=True)}
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · AI assistant</div>
+<h1>Ask your AI assistant</h1>
+<p class="lede">Connect an assistant such as Claude to your library, then ask for what you want in your own words. It can search your tracks and make playlists. It can’t delete anything, and you can undo what it makes.</p>
+<div class="note"><p><strong>What gets shared:</strong> track details such as titles, artists, genres and BPM are sent to the company that runs your assistant. Your music files aren’t.</p></div>
+<div class="note skip"><p><strong>You need a Claude account.</strong> The free plan works, with one connector of your own at a time. ChatGPT can’t connect to Sub-box yet. Other guides: <a href="{HUB}">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="m1"><div class="part-head"><div class="eyebrow">Part 1 of 3</div><h2 id="m1">Connect Claude</h2></div>
+<p class="lede">You do this once. You’ll copy two things from Sub-box into Claude, so keep both open.</p>
+<ol class="steps">
+<li><p><strong>In Sub-box, open {menu("Settings", "General")}</strong>, find <span class="quote">AI agents</span> and click {ui("Connect an agent")}.</p></li>
+<li><p><strong>Give it a name</strong>, such as Claude, and choose what it can do: {ui("Read only")} to search, or {ui("Read, and make playlists")}. Click {ui("Create token")}.</p>
+<p>Sub-box shows an address and a long code. Leave this open: the code isn’t shown again.</p></li>
+<li><p><strong>In Claude, open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Connectors</a></strong> on your computer. Click {ui("Add")}, then {ui("Add custom connector")}.</p></li>
+<li><p><strong>Paste the address</strong> from Sub-box, name it Sub-box, and click {ui("Continue")}.</p></li>
+<li><p><strong>For the sign-in method, choose {ui("API key")}</strong> and paste the code. Delete the word <span class="quote">Bearer</span> and the space after it from the start. Under <span class="quote">Send as</span>, choose <span class="quote">Authorization: Bearer</span>, which puts that word back for you.</p></li>
+<li><p><strong>Click {ui("Add")}.</strong> Then click {ui("Done")} in Sub-box.</p></li>
+</ol>
+<div class="note"><p><strong>Treat the code like a password.</strong> Anyone who has it can use your library. If you’ve shared it by mistake, click {ui("Disconnect")} next to its name in Sub-box and connect again.</p></div>
+<details><summary>Claude at work, or a form that looks different</summary>
+<p>On a Team or Enterprise plan, only an owner can add a connector, and everyone there would share your library. Use a personal account instead.</p>
+<p>Claude’s form has more than one version. If yours has no <span class="quote">API key</span> choice, look for <span class="quote">Request headers</span> or <span class="quote">Add extra header</span>, choose <span class="quote">authorization</span>, and paste the whole code, this time with the word <span class="quote">Bearer</span>.</p></details>
+</section>
+
+<section class="part" aria-labelledby="m2"><div class="part-head"><div class="eyebrow">Part 2 of 3</div><h2 id="m2">Ask for something</h2></div>
+<ol class="steps">
+<li><p><strong>Start a chat in Claude.</strong> Click {ui("+")} by the message box, open <span class="quote">Connectors</span>, and check that Sub-box is on.</p></li>
+<li><p><strong>Ask in your own words.</strong> For example:</p>
+<ul><li>“Make me an hour-long warm-up playlist that starts slow and builds.”</li>
+<li>“Find tracks like the ones in my Sunday playlist that aren’t in it already.”</li>
+<li>“What have I added this month that mixes well with this track?”</li>
+<li>“Which of my genres are spelt more than one way?”</li></ul></li>
+<li><p><strong>Say yes when it asks to use Sub-box.</strong> Claude checks with you before it uses a connector.</p></li>
+<li><p><strong>Find the new playlist in Sub-box</strong>, with your others. Listen to it, change it, and download it for Rekordbox or Serato like any playlist.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="m3"><div class="part-head"><div class="eyebrow">Part 3 of 3</div><h2 id="m3">Undo a change, or disconnect</h2></div>
+<ol class="steps">
+<li><p><strong>Open {menu("Settings", "General")}</strong> in Sub-box and find <span class="quote">AI agents</span>. <span class="quote">What agents changed</span> lists the latest playlists your assistant made or added to.</p></li>
+<li><p><strong>Click {ui("Undo")}</strong> next to one to take it back. If you’ve changed that playlist since, Sub-box leaves it alone.</p></li>
+<li><p><strong>Click {ui("Disconnect")}</strong> next to the assistant’s name to stop it reaching your library, straight away.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="m4"><div class="part-head"><div class="eyebrow">Good to know</div><h2 id="m4">What it can and can’t do</h2></div>
+<ul class="lede" style="margin:0;padding-left:20px;display:grid;gap:6px">
+<li>It can’t hear your music. It goes by artist, genre, BPM, key, rating and your playlists, plus what it knows about the artists.</li>
+<li>It knows what you’ve played in Sub-box, not what you’ve played in Rekordbox or Serato.</li>
+<li>It can’t change tags or set cues. For cues, use <a href="auto-cues.html">Auto cues</a>.</li>
+<li>Tracks with no genre or BPM are harder for it to find.</li>
+<li>It can get things wrong, so check a playlist before you play it out.</li>
+</ul></section>
+
+<section class="part" aria-labelledby="m5"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="m5">Common problems</h2></div>
+<div>
+<details><summary>Claude can’t connect to Sub-box</summary>
+<p>It’s most likely the code. Remove the connector in Claude, click {ui("Disconnect")} in Sub-box, and start Part 1 again. Check that the word <span class="quote">Bearer</span> isn’t in there twice.</p></details>
+<details><summary>Claude answers without looking at my library</summary>
+<p>Check that Sub-box is on under {ui("+")} in that chat, then ask again and mention Sub-box by name.</p></details>
+<details><summary>It can search but won’t make a playlist</summary>
+<p>It was connected as <span class="quote">Read only</span>. Disconnect it, then connect again with <span class="quote">Read, and make playlists</span>.</p></details>
+<details><summary>It can’t find a track I just added</summary>
+<p>Wait five minutes and ask again.</p></details>
+</div></section>
+<footer>Stuck, or made something good? Tell us on the Sub-box <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>"""
+    return (HEAD.replace("{title}", "Connect Your AI Assistant to Sub-box")
+            .replace("{desc}", "Connect Claude to your Sub-box library, ask for playlists in your own words, and undo or disconnect at any time.")), body
+
+
 def full_doc(head, body):
     return f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n{head}\n</head>\n<body>\n{body}\n</body>\n</html>\n'
 
@@ -914,7 +1082,8 @@ def write(target, chooser_path, guide_dir):
     (d / "guides.html").write_text(full_doc(head.replace("{viewport_meta}", meta), body))
     HOME = guide_home
     HUB = ("../" if guide_dir else "") + "guides.html"
-    for name, build in (("artwork.html", artwork), ("grid-fixes.html", grid_fixes)):
+    for name, build in (("artwork.html", artwork), ("grid-fixes.html", grid_fixes),
+                        ("auto-cues.html", auto_cues), ("ai-assistant.html", ai_assistant)):
         head, body = build()
         (g / name).write_text(full_doc(head.replace("{viewport_meta}", meta), body))
     HUB = "guides.html"

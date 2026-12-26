@@ -51,6 +51,12 @@ export const contract = c.router({
             ...artworkErrorResponses,
         },
     },
+    countSiteEvent: {
+        body: pymixType._parameters.siteEvent,
+        method: 'POST',
+        path: 'site/event',
+        responses: { 204: resultWithHeaders(z.unknown()) },
+    },
     create: {
         body: pymixType._parameters.create,
         method: 'POST',
@@ -58,9 +64,11 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.create),
             // Each refusal has its own status; `createFailure` turns it into a reason.
+            400: resultWithHeaders(pymixType._response.error),
             403: resultWithHeaders(pymixType._response.error),
             409: resultWithHeaders(pymixType._response.error),
             422: resultWithHeaders(pymixType._response.error),
+            429: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
             503: resultWithHeaders(pymixType._response.error),
         },
@@ -303,6 +311,14 @@ export const contract = c.router({
             ...artworkErrorResponses,
         },
     },
+    getSignupStatus: {
+        method: 'GET',
+        path: 'signup/status',
+        responses: {
+            200: resultWithHeaders(pymixType._response.signupStatus),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
     // Candidate covers come only through this proxy, never from the providers' CDNs:
     // the app's CSP, and the user's IP isn't shown to Deezer/iTunes/the CAA.
     getSuggestionCandidateImage: {
@@ -382,6 +398,15 @@ export const contract = c.router({
         query: z.object({ limit: z.number().optional() }),
         responses: {
             200: resultWithHeaders(pymixType._response.uploadJobList),
+            404: resultWithHeaders(pymixType._response.error),
+            500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    getUserPlan: {
+        method: 'GET',
+        path: 'user/plan',
+        responses: {
+            200: resultWithHeaders(pymixType._response.userPlan),
             404: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
         },
@@ -534,6 +559,15 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.suggestionsReopened),
             ...artworkErrorResponses,
+        },
+    },
+    requestFullAccess: {
+        body: pymixType._parameters.fullAccessRequest,
+        method: 'POST',
+        path: 'user/full-access-request',
+        responses: {
+            200: resultWithHeaders(pymixType._response.userPlan),
+            500: resultWithHeaders(pymixType._response.error),
         },
     },
     restoreTrashBatch: {

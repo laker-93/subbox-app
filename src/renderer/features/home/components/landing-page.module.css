@@ -304,6 +304,72 @@
     border-radius: 999px;
 }
 
+/* ---------- Overview video ---------- */
+
+.video {
+    width: 100%;
+    max-width: 960px;
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--landing-radius);
+    box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
+}
+
+.video-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+.video-play {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    background: none;
+    border: none;
+}
+
+.video-play img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.video-badge {
+    /* Bottom left, over the waveform: centred, it covers the poster's headline. */
+    position: absolute;
+    bottom: 9%;
+    left: 5%;
+    display: inline-flex;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.8rem 1.4rem;
+    font-weight: 700;
+    color: #0b0d14;
+    white-space: nowrap;
+    background: #fff;
+    border-radius: 999px;
+    box-shadow: 0 8px 28px rgb(0 0 0 / 55%);
+}
+
+.video-play:hover .video-badge {
+    background: #e4eaff;
+}
+
+.video-play:focus-visible {
+    outline: 3px solid var(--theme-colors-primary);
+    outline-offset: -3px;
+}
+
 /* ---------- Sections ---------- */
 
 .section {

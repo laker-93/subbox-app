@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Set Hot Cues Automatically in Sub-box</title>
+<meta name="description" content="Have Sub-box listen to your tracks and set hot cues at the start, the drop and more, then check them or take them back.">
+<style>
+/* Layout: one reading column, a sticky bar that switches between the four guides,
+   three parts in order, each a numbered list of steps with the app's own screens. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --line: #dcdfe5; --fg: #14161a; --muted: #5b6372;
+  --accent: #2b5cf0; --accent-fg: #ffffff; --accent-soft: #e6ecfe; --note: #fff6e0; --note-line: #f0d48a;
+  --shot-bg: #0c0d0f;
+  /* System fonts only: a font CDN would send every visitor's IP to a third party
+     that sub-box.net's privacy notice doesn't name. */
+  --display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0c0d0f; --surface: #15171b; --line: #272b33; --fg: #eceef2; --muted: #9aa2b0;
+  --accent: #4772ff; --accent-fg: #ffffff; --accent-soft: #18213d; --note: #241f12; --note-line: #5a4a1f;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar-in, .wrap { max-width: 780px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-block: 10px; }
+.mark { display: flex; align-items: center; gap: 8px; font: 700 18px/1 var(--display); color: var(--fg); text-decoration: none; margin-right: auto; }
+.mark svg { width: 22px; height: 22px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.seg a { padding: 4px 11px; border-radius: 6px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.seg a[aria-current="page"] { background: var(--accent-soft); color: var(--fg); }
+.seg a:hover { color: var(--fg); }
+
+.wrap { padding-block: 40px 72px; display: grid; gap: 48px; }
+header.hero { display: grid; gap: 14px; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(30px, 6vw, 42px)/1.12 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+h2 { font: 700 24px/1.25 var(--display); margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+
+section.part { display: grid; gap: 20px; }
+/* A jump to a part (#p3 from the quick start) clears the sticky bar and shows the part's eyebrow. */
+.part-head h2 { scroll-margin-top: 100px; }
+.part-head { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.part-head .eyebrow { padding-top: 22px; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 26px; }
+ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 14px; }
+ol.steps > li::before { content: counter(step); grid-row: 1 / span 20; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); font: 600 15px/1 var(--body); font-variant-numeric: tabular-nums; margin-top: 1px; }
+ol.steps > li > * { grid-column: 2; min-width: 0; }
+ol.steps p { margin: 0 0 8px; max-width: 64ch; }
+ol.steps p:last-child { margin-bottom: 0; }
+ol.steps ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 4px; }
+
+.ui { display: inline-block; padding: 0 7px; border-radius: 5px; background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: .92em; line-height: 1.6; white-space: nowrap; }
+.menu { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); white-space: normal; }
+.menu i { font-style: normal; color: var(--muted); padding: 0 2px; }
+code, .file { font-family: var(--mono); font-size: .86em; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.quote { font-weight: 600; }
+
+figure { margin: 12px 0 4px; display: grid; gap: 8px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--shot-bg); }
+figure.narrow img { max-width: 360px; }
+figure.mid img { max-width: 540px; }
+figcaption { font-size: 14px; color: var(--muted); }
+
+.note { margin: 10px 0 2px; padding: 12px 14px; border-radius: 10px; background: var(--note); border: 1px solid var(--note-line); font-size: 15.5px; display: grid; gap: 6px; }
+.note p { margin: 0; }
+.note strong { font-weight: 600; }
+.note.skip { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); max-width: 62ch; }
+.cmd { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.cmd code { flex: 1 1 240px; padding: 8px 10px; font-size: 14px; }
+.cmd button { font: 600 14px/1 var(--body); padding: 0 14px; min-height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-decoration: none; margin: 4px 0 8px; }
+.btn:hover { filter: brightness(1.08); }
+.btn.alt { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+p:has(> .btn) { display: flex; flex-wrap: wrap; gap: 0 10px; }
+/* Matches the numbered amber outlines drawn on the screenshots. */
+.n { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; background: #ffb020; color: #14161a; font-weight: 700; font-size: .8em; vertical-align: .1em; }
+
+details { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 16px; }
+details + details { margin-top: 10px; }
+summary { cursor: pointer; padding: 13px 0; font-weight: 600; }
+details p { margin: 0 0 14px; max-width: 64ch; }
+footer { color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 22px; }
+
+/* Chooser */
+.choose { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card { display: grid; gap: 6px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; }
+.card:hover { border-color: var(--accent); }
+.card b { font: 700 19px/1.3 var(--display); }
+.card span { color: var(--muted); font-size: 15px; }
+
+/* Overview: each feature is a row that opens to a short bullet list. */
+.feats { display: grid; gap: 10px; }
+details.feat { padding: 0; border-radius: 12px; }
+details.feat + details.feat { margin-top: 0; }
+.feat summary { list-style: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; align-items: center; gap: 2px 14px; padding: 14px 16px; }
+.feat summary::-webkit-details-marker { display: none; }
+.feat summary > svg:first-child { grid-row: 1 / span 2; width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.feat summary b { font: 700 17px/1.35 var(--display); text-wrap: balance; }
+.feat summary span { grid-column: 2; color: var(--muted); font-size: 15px; font-weight: 400; line-height: 1.45; }
+.feat .chev { grid-column: 3; grid-row: 1 / span 2; width: 20px; height: 20px; color: var(--muted); transition: transform .15s; }
+.feat[open] .chev { transform: rotate(180deg); }
+.feat summary:hover b { color: var(--accent); }
+.feat ul { margin: 0; padding: 2px 16px 16px 90px; display: grid; gap: 6px; font-size: 16px; max-width: 72ch; }
+.feat-tools { display: flex; justify-content: flex-end; margin: -36px 0 -40px; }
+.feat-tools button { font: 500 14px/1 var(--body); color: var(--accent); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+/* Phone guide: the username box that fills in the server address, and the app cards. */
+.field { display: grid; gap: 6px; max-width: 420px; }
+.field label { font-weight: 600; font-size: 15px; }
+.field input { font: 400 16px/1.4 var(--body); padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app { display: grid; gap: 6px; align-content: start; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.app b { font: 700 18px/1.3 var(--display); }
+.app .price { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.app p { margin: 0; color: var(--muted); font-size: 15px; }
+.app .btn { justify-self: start; margin: 6px 0 0; }
+.platform { display: grid; gap: 12px; }
+.platform h3 { font: 700 19px/1.3 var(--display); margin: 0; }
+@media (max-width: 560px) { .apps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .part-head h2 { scroll-margin-top: 150px; } .choose { grid-template-columns: minmax(0, 1fr); } body { font-size: 16px; } .feat ul { padding-left: 34px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="bar"><div class="bar-in"><a class="mark" href="../setup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="currentColor" opacity=".12"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 10v4M8 7v10M11 9v6M14 5v14M17 8v8M20 11v2"/></g></svg>Sub-box</a></div></div>
+<main class="wrap">
+<header class="hero">
+<div class="eyebrow">Feature guide · Hot cues</div>
+<h1>Set hot cues automatically</h1>
+<p class="lede">Auto cues listens to your tracks and puts hot cues where you want them: the start, the drop, each time the beat comes back. You choose the tracks and see how many cues it will add before anything changes, and you can take them all back afterwards.</p>
+<div class="note skip"><p><strong>Auto cues is part of DJ mode.</strong> Part 1 turns it on. Other guides: <a href="../guides.html">feature guides</a>.</p></div>
+</header>
+
+<section class="part" aria-labelledby="c1"><div class="part-head"><div class="eyebrow">Part 1 of 4</div><h2 id="c1">Add cues to your tracks</h2></div>
+<ol class="steps">
+<li><p><strong>Turn on DJ mode</strong> in <span class="menu">Settings<i>›</i>General<i>›</i>DJ mode</span>, if it isn’t on already.</p></li>
+<li><p><strong>Right-click a playlist, or the tracks you’ve selected, and choose <span class="menu">Auto cues…</span>.</strong> Try it on two or three tracks first.</p></li>
+<li><p><strong>Pick a recipe.</strong> A recipe is a list of cues and where each one goes. These come with Sub-box:</p>
+<ul><li><span class="quote">Start and drop</span>: where the music starts, the drop, and 16 bars before the drop</li>
+<li><span class="quote">Every time the beat comes in</span>: where the beat first arrives, then each time it returns after a break</li>
+<li><span class="quote">Every section</span>: the places where the track clearly changes, up to eight</li>
+<li><span class="quote">Around my drop</span>: 32 and 16 bars either side of a cue you’ve already named <span class="quote">Drop</span></li></ul></li>
+<li><p><strong>Choose what happens to cues you already have.</strong></p>
+<ul><li><span class="ui">Fill empty pads</span> leaves your cues where they are and uses the free pads</li>
+<li><span class="ui">Skip tracks with cues</span> leaves those tracks alone</li>
+<li><span class="ui">Replace</span> overwrites the pads the recipe uses</li></ul></li>
+<li><p><strong>Read the summary, then click <span class="ui">Add cues</span>.</strong> It says how many cues will go on how many tracks, and why any are left out.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c2"><div class="part-head"><div class="eyebrow">Part 2 of 4</div><h2 id="c2">Check them by ear</h2></div>
+<p class="lede">Auto cues gives you a head start, not the final word. Play a few before you rely on them.</p>
+<ol class="steps">
+<li><p><strong>Right-click a track and choose <span class="menu">Prep track</span></strong> to see the new cues on its waveform.</p></li>
+<li><p><strong>Play each cue.</strong> Move, rename or delete any that aren’t where you’d put them, as you would a cue you set yourself.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c3"><div class="part-head"><div class="eyebrow">Part 3 of 4</div><h2 id="c3">Make your own recipe</h2></div>
+<ol class="steps">
+<li><p><strong>Open <span class="ui">Auto Cues</span> in the sidebar</strong>, in the library list.</p></li>
+<li><p><strong>Start from one that’s close.</strong> Choose it and click <span class="ui">Copy to edit</span>, or click <span class="ui">New recipe</span> to start from nothing.</p></li>
+<li><p><strong>Set each cue</strong>: its pad, its name, and where it goes. For example, pad B, 16 bars before the drop. <span class="ui">Add cue</span> adds another. A line can be a loop instead of a cue.</p></li>
+<li><p><strong>See it on a real track.</strong> Pick one under <span class="quote">Show it on</span>, and the cues move on its waveform as you edit. Nothing on this page changes your tracks.</p></li>
+<li><p><strong>Click <span class="ui">Save</span>.</strong> Your recipe is now in the list when you choose <span class="menu">Auto cues…</span>.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c4"><div class="part-head"><div class="eyebrow">Part 4 of 4</div><h2 id="c4">Take the cues back</h2></div>
+<ol class="steps">
+<li><p><strong>Straight away:</strong> click <span class="ui">Undo</span> in the message that appears when it finishes.</p></li>
+<li><p><strong>Later:</strong> open <span class="ui">Auto Cues</span> in the sidebar and find the run under <span class="quote">Recent runs</span>, then click <span class="ui">Undo</span>. Any cues it replaced come back.</p></li>
+</ol>
+</section>
+
+<section class="part" aria-labelledby="c5"><div class="part-head"><div class="eyebrow">If something goes wrong</div><h2 id="c5">Common problems</h2></div>
+<div>
+<details><summary>Some tracks got fewer cues than others, or none</summary>
+<p>When Sub-box isn’t sure where something is, it leaves the pad empty rather than guess. Not every track has a clear drop. The summary gives the reason before you add the cues.</p></details>
+<details><summary>It says “subbox hasn’t listened to it yet”</summary>
+<p>Sub-box listens to new tracks after you upload them, which can take a while for a big library. Try those tracks again later.</p></details>
+<details><summary>It asks me to check the beat grid</summary>
+<p>Cues are counted from the first bar, and Sub-box isn’t sure where that is on this track. Click <span class="ui">Check the grid</span>, listen, and press <span class="ui">Keep</span> if it’s right. Then run Auto cues again. <a href="grid-fixes.html">How to review grid fixes</a>.</p></details>
+<details><summary>I can’t see Auto cues</summary>
+<p>Check that DJ mode is on. If it is, update the desktop app, or reload the web player.</p></details>
+</div></section>
+<footer>Cues landing in the wrong place? Tell us which track on the Sub-box <a href="https://discord.gg/mqrRbex3hs" target="_blank" rel="noopener">Discord</a>.</footer>
+</main>
+</body>
+</html>
