@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { HelpModalContent } from '/@/renderer/features/help/components/help-modal-content';
+import { endPymixSession } from '/@/renderer/features/pymix/utils/pymix-login';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
     useAppStore,
@@ -98,6 +99,7 @@ export const AppMenu = () => {
 
     const handleLogOff = () => {
         if (currentServer) {
+            endPymixSession();
             deleteServer(currentServer.id);
             setCurrentServer(null);
         }

@@ -447,6 +447,14 @@ export const contract = c.router({
             500: resultWithHeaders(pymixType._response.error),
         },
     },
+    logout: {
+        body: c.noBody(),
+        method: 'POST',
+        path: 'user/logout',
+        responses: {
+            200: resultWithHeaders(pymixType._response.logout),
+        },
+    },
     matchTracks: {
         body: pymixType._parameters.matchTracks,
         method: 'POST',

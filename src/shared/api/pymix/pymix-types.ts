@@ -4,6 +4,8 @@ const error = z.string();
 
 const create = z.null();
 const login = z.null();
+
+const logout = z.object({ success: z.boolean() });
 const sync = z.null();
 const download = z.any();
 
@@ -1662,6 +1664,7 @@ export const pymixType = {
         libraryHealth,
         librarySize,
         login,
+        logout,
         matchMetadataResponse,
         matchTracks,
         matchYoutubeResponse,

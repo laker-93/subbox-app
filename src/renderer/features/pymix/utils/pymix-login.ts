@@ -1,4 +1,5 @@
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
+import { urlConfig } from '/@/renderer/config/url-config';
 import { authenticateServices } from '/@/renderer/features/pymix/utils/authenticate-services';
 import { useAuthStore } from '/@/renderer/store';
 import { credentialStore } from '/@/renderer/utils/credential-store';
@@ -65,6 +66,16 @@ export const findExistingServerId = (username: string): string | undefined => {
  */
 export const persistServerPassword = async (password: string, serverId: string): Promise<void> => {
     await credentialStore.set(password, serverId);
+};
+
+/**
+ * End this device's pymix session, so its id is no use to anyone afterwards (pymix#423).
+ * Logging off doesn't wait for it or need it: offline, the session ends when it expires.
+ */
+export const endPymixSession = (): void => {
+    PymixController.logout({ baseUrl: urlConfig.pymix }).catch((err) => {
+        console.warn('pymix logout failed', err);
+    });
 };
 
 /**
