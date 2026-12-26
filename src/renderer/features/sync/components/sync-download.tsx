@@ -21,6 +21,7 @@ import {
     SelectableList,
     SeratoOverwriteOptions,
     SeratoWriteSummary,
+    SyncCenteredState,
     SyncFlow,
     SyncLoading,
     SyncProgress,
@@ -53,6 +54,7 @@ import {
 } from '/@/renderer/features/sync/store/kept-state';
 import {
     type LibraryFormat,
+    useAppStoreActions,
     useCurrentServerId,
     useCurrentServerWithCredential,
     useLibraryFormat,
@@ -443,6 +445,7 @@ export const SyncDownload = () => {
     );
 
     const playlistPlaces = usePlaylistPlaces();
+    const { setAppMode } = useAppStoreActions();
     const playlists: Playlist[] = useMemo(
         () => playlistQuery.data?.items ?? [],
         [playlistQuery.data?.items],
@@ -797,6 +800,27 @@ export const SyncDownload = () => {
               : step;
 
     if (view === 'select') {
+        // Somebody who added a folder of files has none: an empty list, with the button below
+        // it switched off, didn't say so.
+        if (playlists.length === 0) {
+            return (
+                <SyncCenteredState>
+                    <Icon icon="playlist" size="xl" />
+                    <Text fw={600} ta="center">
+                        No playlists yet
+                    </Text>
+                    <Text c="dimmed" size="sm" ta="center">
+                        You download by playlist. Put the tracks you want in one, then choose it
+                        here. For a single track, right-click it in your library and choose
+                        Download.
+                    </Text>
+                    <Button onClick={() => setAppMode('library')} size="sm" variant="filled">
+                        Go to your library
+                    </Button>
+                </SyncCenteredState>
+            );
+        }
+
         const totalSelectedTracks = playlists
             .filter((p) => selectedPlaylists.has(p.id))
             .reduce((sum, p) => sum + (p.songCount ?? 0), 0);
