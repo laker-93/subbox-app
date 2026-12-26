@@ -150,19 +150,22 @@ export async function fbRequest<T = any>(
     fbAuth: FbAuth,
     config: AxiosRequestConfig,
     retried = false,
+    onNetworkRetry?: (err: unknown) => void,
 ): Promise<AxiosResponse<T>> {
     try {
-        return await withNetworkRetry(() =>
-            axios.request<T>({
-                ...config,
-                headers: { ...config.headers, 'X-Auth': fbAuth.getToken() },
-                httpsAgent,
-            }),
+        return await withNetworkRetry(
+            () =>
+                axios.request<T>({
+                    ...config,
+                    headers: { ...config.headers, 'X-Auth': fbAuth.getToken() },
+                    httpsAgent,
+                }),
+            onNetworkRetry,
         );
     } catch (err) {
         if (!retried && isAxiosError(err) && err.response?.status === 401) {
             const token = await fbAuth.refresh();
-            if (token) return fbRequest<T>(fbAuth, config, true);
+            if (token) return fbRequest<T>(fbAuth, config, true, onNetworkRetry);
         }
         throw err;
     }

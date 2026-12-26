@@ -48,8 +48,7 @@ export interface CrateNode {
  * children.
  */
 export interface CratePreview {
-    /** Basenames of the `.crate` files that feed this crate. Usually one; two
-     *  crates whose names differ only in a character Serato rewrites can merge. */
+    /** Basenames of the `.crate` files that feed this crate. */
     files: string[];
     name: string;
     /** Ancestor crate names, outermost first. Empty for a top-level crate. */
@@ -100,6 +99,7 @@ export interface WriteCratesResult {
     /** Crates whose name had to change to be a filename, so the UI can say so
      *  rather than leaving the user to find a renamed crate in Serato. */
     renamed: Array<{ from: string; to: string }>;
+    /** Files, not entries: a track in three crates is one track. */
     tracksWritten: number;
 }
 
@@ -119,12 +119,11 @@ export function nodeKey(components: string[]): string {
  * crate tree, recording which file each node's tracks came from.
  *
  * Each file is parsed on its own, in a scratch directory, rather than parsing the
- * whole folder in one call. Two reasons, and they are the same reason: nesting is
- * encoded in the *filename* (`parent%%child.crate`), and tserato rewrites a name
- * that contains a character Serato disallows in a filename. Parsing per file is
- * the only way to know which file feeds which node without reimplementing that
- * rewrite here — and knowing that is what lets the upload zip exactly the crates
- * the user ticked.
+ * whole folder in one call: a crate's name and nesting are its *filename*
+ * (`parent%%child.crate`), and tserato's Crate dashes the first character of each
+ * name outside A-Z, 0-9, "_" and space. So the names come from the filename, as pymix
+ * reads them, and only the tracks from tserato. Taken from its crates, "R&B" was
+ * previewed as "R-B", and "夜" and "朝" were one crate called "-".
  */
 export function readCrateTree(seratoFolder: string): CrateNode[] {
     const subcrates = path.join(seratoFolder, 'SubCrates');
@@ -159,13 +158,12 @@ export function readCrateTree(seratoFolder: string): CrateNode[] {
                 fs.rmSync(staged, { force: true });
             }
 
+            const components = path.basename(fileName, '.crate').split('%%');
             // A single file parses to a single root with a single branch; walk to
-            // the end of it, collecting the names as we go.
+            // the end of it.
             for (const root of parsed.values()) {
                 let crate: Crate | undefined = root;
-                const components: string[] = [];
                 while (crate) {
-                    components.push(crate.name);
                     const [child] = crate.children.values();
                     if (!child) break;
                     crate = child;
@@ -216,6 +214,10 @@ export function resolveSeratoFolder(picked: string): null | string {
 // eslint-disable-next-line no-control-regex
 const UNSAFE_IN_CRATE_NAME = /%%|[/\\\x00-\x1f]/g;
 
+/** What Windows can't put in a filename. A ":" is worse than refused there: the crate would be
+ *  written into a hidden stream of an empty file. */
+const UNSAFE_ON_WINDOWS = /[<>:"|?*]/g;
+
 /**
  * Write into files that already carry Serato's own cues or grid.
  *
@@ -237,7 +239,7 @@ export interface OverwriteOptions {
 }
 
 export interface WriteCuesResult {
-    /** Files that already had cues in Serato and were left exactly as they were. */
+    /** Files left as they were because they hold cues that differ from subbox's. */
     alreadyCued: number;
     failed: Array<{ reason: string; trackName: string }>;
     /** Files that had cues of their own and were overwritten anyway, on request. */
@@ -249,7 +251,7 @@ export interface WriteCuesResult {
 }
 
 export interface WriteGridResult {
-    /** Files that already had a beat grid in Serato and were left as they were. */
+    /** Files left as they were because they hold a grid that differs from subbox's. */
     alreadyGridded: number;
     failed: Array<{ reason: string; trackName: string }>;
     /** Files that had a grid of their own and were overwritten anyway, on request. */
@@ -300,16 +302,18 @@ export function crateTrackPath(
  * Make a crate name safe to be part of a filename, changing as little as possible.
  *
  * Only the things that would break the layout are touched: the path separators,
- * the `%%` that encodes nesting, and control characters. Everything else Serato
+ * the `%%` that encodes nesting, control characters, and on Windows the characters
+ * it can't have in a filename. Everything else Serato
  * is happy to display is left alone, because the crate's name *is* its filename
  * — sanitise more than necessary and the round trip renames the user's playlist.
  *
- * (tserato and pyserato both export a `sanitizeFilename` that strips everything
- * outside `[A-Za-z0-9_ ]`, and neither actually calls it when saving. Using it
- * here would rename most real crates, so this doesn't either.)
+ * (tserato and pyserato both dash what is outside `[A-Za-z0-9_ ]` in the `Crate`
+ * constructor, which would rename most real crates. writeCrates undoes it, and
+ * pymix's CrateReader does on import.)
  */
-export function sanitizeCrateName(name: string): string {
-    return name.replace(UNSAFE_IN_CRATE_NAME, '-').trim();
+export function sanitizeCrateName(name: string, platform = process.platform): string {
+    const safe = name.replace(UNSAFE_IN_CRATE_NAME, '-');
+    return (platform === 'win32' ? safe.replace(UNSAFE_ON_WINDOWS, '-') : safe).trim();
 }
 
 // ── Cues ────────────────────────────────────────────────────────────────────
@@ -373,7 +377,7 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
     // tserato's save writes every level of whatever branch it's given.
     const nodeByKey = new Map<string, Crate>();
     const roots = new Map<string, Crate>();
-    let tracksWritten = 0;
+    const written = new Set<string>();
 
     for (const crate of crates) {
         const components = crate.pathComponents
@@ -397,6 +401,10 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
             let node = nodeByKey.get(key);
             if (!node) {
                 node = new Crate(components[i]);
+                // tserato dashes the first character outside A-Z, 0-9, "_" and space. The
+                // file it then writes is not the one crateFileNames names, so the backup and
+                // the path rewrite below both miss it, and "夜" and "朝" are one file.
+                (node as { name: string }).name = components[i];
                 nodeByKey.set(key, node);
                 if (parent) parent.children.set(node.name, node);
             }
@@ -411,7 +419,7 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
                 continue;
             }
             leaf.addTrack(Track.fromPath(track.localPath));
-            tracksWritten += 1;
+            written.add(track.localPath);
         }
         const rootKey = nodeKey([components[0]]);
         if (!roots.has(rootKey)) roots.set(rootKey, nodeByKey.get(rootKey) as Crate);
@@ -465,9 +473,9 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
         backupFolder,
         crateFiles: [...leafFiles].sort(),
         cratesWritten: leafFiles.size,
-        missing,
+        missing: [...new Set(missing)],
         renamed,
-        tracksWritten,
+        tracksWritten: written.size,
     };
 }
 
@@ -651,6 +659,17 @@ export function readTrackGridWithTserato(trackPath: string): null | SeratoBeatgr
     }
 }
 
+/** The cues Serato has room for: the first eight, and the first four loops. */
+function writableCues(cues: SeratoCueWire[]): SeratoCueWire[] {
+    const isLoop = (cue: SeratoCueWire) => cue.type === 'loop';
+    const loops = cues.filter(isLoop).slice(0, MAX_LOOPS);
+    const points = cues.filter((cue) => !isLoop(cue)).slice(0, MAX_CUES);
+    return cues.filter((cue) => loops.includes(cue) || points.includes(cue));
+}
+
+const close = (a: null | number | undefined, b: null | number | undefined, within: number) =>
+    a == null || b == null ? (a ?? null) === (b ?? null) : Math.abs(a - b) <= within;
+
 /**
  * Write subbox's cues into the user's own audio files.
  *
@@ -683,17 +702,15 @@ export function writeTrackCues(
             const track = Track.fromPath(localPath);
             // Read even when overwriting: the count is what tells the user, on the
             // done screen, that this run took something away from them.
-            const hadCues = encoder.readCues(track).length > 0;
+            const existing = encoder.readCues(track).map(toCueWire);
+            const hadCues = existing.length > 0;
             if (hadCues && !overwrite) {
-                result.alreadyCued += 1;
+                if (!sameCues(existing, writableCues(cues))) result.alreadyCued += 1;
                 continue;
             }
             if (hadCues) result.replaced += 1;
-            let nCues = 0;
-            let nLoops = 0;
-            for (const cue of cues) {
+            for (const cue of writableCues(cues)) {
                 const isLoop = cue.type === 'loop';
-                if (isLoop ? nLoops >= MAX_LOOPS : nCues >= MAX_CUES) continue;
                 track.addHotCue(
                     new HotCue({
                         end: isLoop ? (cue.end_ms ?? null) : null,
@@ -703,8 +720,6 @@ export function writeTrackCues(
                         type: isLoop ? HotCueType.LOOP : HotCueType.CUE,
                     }),
                 );
-                if (isLoop) nLoops += 1;
-                else nCues += 1;
             }
             encoder.write(track);
             result.written += 1;
@@ -757,9 +772,10 @@ export function writeTrackGrid(
         if (beatgrid.length === 0) continue;
         try {
             const track = Track.fromPath(localPath);
-            const hadGrid = encoder.readBeatgrid(track).length > 0;
+            const existing = encoder.readBeatgrid(track).map(toGridWire);
+            const hadGrid = existing.length > 0;
             if (hadGrid && !overwrite) {
-                result.alreadyGridded += 1;
+                if (!sameGrid(existing, beatgrid)) result.alreadyGridded += 1;
                 continue;
             }
             if (hadGrid) result.replaced += 1;
@@ -801,4 +817,39 @@ function gridFromFrame(data: Buffer | null): SeratoBeatgridWire[] {
     } catch {
         return [];
     }
+}
+
+/**
+ * Whether the file already holds subbox's cues. Every track downloaded back after a
+ * Serato upload does, and reporting those as "left untouched" told the user to turn
+ * on replacement to get cues they already had.
+ */
+function sameCues(a: SeratoCueWire[], b: SeratoCueWire[]): boolean {
+    const slot = (cue: SeratoCueWire) => `${cue.type}:${cue.index}`;
+    const other = new Map(b.map((cue) => [slot(cue), cue]));
+    return (
+        a.length === b.length &&
+        a.every((cue) => {
+            const match = other.get(slot(cue));
+            return (
+                !!match &&
+                (cue.name || '') === (match.name || '') &&
+                close(cue.start_ms, match.start_ms, 1) &&
+                (cue.type !== 'loop' || close(cue.end_ms, match.end_ms, 1))
+            );
+        })
+    );
+}
+
+/** Whether the file already holds subbox's beat grid. See sameCues. */
+function sameGrid(a: SeratoBeatgridWire[], b: SeratoBeatgridWire[]): boolean {
+    return (
+        a.length === b.length &&
+        a.every(
+            (anchor, i) =>
+                close(anchor.position_ms, b[i].position_ms, 0.5) &&
+                close(anchor.bpm, b[i].bpm, 0.005) &&
+                close(anchor.beats_till_next, b[i].beats_till_next, 0),
+        )
+    );
 }

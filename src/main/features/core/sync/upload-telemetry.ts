@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { app, powerMonitor } from 'electron';
 import log from 'electron-log/main';
 
+import { waitForServer } from '/@/main/features/core/sync/network-retry';
 import { httpsAgent, PymixAuth, withPymixAuth } from '/@/main/features/core/sync/pymix-auth';
 
 // ── What an upload run did, on disk and on the server ───────────────────────
@@ -47,6 +48,8 @@ const activeRuns = new Set<UploadRun>();
  * tell about retries, stalls, restarts and pauses.
  */
 export class UploadRun {
+    /** The server can't be reached right now. For the page: the run carries on by itself. */
+    offline = false;
     readonly runId = randomUUID();
     private abandoned = false;
     private bytesDone = 0;
@@ -71,6 +74,7 @@ export class UploadRun {
     private sleptMs = 0;
     private stalls = 0;
     private readonly startedAt = Date.now();
+    private watching = false;
 
     private get bytesSent(): number {
         let inFlight = 0;
@@ -85,6 +89,10 @@ export class UploadRun {
     constructor(
         private readonly args: {
             flow: UploadFlow;
+            /** Told when `offline` changes. */
+            onOffline: () => void;
+            /** Where the files go; polled to tell an outage from a one-off failure. */
+            probeUrl: string;
             pymixAuth: PymixAuth;
             pymixUrl: string;
         },
@@ -147,6 +155,7 @@ export class UploadRun {
         if (this.pausedAt !== null) return;
         this.pausedAt = Date.now();
         this.pauses++;
+        void this.watchConnection();
         uploadLog.warn(`[${this.tag}] server unreachable, queue paused — ${this.summary()}`);
     }
 
@@ -175,6 +184,7 @@ export class UploadRun {
     retried(track: string, reason: string): void {
         this.retries++;
         this.noteError(track, reason);
+        void this.watchConnection();
         uploadLog.warn(`[${this.tag}] retrying "${track}": ${reason}`);
     }
 
@@ -192,6 +202,7 @@ export class UploadRun {
 
     stalled(track: string, seconds: number): void {
         this.stalls++;
+        void this.watchConnection();
         uploadLog.warn(
             `[${this.tag}] "${track}": no data moved for ${seconds}s, aborting the request`,
         );
@@ -296,6 +307,12 @@ export class UploadRun {
         }
     }
 
+    private setOffline(offline: boolean): void {
+        if (this.offline === offline || this.finished) return;
+        this.offline = offline;
+        this.args.onOffline();
+    }
+
     private summary(): string {
         const parts = [
             `${this.filesSent + this.filesFailed}/${this.filesTotal} files`,
@@ -311,6 +328,15 @@ export class UploadRun {
             parts.push(`paused ${this.pauses}x for ${Math.round(this.pausedMs / 1000)}s`);
         parts.push(`${Math.round((Date.now() - this.startedAt) / 1000)}s elapsed`);
         return parts.join(', ');
+    }
+
+    /** Something failed at the network: poll until the server answers, saying so if it doesn't. */
+    private async watchConnection(): Promise<void> {
+        if (this.watching || this.finished) return;
+        this.watching = true;
+        await waitForServer(this.args.probeUrl, undefined, () => this.setOffline(true));
+        this.watching = false;
+        this.setOffline(false);
     }
 }
 

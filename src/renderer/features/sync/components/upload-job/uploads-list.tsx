@@ -4,11 +4,8 @@ import {
     SOURCE_LABELS,
     StageIcon,
 } from '/@/renderer/features/sync/components/upload-job/upload-job-page';
-import {
-    gridSummary,
-    openUploadJob,
-    useUploadJobs,
-} from '/@/renderer/features/sync/store/upload-jobs-store';
+import { openUploadJob, useUploadJobs } from '/@/renderer/features/sync/store/upload-jobs-store';
+import { gridSummary, hasUploadProblems } from '/@/renderer/features/sync/utils/upload-outcome';
 import { type UploadJob } from '/@/shared/api/pymix/pymix-types';
 import { Group } from '/@/shared/components/group/group';
 import { Paper } from '/@/shared/components/paper/paper';
@@ -69,7 +66,11 @@ export const UploadsList = () => {
                 <Stack gap={0}>
                     {jobs.map((job, i) => {
                         const running = job.state === 'running';
-                        const state = running ? 'running' : job.problems ? 'failed' : 'done';
+                        const state = running
+                            ? 'running'
+                            : hasUploadProblems(job)
+                              ? 'failed'
+                              : 'done';
                         return (
                             <button
                                 data-testid="uploads-list-row"

@@ -21,6 +21,7 @@ import {
     SelectableList,
     SeratoOverwriteOptions,
     SeratoWriteSummary,
+    SyncCenteredState,
     SyncFlow,
     SyncLoading,
     SyncProgress,
@@ -28,7 +29,7 @@ import {
     SyncSettingsButton,
     SyncSettingsModal,
     SyncSummary,
-    TrackRow,
+    TrackList,
     useSelection,
     useSeratoCrates,
     usesTracksInPlace,
@@ -46,7 +47,14 @@ import {
     useDownloadRun,
 } from '/@/renderer/features/sync/store/download-run-store';
 import {
+    type DownloadStep,
+    useDownloadStep,
+    useKeptAttempt,
+    useKeptState,
+} from '/@/renderer/features/sync/store/kept-state';
+import {
     type LibraryFormat,
+    useAppStoreActions,
     useCurrentServerId,
     useCurrentServerWithCredential,
     useLibraryFormat,
@@ -60,7 +68,6 @@ import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Modal } from '/@/shared/components/modal/modal';
-import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -138,14 +145,19 @@ interface DriveCheck {
 
 type MissingTrack = SyncPlanResponse['tracks']['missing'][number];
 
-type Step = 'done' | 'downloading' | 'planning' | 'preview' | 'select';
-
 const DOWNLOAD_PHASE_LABELS: Record<DownloadProgress['phase'], string> = {
     collect: 'Gathering your playlists...',
     manifest: 'Listing the tracks to download...',
     tracks: 'Downloading tracks...',
     xml: 'Building your Rekordbox XML...',
 };
+
+/** The server's counts mean something to a user in one phase: the others go from nothing to
+ *  done in one step, and "0 / 1" for half a minute looked stuck (#333). */
+const preparingDetail = (p: DownloadProgress) =>
+    p.phase === 'collect' && p.nTotal > 0
+        ? `${p.nDone} of ${p.nTotal} playlists`
+        : 'A big library can take a few minutes to prepare.';
 
 type SyncPlanResponse = z.infer<typeof pymixType._response.syncPlan>;
 
@@ -205,50 +217,62 @@ export const SyncDownload = () => {
     const serverId = useCurrentServerId();
     const server = useCurrentServerWithCredential();
 
-    const [step, setStep] = useState<Step>('select');
+    // What comes before a run is kept too, so leaving this screen loses nothing (#331).
+    const [step, setStep] = useDownloadStep();
     const {
         selectAll,
-        selected: selectedPlaylists,
+        selected: tickedPlaylists,
         selectNone: handleSelectNone,
         toggle: handleTogglePlaylist,
-    } = useSelection();
-    const [plan, setPlan] = useState<null | SyncPlanResponse>(null);
-    const [error, setError] = useState<null | string>(null);
+    } = useSelection('download.selected');
+    const planning = useKeptAttempt('download.plan');
+    const [plan, setPlan] = useKeptState<null | SyncPlanResponse>('download.plan', null);
+    const [error, setError] = useKeptState<null | string>('download.error', null);
     // No 'conflicts' tab: pymix initialises tracks.conflicts as an empty list and
     // never appends to it, so it could only ever render "No conflicts found."
-    const [activeTab, setActiveTab] = useState<'drive' | 'existing' | 'metadata' | 'missing'>(
+    const [activeTab, setActiveTab] = useKeptState<'drive' | 'existing' | 'metadata' | 'missing'>(
+        'download.activeTab',
         'missing',
     );
     // A drive to compare the playlists with as well (#314), chosen per visit: it is
     // whichever USB is plugged in today, not a setting. Desktop only.
-    const [drivePath, setDrivePath] = useState<null | string>(null);
-    const [driveCheck, setDriveCheck] = useState<DriveCheck | null>(null);
+    const [drivePath, setDrivePath] = useKeptState<null | string>('download.drivePath', null);
+    const [driveCheck, setDriveCheck] = useKeptState<DriveCheck | null>(
+        'download.driveCheck',
+        null,
+    );
     // The drive's tracks, kept for the replans a format change or "Download anyway"
     // triggers, so they don't walk the whole drive again. Dropped on Back.
     const driveScan = useRef<null | { path: string; tracks: LocalTrack[] }>(null);
-    const [downloadResult, setDownloadResult] = useState<null | {
+    const [downloadResult, setDownloadResult] = useKeptState<null | {
         musicPath?: string;
         tracksExported: number;
         tracksInPlace?: number;
         warnings?: string;
         xmlPath?: string;
-    }>(null);
+    }>('download.downloadResult', null);
     // Free space where tracks land, so the preview can say a download won't fit
     // before it starts. Desktop only; null when unknown.
     const [freeSpace, setFreeSpace] = useState<null | number>(null);
+    const [spaceChecks, setSpaceChecks] = useState(0);
+    // "Download anyway" on a plan that doesn't fit: that plan only (#332).
+    const [startAnyway, setStartAnyway] = useState<null | SyncPlanResponse>(null);
     // How many of the plan's tracks were found where the user uploaded them from,
     // and whether the plan was made counting them (#214).
-    const [plannedInPlace, setPlannedInPlace] = useState<null | {
+    const [plannedInPlace, setPlannedInPlace] = useKeptState<null | {
         count: number;
         ignoreRoot: boolean;
         libraryRoot: LibraryRootStatus | null;
         // Of `count`, those found only by name at a new place under the root (#222).
         moved: number;
         used: boolean;
-    }>(null);
+    }>('download.plannedInPlace', null);
     // "Download anyway": the user chose to go ahead without an unavailable library
     // root, so the tracks it would have covered download as before (#220).
-    const [ignoreLibraryRoot, setIgnoreLibraryRoot] = useState(false);
+    const [ignoreLibraryRoot, setIgnoreLibraryRoot] = useKeptState(
+        'download.ignoreLibraryRoot',
+        false,
+    );
     // Which format this export is for. Remembered across sessions, per direction,
     // so a DJ is never asked twice for something that is close to an identity
     // property. Falls back to Rekordbox only if the store somehow holds nothing.
@@ -263,7 +287,10 @@ export const SyncDownload = () => {
     // The §2.4 exception: the radio makes XML and crates exclusive, but writing
     // both in one pass is a real capability and nothing here should lose it. A
     // checkbox for the exception, a radio for the decision.
-    const [alsoWriteSeratoCrates, setAlsoWriteSeratoCrates] = useState(false);
+    const [alsoWriteSeratoCrates, setAlsoWriteSeratoCrates] = useKeptState(
+        'download.alsoWriteSeratoCrates',
+        false,
+    );
     // The folder, the picker, the write and its result. The folder itself is one
     // persisted setting, so the user browses for their _Serato_ library once.
     const {
@@ -277,7 +304,7 @@ export const SyncDownload = () => {
     // playlist file, or the playlist file on its own. "I already have these tracks,
     // just give me the XML" is a common enough workflow to stay on the primary
     // column rather than move into an options disclosure.
-    const [includeTracks, setIncludeTracks] = useState(true);
+    const [includeTracks, setIncludeTracks] = useKeptState('download.includeTracks', true);
 
     // The two flags the rest of this component still works in. Derived rather than
     // stored: they are two views of one question now, and keeping them as separate
@@ -304,6 +331,8 @@ export const SyncDownload = () => {
     // Web only: where the user says they'll extract music.zip, sent as the Rekordbox
     // XML's user_root so its track Locations point somewhere real.
     const [webExtractPath, setWebExtractPath] = useState('');
+    // Asked for on the preview itself the first time, then under the cog (#408).
+    const [askExtractPath, setAskExtractPath] = useKeptState('download.askExtractPath', false);
 
     // Load the persisted XML directory and the default fallback on mount (desktop only).
     useEffect(() => {
@@ -323,10 +352,15 @@ export const SyncDownload = () => {
         if (saved) setWebExtractPath(saved);
     }, []);
 
-    const handleWebExtractPathChange = useCallback((value: string) => {
-        setWebExtractPath(value);
-        localStorage.setItem(WEB_EXTRACT_PATH_KEY, value);
-    }, []);
+    const handleWebExtractPathChange = useCallback(
+        (value: string) => {
+            setWebExtractPath(value);
+            localStorage.setItem(WEB_EXTRACT_PATH_KEY, value);
+            // Emptied under the cog: nothing can be downloaded, so ask on the preview again.
+            if (value.trim().length === 0) setAskExtractPath(true);
+        },
+        [setAskExtractPath],
+    );
 
     const handleSelectXmlDirectory = useCallback(async () => {
         if (!ipc || !localSettings) return;
@@ -393,7 +427,7 @@ export const SyncDownload = () => {
         if (!ipc) return;
         const selected = (await ipc.invoke('sync:select-external-drive')) as null | string;
         if (selected) setDrivePath(selected);
-    }, []);
+    }, [setDrivePath]);
 
     const scanDrive = useCallback(async (dir: string): Promise<LocalTrack[]> => {
         if (driveScan.current?.path === dir) return driveScan.current.tracks;
@@ -417,9 +451,16 @@ export const SyncDownload = () => {
     );
 
     const playlistPlaces = usePlaylistPlaces();
+    const { setAppMode } = useAppStoreActions();
     const playlists: Playlist[] = useMemo(
         () => playlistQuery.data?.items ?? [],
         [playlistQuery.data?.items],
+    );
+
+    // A selection is kept while the user is in the library, where a playlist can be deleted.
+    const selectedPlaylists = useMemo(
+        () => new Set(playlists.map((p) => p.id).filter((id) => tickedPlaylists.has(id))),
+        [playlists, tickedPlaylists],
     );
 
     const handleSelectAll = useCallback(
@@ -432,6 +473,8 @@ export const SyncDownload = () => {
 
         setStep('planning');
         setError(null);
+        setAskExtractPath(!isElectron() && webExtractPath.trim().length === 0);
+        const wanted = planning.begin();
 
         const planAgainst = (localTracks: LocalTrack[], includeMetadata: boolean) =>
             PymixController.syncPlan({
@@ -475,6 +518,7 @@ export const SyncDownload = () => {
                 planAgainst(localTracks, true),
                 drivePlan,
             ]);
+            if (!wanted()) return;
             if (driveResult && 'err' in driveResult) {
                 throw new Error(
                     `Couldn't check the drive: ${driveResult.err?.message || driveResult.err}`,
@@ -501,6 +545,7 @@ export const SyncDownload = () => {
             });
             setStep('preview');
         } catch (err: any) {
+            if (!wanted()) return;
             setError(err?.message || 'Failed to get sync plan');
             setStep('select');
         }
@@ -509,9 +554,17 @@ export const SyncDownload = () => {
         getInPlaceTracks,
         getLocalTracks,
         ignoreLibraryRoot,
+        planning,
         scanDrive,
         selectedPlaylists,
+        setAskExtractPath,
+        setDriveCheck,
+        setError,
+        setPlan,
+        setPlannedInPlace,
+        setStep,
         useTracksInPlace,
+        webExtractPath,
     ]);
 
     // The format is chosen on the preview, after the plan, and "Download anyway" is
@@ -561,6 +614,7 @@ export const SyncDownload = () => {
     }, [handleGetPlan, rootUnavailable, settingsOpened, settingsWereOpen, step]);
 
     const handleBack = useCallback(() => {
+        planning.cancel();
         setStep('select');
         setPlan(null);
         setDriveCheck(null);
@@ -573,7 +627,18 @@ export const SyncDownload = () => {
         setDownloadResult(null);
         resetSeratoResult();
         clearDownloadRun();
-    }, [resetSeratoResult]);
+    }, [
+        planning,
+        resetSeratoResult,
+        setActiveTab,
+        setDownloadResult,
+        setDriveCheck,
+        setError,
+        setIgnoreLibraryRoot,
+        setPlan,
+        setPlannedInPlace,
+        setStep,
+    ]);
 
     /** This screen's crate write: its own "should I" rule, its own playlist ids. */
     const writeSeratoCrates = useCallback(
@@ -592,7 +657,7 @@ export const SyncDownload = () => {
         setError(runError);
         setStep(plan ? 'preview' : 'select');
         clearDownloadRun();
-    }, [plan, runError]);
+    }, [plan, runError, setError, setStep]);
 
     useEffect(() => {
         if (step !== 'preview' || !isElectron() || !includeTracks) return;
@@ -604,7 +669,7 @@ export const SyncDownload = () => {
         return () => {
             current = false;
         };
-    }, [includeTracks, step]);
+    }, [includeTracks, spaceChecks, step]);
 
     const handleCancelDownload = useCallback(() => {
         window.api.ipc.invoke('sync:cancel-download');
@@ -721,6 +786,9 @@ export const SyncDownload = () => {
         server.fbToken,
         server.username,
         serverId,
+        setDownloadResult,
+        setError,
+        setStep,
         useTracksInPlace,
         webExtractPath,
         writeSeratoCrates,
@@ -730,7 +798,7 @@ export const SyncDownload = () => {
     // ── Select playlists ───────────────────────────────────────────────────
     // A run in the store outranks this screen's own step: coming back to Download
     // mid-run, or after it, shows the run rather than a fresh selection.
-    const view: Step =
+    const view: DownloadStep =
         downloadRun?.step === 'downloading'
             ? 'downloading'
             : downloadRun?.step === 'done'
@@ -738,6 +806,27 @@ export const SyncDownload = () => {
               : step;
 
     if (view === 'select') {
+        // Somebody who added a folder of files has none: an empty list, with the button below
+        // it switched off, didn't say so.
+        if (playlists.length === 0) {
+            return (
+                <SyncCenteredState>
+                    <Icon icon="playlist" size="xl" />
+                    <Text fw={600} ta="center">
+                        No playlists yet
+                    </Text>
+                    <Text c="dimmed" size="sm" ta="center">
+                        You download by playlist. Put the tracks you want in one, then choose it
+                        here. For a single track, right-click it in your library and choose
+                        Download.
+                    </Text>
+                    <Button onClick={() => setAppMode('library')} size="sm" variant="filled">
+                        Go to your library
+                    </Button>
+                </SyncCenteredState>
+            );
+        }
+
         const totalSelectedTracks = playlists
             .filter((p) => selectedPlaylists.has(p.id))
             .reduce((sum, p) => sum + (p.songCount ?? 0), 0);
@@ -789,7 +878,7 @@ export const SyncDownload = () => {
                                 <Text size="sm">
                                     {isElectron()
                                         ? 'On the preview screen, set Format to Rekordbox and click Download. The tracks go to your music folder and the .xml to your XML folder. Already have the tracks? Set Include to "XML only" under the cog.'
-                                        : `On the preview screen, set Format to Rekordbox, put the folder you'll extract into under the cog, and click Download. You get one zip with a single music folder in it, holding subbox_rb_export.xml. Already have the tracks? Set Include to "XML only".`}
+                                        : `On the preview screen, set Format to Rekordbox, type the folder you'll extract the zip into, and click Download. You get one zip with a single music folder in it, holding subbox_rb_export.xml. Already have the tracks? Set Include to "XML only".`}
                                 </Text>
                             </Stack>
                             <RekordboxImportSteps startAt={3} />
@@ -868,7 +957,7 @@ export const SyncDownload = () => {
 
     // ── Planning (loading) ─────────────────────────────────────────────────
     if (view === 'planning') {
-        return <SyncLoading label="Generating sync plan..." />;
+        return <SyncLoading label="Generating sync plan..." onCancel={handleBack} />;
     }
 
     // ── Downloading ────────────────────────────────────────────────────────
@@ -883,9 +972,7 @@ export const SyncDownload = () => {
                         <>
                             <Text size="sm">
                                 {preparing
-                                    ? p.nTotal > 0
-                                        ? `${p.nDone} / ${p.nTotal}`
-                                        : ''
+                                    ? preparingDetail(p)
                                     : `${p.nDone} / ${p.nTotal} tracks · ${formatBytes(p.bytesDone)} of ${formatBytes(p.bytesTotal)}` +
                                       (p.bytesTotal > 0
                                           ? ` (${Math.floor((100 * p.bytesDone) / p.bytesTotal)}%)`
@@ -924,9 +1011,31 @@ export const SyncDownload = () => {
                           ? 'Downloading and extracting tracks...'
                           : 'Preparing download...'
                 }
+                // Once the result is in, only Serato crates are left to write, and there is no
+                // download to cancel.
+                onCancel={downloadRun && !downloadRun.result ? handleCancelDownload : undefined}
             />
         );
     }
+
+    const xmlHelpModal = (
+        <Modal
+            handlers={xmlHelpHandlers}
+            opened={xmlHelpOpened}
+            size="lg"
+            title="Importing the XML into Rekordbox"
+        >
+            <Stack gap="lg">
+                <Text size="sm">
+                    After downloading, follow these steps to bring the exported playlists into your
+                    Rekordbox collection.
+                </Text>
+                <Stack gap="md">
+                    <RekordboxImportSteps />
+                </Stack>
+            </Stack>
+        </Modal>
+    );
 
     // ── Done ───────────────────────────────────────────────────────────────
     if (view === 'done') {
@@ -934,6 +1043,11 @@ export const SyncDownload = () => {
         const doneTracks = downloadRun ? downloadRun.includeTracks : includeTracks;
         const doneXml = downloadRun ? downloadRun.includeRekordboxXml : includeRekordboxXml;
         const doneSerato = downloadRun?.seratoResult ?? seratoResult;
+        const extractTo = !isElectron() && doneTracks && doneXml && webExtractPath.trim();
+        // Usual for somebody getting their own library back: "0 tracks exported" read as a
+        // download that had failed.
+        const nothingNeeded =
+            isElectron() && shownResult?.tracksExported === 0 && !shownResult.warnings;
         return (
             <SyncResult
                 action={
@@ -945,21 +1059,29 @@ export const SyncDownload = () => {
                    download; the sentence underneath would contradict it. */
                 title={!doneTracks && !doneXml ? 'Crates Written' : 'Download Complete'}
             >
-                <Text c="dimmed" size="sm">
+                <Text c="dimmed" size="sm" ta="center">
                     {!doneTracks
                         ? doneXml
                             ? 'Rekordbox XML downloaded. No audio files, as requested.'
                             : 'Serato crates written from the tracks you already have. Nothing was downloaded.'
-                        : shownResult
-                          ? `${shownResult.tracksExported} track${shownResult.tracksExported === 1 ? '' : 's'} exported${
-                                doneXml
-                                    ? isElectron()
-                                        ? ', with a Rekordbox XML saved alongside them'
-                                        : ", with subbox_rb_export.xml inside the zip's music folder"
-                                    : ''
-                            }.`
-                          : 'Download finished.'}
+                        : nothingNeeded
+                          ? `${doneXml ? 'Rekordbox XML saved. ' : ''}Your tracks were already on this computer, so none had to be downloaded.`
+                          : shownResult
+                            ? `${shownResult.tracksExported} track${shownResult.tracksExported === 1 ? '' : 's'} exported${
+                                  doneXml
+                                      ? isElectron()
+                                          ? ', with a Rekordbox XML saved alongside them'
+                                          : ", with subbox_rb_export.xml inside the zip's music folder"
+                                      : ''
+                              }.`
+                            : 'Download finished.'}
                 </Text>
+                {extractTo && (
+                    <Text size="sm">
+                        Extract the zip into {extractTo}, so the tracks end up in{' '}
+                        {musicRootFromExtractPath(webExtractPath)}.
+                    </Text>
+                )}
                 {shownResult?.warnings && (
                     <Text c="yellow" size="sm">
                         {shownResult.warnings}
@@ -971,21 +1093,35 @@ export const SyncDownload = () => {
                         {xmlOnlyMissing === 1 ? 'it' : 'them'}.
                     </Text>
                 )}
+                {doneXml && (
+                    <Button
+                        data-testid="xml-import-steps"
+                        leftSection={<Icon icon="info" />}
+                        onClick={xmlHelpHandlers.open}
+                        size="sm"
+                        variant="default"
+                    >
+                        How to import it into Rekordbox
+                    </Button>
+                )}
+                {xmlHelpModal}
                 {isElectron() && (shownResult?.musicPath || shownResult?.xmlPath) && (
                     <Group gap="sm" justify="center" wrap="wrap">
-                        {shownResult?.musicPath && (
-                            <Button
-                                leftSection={<Icon icon="folder" />}
-                                onClick={handleOpenMusicFolder}
-                                size="sm"
-                                tooltip={{
-                                    label: 'Open the folder your music was downloaded to',
-                                }}
-                                variant="default"
-                            >
-                                Show Music
-                            </Button>
-                        )}
+                        {/* The user's own files, used in place, aren't in that folder. */}
+                        {shownResult?.musicPath &&
+                            !(nothingNeeded && shownResult.tracksInPlace) && (
+                                <Button
+                                    leftSection={<Icon icon="folder" />}
+                                    onClick={handleOpenMusicFolder}
+                                    size="sm"
+                                    tooltip={{
+                                        label: 'Open the folder your music was downloaded to',
+                                    }}
+                                    variant="default"
+                                >
+                                    Show Music
+                                </Button>
+                            )}
                         {shownResult?.xmlPath && (
                             <Button
                                 leftSection={<Icon icon="folder" />}
@@ -1055,15 +1191,59 @@ export const SyncDownload = () => {
               : 'Save the missing tracks into your local music folder, then write these playlists into your Serato library as crates.'
           : 'Download the selected tracks as one zip, with the Rekordbox XML inside it.';
 
+    // Where the tracks will end up (web only): the browser can't tell us this, so the
+    // Rekordbox XML's track locations depend on the user telling us where the audio is
+    // (or will be).
+    const extractPathField = !isElectron() && includeRekordboxXml && (
+        <Stack gap="xs">
+            <TextInput
+                description={
+                    includeTracks
+                        ? 'The zip holds a single music folder; extract it here so that folder sits directly inside.'
+                        : 'Must match where the audio actually is, or Rekordbox won’t find it.'
+                }
+                label={
+                    includeTracks
+                        ? "Folder you'll extract music.zip into"
+                        : 'Folder your tracks are in'
+                }
+                onChange={(e) => handleWebExtractPathChange(e.currentTarget.value)}
+                placeholder={
+                    includeTracks
+                        ? 'e.g. /Users/you/Desktop or C:\\Users\\you\\Desktop'
+                        : 'e.g. /Users/you/Music or C:\\Users\\you\\Music'
+                }
+                value={webExtractPath}
+            />
+            {/* The `music` segment is added for the user, so show the result:
+                it's the only way to catch an unzipper that added a wrapper
+                folder of its own (macOS Archive Utility does this for a
+                multi-entry zip; Windows' Extract All always does) before the
+                XML is built against a path that doesn't exist. */}
+            {includeTracks && webExtractPath.trim().length > 0 && (
+                <Text c="dimmed" size="xs">
+                    Tracks must end up in{' '}
+                    <Text component="span" size="xs" style={{ fontFamily: 'monospace' }}>
+                        {musicRootFromExtractPath(webExtractPath)}
+                    </Text>
+                    . If your unzipper added an extra folder, move the music folder here.
+                </Text>
+            )}
+        </Stack>
+    );
+
     // The one thing the settings modal must not be allowed to hide: a setting that
     // isn't set yet, with the button dead because of it. Shown on the screen, next
     // to the control it sends you to.
     const blockedReason =
         !isElectron() && includeRekordboxXml && webExtractPath.trim().length === 0
-            ? "Set the folder you'll extract into, under the cog."
+            ? `Type the folder ${includeTracks ? "you'll extract into" : 'your tracks are in'} first. Rekordbox finds the tracks by it.`
             : isElectron() && includeSeratoCrates && !seratoFolder
               ? 'Choose your _Serato_ folder under the cog to write crates.'
               : null;
+
+    // Pressing Download on this only finds out after minutes of work on the server (#332).
+    const wontFit = includeTracks && freeSpace !== null && summary.downloadSizeBytes > freeSpace;
 
     const tabs = [
         { count: tracks.missing.length, key: 'missing' as const, label: 'Missing' },
@@ -1077,40 +1257,37 @@ export const SyncDownload = () => {
 
     // Shared by both layouts: the desktop plan's "Missing" tab and the web manifest
     // are the same list of tracks, described differently.
-    const missingTrackList = (
-        <Stack gap="xs">
-            {tracks.missing.length === 0 ? (
-                <Text c="dimmed" size="sm">
-                    {isWeb
-                        ? 'These playlists have no tracks to download.'
-                        : 'No missing tracks. Everything is already present locally.'}
-                </Text>
-            ) : (
-                tracks.missing.map((track, i) => (
-                    <TrackRow
-                        album={track.album}
-                        artist={track.artist}
-                        detail={
-                            <Group gap="xs">
-                                {track.duration != null && (
-                                    <Text c="dimmed" size="xs">
-                                        {formatDuration(track.duration)}
-                                    </Text>
-                                )}
-                                {track.fileSize != null && (
-                                    <Text c="dimmed" size="xs">
-                                        {formatBytes(track.fileSize)}
-                                    </Text>
-                                )}
-                            </Group>
-                        }
-                        key={`${track.artist}-${track.title}-${i}`}
-                        title={track.title}
-                    />
-                ))
-            )}
-        </Stack>
-    );
+    const missingTrackList =
+        tracks.missing.length === 0 ? (
+            <Text c="dimmed" size="sm">
+                {isWeb
+                    ? 'These playlists have no tracks to download.'
+                    : 'No missing tracks. Everything is already present locally.'}
+            </Text>
+        ) : (
+            <TrackList
+                row={(track) => ({
+                    album: track.album,
+                    artist: track.artist,
+                    detail: (
+                        <Group gap="xs">
+                            {track.duration != null && (
+                                <Text c="dimmed" size="xs">
+                                    {formatDuration(track.duration)}
+                                </Text>
+                            )}
+                            {track.fileSize != null && (
+                                <Text c="dimmed" size="xs">
+                                    {formatBytes(track.fileSize)}
+                                </Text>
+                            )}
+                        </Group>
+                    ),
+                    title: track.title,
+                })}
+                tracks={tracks.missing}
+            />
+        );
 
     return (
         <SyncFlow
@@ -1132,13 +1309,18 @@ export const SyncDownload = () => {
                         (!isElectron() &&
                             includeRekordboxXml &&
                             webExtractPath.trim().length === 0) ||
-                        Boolean(rootUnavailable)
+                        Boolean(rootUnavailable) ||
+                        (wontFit && startAnyway !== plan)
                     }
                     fullWidth
                     onClick={handleDownload}
                     size="md"
                     tooltip={{
-                        label: downloadButtonTooltip,
+                        label:
+                            blockedReason ??
+                            (wontFit && startAnyway !== plan
+                                ? 'There isn’t enough free space on this computer.'
+                                : downloadButtonTooltip),
                         multiline: true,
                         openDelay: 300,
                         w: 300,
@@ -1190,6 +1372,8 @@ export const SyncDownload = () => {
                 )}
             </Group>
 
+            {askExtractPath && extractPathField}
+
             {blockedReason && (
                 <Text c="yellow" size="xs">
                     {blockedReason}
@@ -1221,11 +1405,37 @@ export const SyncDownload = () => {
                 </Stack>
             )}
 
-            {includeTracks && freeSpace !== null && summary.downloadSizeBytes > freeSpace && (
-                <Text c="yellow" data-testid="download-wont-fit" size="sm">
-                    This download is {formatBytes(summary.downloadSizeBytes)}, and this computer has{' '}
-                    {formatBytes(freeSpace)} free. Free up some space, or choose fewer playlists.
-                </Text>
+            {wontFit && (
+                <Stack data-testid="download-wont-fit" gap={6}>
+                    <Text c="yellow" size="sm">
+                        This download is {formatBytes(summary.downloadSizeBytes)}, and this computer
+                        has {formatBytes(freeSpace)} free. Free up some space, or choose fewer
+                        playlists.
+                    </Text>
+                    {startAnyway !== plan && (
+                        <Group gap="xs">
+                            <Button
+                                onClick={() => setSpaceChecks((n) => n + 1)}
+                                size="xs"
+                                variant="default"
+                            >
+                                Check again
+                            </Button>
+                            <Button
+                                onClick={() => setStartAnyway(plan)}
+                                size="xs"
+                                tooltip={{
+                                    label: 'Let Download start. It still stops before fetching anything if the tracks don’t fit.',
+                                    multiline: true,
+                                    w: 260,
+                                }}
+                                variant="subtle"
+                            >
+                                Download anyway
+                            </Button>
+                        </Group>
+                    )}
+                </Stack>
             )}
 
             {rootUnavailable && (
@@ -1356,37 +1566,33 @@ export const SyncDownload = () => {
             )}
 
             {/* Tab content (web renders the one list on its own) */}
-            <ScrollArea style={{ flex: 1 }}>
-                {isWeb && missingTrackList}
+            <Stack gap="xs" key={activeTab} style={{ flex: 1, minHeight: 0 }}>
+                {(isWeb || activeTab === 'missing') && missingTrackList}
 
-                {!isWeb && activeTab === 'missing' && missingTrackList}
-
-                {!isWeb && activeTab === 'existing' && (
-                    <Stack gap="xs">
-                        {tracks.existing.length === 0 ? (
-                            <Text c="dimmed" size="sm">
-                                No existing tracks found locally.
-                            </Text>
-                        ) : (
-                            tracks.existing.map((track, i) => (
-                                <TrackRow
-                                    album={track.album}
-                                    artist={track.artist}
-                                    detail={
-                                        <Badge color="green" size="sm" variant="light">
-                                            {track.status}
-                                        </Badge>
-                                    }
-                                    key={`${track.artist}-${track.title}-${i}`}
-                                    title={track.title}
-                                />
-                            ))
-                        )}
-                    </Stack>
-                )}
+                {!isWeb &&
+                    activeTab === 'existing' &&
+                    (tracks.existing.length === 0 ? (
+                        <Text c="dimmed" size="sm">
+                            No existing tracks found locally.
+                        </Text>
+                    ) : (
+                        <TrackList
+                            row={(track) => ({
+                                album: track.album,
+                                artist: track.artist,
+                                detail: (
+                                    <Badge color="green" size="sm" variant="light">
+                                        {track.status}
+                                    </Badge>
+                                ),
+                                title: track.title,
+                            })}
+                            tracks={tracks.existing}
+                        />
+                    ))}
 
                 {!isWeb && activeTab === 'drive' && driveCheck && (
-                    <Stack data-testid="drive-check" gap="xs">
+                    <Stack data-testid="drive-check" gap="xs" style={{ flex: 1, minHeight: 0 }}>
                         {driveNotOnDrive.length === 0 ? (
                             <Text c="dimmed" size="sm">
                                 Every track in these playlists is already on the drive.
@@ -1400,70 +1606,65 @@ export const SyncDownload = () => {
                                             ? 'The ones not on this computer are downloaded first.'
                                             : "The ones not on this computer aren't downloaded: XML only is set under the cog.")}
                                 </Text>
-                                {driveNotOnDrive.map((track, i) => (
-                                    <TrackRow
-                                        album={track.album}
-                                        artist={track.artist}
-                                        detail={
-                                            driveOnComputer.has(track) ? (
-                                                <Badge color="teal" size="sm" variant="light">
-                                                    on this computer
-                                                </Badge>
-                                            ) : (
-                                                <Badge color="orange" size="sm" variant="light">
-                                                    {includeTracks
-                                                        ? 'downloading'
-                                                        : 'not on this computer'}
-                                                </Badge>
-                                            )
-                                        }
-                                        key={`${track.artist}-${track.title}-${i}`}
-                                        title={track.title}
-                                    />
-                                ))}
+                                <TrackList
+                                    row={(track) => ({
+                                        album: track.album,
+                                        artist: track.artist,
+                                        detail: driveOnComputer.has(track) ? (
+                                            <Badge color="teal" size="sm" variant="light">
+                                                on this computer
+                                            </Badge>
+                                        ) : (
+                                            <Badge color="orange" size="sm" variant="light">
+                                                {includeTracks
+                                                    ? 'downloading'
+                                                    : 'not on this computer'}
+                                            </Badge>
+                                        ),
+                                        title: track.title,
+                                    })}
+                                    tracks={driveNotOnDrive}
+                                />
                             </>
                         )}
                     </Stack>
                 )}
 
-                {!isWeb && activeTab === 'metadata' && (
-                    <Stack gap="xs">
-                        {metadata.updates.length === 0 ? (
-                            <Text c="dimmed" size="sm">
-                                No metadata updates needed.
-                            </Text>
-                        ) : (
-                            metadata.updates.map((update, i) => (
-                                <TrackRow
-                                    artist={update.artist}
-                                    /* pymix doesn't populate `fields` today, so this
-                                       renders nothing; it used to throw on
-                                       undefined.map and take the whole preview screen
-                                       down the moment this tab was opened. */
-                                    detail={
-                                        update.fields && update.fields.length > 0 ? (
-                                            <Group gap={4}>
-                                                {update.fields.map((field) => (
-                                                    <Badge
-                                                        color="violet"
-                                                        key={field}
-                                                        size="xs"
-                                                        variant="light"
-                                                    >
-                                                        {field}
-                                                    </Badge>
-                                                ))}
-                                            </Group>
-                                        ) : undefined
-                                    }
-                                    key={`${update.artist}-${update.title}-${i}`}
-                                    title={update.title}
-                                />
-                            ))
-                        )}
-                    </Stack>
-                )}
-            </ScrollArea>
+                {!isWeb &&
+                    activeTab === 'metadata' &&
+                    (metadata.updates.length === 0 ? (
+                        <Text c="dimmed" size="sm">
+                            No metadata updates needed.
+                        </Text>
+                    ) : (
+                        <TrackList
+                            row={(update) => ({
+                                artist: update.artist,
+                                /* pymix doesn't populate `fields` today, so this
+                                   renders nothing; it used to throw on
+                                   undefined.map and take the whole preview screen
+                                   down the moment this tab was opened. */
+                                detail:
+                                    update.fields && update.fields.length > 0 ? (
+                                        <Group gap={4}>
+                                            {update.fields.map((field) => (
+                                                <Badge
+                                                    color="violet"
+                                                    key={field}
+                                                    size="xs"
+                                                    variant="light"
+                                                >
+                                                    {field}
+                                                </Badge>
+                                            ))}
+                                        </Group>
+                                    ) : undefined,
+                                title: update.title,
+                            })}
+                            tracks={metadata.updates}
+                        />
+                    ))}
+            </Stack>
 
             <SyncSettingsModal
                 handlers={settingsHandlers}
@@ -1575,69 +1776,10 @@ export const SyncDownload = () => {
                     />
                 )}
 
-                {/* Where the tracks will end up (web only): the browser can't tell us
-                    this, so the Rekordbox XML's track locations depend on the user
-                    telling us where the audio is (or will be). */}
-                {!isElectron() && includeRekordboxXml && (
-                    <Stack gap="xs">
-                        <TextInput
-                            description={
-                                includeTracks
-                                    ? 'The zip holds a single music folder; extract it here so that folder sits directly inside.'
-                                    : 'Must match where the audio actually is, or Rekordbox won’t find it.'
-                            }
-                            label={
-                                includeTracks
-                                    ? "Folder you'll extract music.zip into"
-                                    : 'Folder your tracks are in'
-                            }
-                            onChange={(e) => handleWebExtractPathChange(e.currentTarget.value)}
-                            placeholder={
-                                includeTracks
-                                    ? 'e.g. /Users/you/Desktop or C:\\Users\\you\\Desktop'
-                                    : 'e.g. /Users/you/Music or C:\\Users\\you\\Music'
-                            }
-                            value={webExtractPath}
-                        />
-                        {/* The `music` segment is added for the user, so show the result:
-                            it's the only way to catch an unzipper that added a wrapper
-                            folder of its own (macOS Archive Utility does this for a
-                            multi-entry zip; Windows' Extract All always does) before the
-                            XML is built against a path that doesn't exist. */}
-                        {includeTracks && webExtractPath.trim().length > 0 && (
-                            <Text c="dimmed" size="xs">
-                                Tracks must end up in{' '}
-                                <Text
-                                    component="span"
-                                    size="xs"
-                                    style={{ fontFamily: 'monospace' }}
-                                >
-                                    {musicRootFromExtractPath(webExtractPath)}
-                                </Text>
-                                . If your unzipper added an extra folder, move the music folder
-                                here.
-                            </Text>
-                        )}
-                    </Stack>
-                )}
+                {extractPathField}
             </SyncSettingsModal>
 
-            <Modal
-                handlers={xmlHelpHandlers}
-                opened={xmlHelpOpened}
-                size="lg"
-                title="Importing the XML into Rekordbox"
-            >
-                <Stack gap="lg">
-                    <Text size="sm">
-                        After downloading, follow these steps to bring the exported playlists into
-                        your Rekordbox collection.
-                    </Text>
-                    <Stack gap="md">
-                        <RekordboxImportSteps />
-                    </Stack>
-                </Stack>
-            </Modal>
+            {xmlHelpModal}
         </SyncFlow>
     );
 };

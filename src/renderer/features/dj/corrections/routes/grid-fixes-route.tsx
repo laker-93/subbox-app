@@ -109,6 +109,8 @@ const GridFixesRoute = () => {
     const action = useGridCorrectionsAction();
     const data = corrections.data;
     const [filter, setFilter] = useState<Filter>('check');
+    // A Keep All or Revert All under way: how many it has got through.
+    const [saving, setSaving] = useState<null | { done: number; total: number }>(null);
     const items = useMemo(() => {
         const all = data?.tracks ?? [];
         // Nothing to check: show the fixes rather than an empty list.
@@ -142,13 +144,18 @@ const GridFixesRoute = () => {
     const bulk = (what: 'keep' | 'revert') => {
         const run = () =>
             action.mutate(
-                { action: what, subboxIds: pendingIds },
+                {
+                    action: what,
+                    onProgress: (done) => setSaving({ done, total: pendingIds.length }),
+                    subboxIds: pendingIds,
+                },
                 {
                     onError: () =>
                         toast.error({
                             message: t('page.gridFixes.actionFailed'),
                             title: t('error.genericError', { postProcess: 'sentenceCase' }),
                         }),
+                    onSettled: () => setSaving(null),
                     onSuccess: () =>
                         toast.success({
                             message: t(
@@ -189,6 +196,11 @@ const GridFixesRoute = () => {
                     </LibraryHeaderBar>
                     {canEdit && (
                         <Group style={{ flexShrink: 0 }} wrap="nowrap">
+                            {saving && saving.done > 0 && (
+                                <Text isMuted size="sm">
+                                    {t('page.gridFixes.saving', saving)}
+                                </Text>
+                            )}
                             <Button
                                 disabled={!pendingIds.length || action.isPending}
                                 onClick={() => bulk('keep')}

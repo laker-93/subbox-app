@@ -8,6 +8,7 @@ import {
     type ImportProgress,
     type MissingTrack,
 } from '/@/renderer/features/sync/components/shared';
+import { forgetKept } from '/@/renderer/features/sync/store/kept-state';
 import {
     createUploadJob,
     openUploadJob,
@@ -18,6 +19,7 @@ import {
 import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { toast } from '/@/shared/components/toast/toast';
+import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
 
 /**
  * The one Rekordbox or Serato upload that is running, or has just finished.
@@ -59,6 +61,8 @@ export interface RekordboxUploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the upload waits and carries on by itself. */
+    offline?: boolean;
     phase: 'done' | 'error' | 'mapping-metadata' | 'matching' | 'uploading';
     total: number;
     uploaded: number;
@@ -99,6 +103,8 @@ export interface SeratoUploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the upload waits and carries on by itself. */
+    offline?: boolean;
     phase: 'checking' | 'done' | 'error' | 'identifying' | 'mapping-metadata' | 'uploading';
     total: number;
     uploaded: number;
@@ -357,7 +363,11 @@ const runImport = async (
         }
         jobId = importResult.job_id;
         // The job's page counts "Add to library" from this job from now on.
-        void updateUploadJob(useUploadRunStore.getState().run?.uploadId, { import_job_id: jobId });
+        void updateUploadJob(
+            useUploadRunStore.getState().run?.uploadId,
+            { import_job_id: jobId },
+            { mustArrive: true },
+        );
     } catch (importErr: any) {
         // A refused write is an account limit, not a failure: say so instead of
         // showing "Import Failed" over something that was never going to work.
@@ -506,8 +516,20 @@ const beginJob = async (
         }
     }
     update(token, { uploadId });
-    if (uploadId) openUploadJob(uploadId);
+    if (uploadId) {
+        openUploadJob(uploadId);
+        // The preview it came from is finished with: Back from the page is a fresh start.
+        forgetKept(run.serverId, 'upload.');
+    }
     return { reporter: transferReporter(uploadId), token };
+};
+
+/** "exported.xml", or for a library read straight from Rekordbox (whose XML the app makes
+ *  itself, under a name that means nothing to anyone) just "Library". */
+const rekordboxLabel = ({ metadataOnly, xmlPath }: RekordboxUploadRequest) => {
+    const file = baseName(xmlPath);
+    const name = file.startsWith(LIBRARY_XML_PREFIX) ? 'Library' : file;
+    return metadataOnly ? `${name} (metadata only)` : name;
 };
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -525,7 +547,7 @@ export const startRekordboxUpload = async (
             request,
             uploadResult: null,
         },
-        `${baseName(request.xmlPath)}${request.metadataOnly ? ' (metadata only)' : ''}`,
+        rekordboxLabel(request),
     );
     if (!begun) return;
     const { reporter, token } = begun;

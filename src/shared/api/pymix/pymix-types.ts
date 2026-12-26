@@ -4,6 +4,8 @@ const error = z.string();
 
 const create = z.null();
 const login = z.null();
+
+const logout = z.object({ success: z.boolean() });
 const sync = z.null();
 const download = z.any();
 
@@ -889,6 +891,8 @@ const djHistory = z.object({
 const djPad = z.object({ color: z.string().nullish(), slot: z.number() });
 
 const djTrackSummary = z.object({
+    // The beat grid's main tempo, null with no grid; an older pymix leaves it out (#403).
+    bpm: z.number().nullish(),
     cue_count: z.number(),
     // Which of pads A-H (0-7) hold a hot cue, and which a loop, in pad order.
     cue_pads: z.array(djPad),
@@ -1660,6 +1664,7 @@ export const pymixType = {
         libraryHealth,
         librarySize,
         login,
+        logout,
         matchMetadataResponse,
         matchTracks,
         matchYoutubeResponse,

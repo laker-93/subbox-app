@@ -50,7 +50,12 @@ export const contract = c.router({
         path: 'user/create',
         responses: {
             200: resultWithHeaders(pymixType._response.create),
+            // Each refusal has its own status; `createFailure` turns it into a reason.
+            403: resultWithHeaders(pymixType._response.error),
+            409: resultWithHeaders(pymixType._response.error),
+            422: resultWithHeaders(pymixType._response.error),
             500: resultWithHeaders(pymixType._response.error),
+            503: resultWithHeaders(pymixType._response.error),
         },
     },
     // --- Subbox over MCP: the user's AI agents (subbox-workspace design-mcp.md) ---
@@ -440,6 +445,14 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.login),
             500: resultWithHeaders(pymixType._response.error),
+        },
+    },
+    logout: {
+        body: c.noBody(),
+        method: 'POST',
+        path: 'user/logout',
+        responses: {
+            200: resultWithHeaders(pymixType._response.logout),
         },
     },
     matchTracks: {

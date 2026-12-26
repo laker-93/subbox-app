@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import i18n from '/@/i18n/i18n';
 import { DjWriteResult, PymixController } from '/@/renderer/api/pymix/pymix-controller';
@@ -77,20 +77,20 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
         queryKey: historyKey,
     });
 
-    const latest = useRef(dj);
-    latest.current = queryClient.getQueryData<DjTrack | null>(trackKey) ?? dj;
     const chain = useRef<Promise<unknown>>(Promise.resolve());
     const [pending, setPending] = useState(0);
 
     // Undo walks back through the versions: `cursor` is the version the track was last
     // reverted to by undo, and `top` the newest one redo may walk forward to. Any other
     // write starts a new branch, as in any editor.
-    const [walk, setWalk] = useState<null | { cursor: number; top: number }>(null);
-    useEffect(() => setWalk(null), [subboxId]);
+    // It names its track, because an undo can finish after the user has gone to the next.
+    const [walked, setWalk] = useState<null | { cursor: number; subboxId: string; top: number }>(
+        null,
+    );
+    const walk = walked?.subboxId === subboxId ? walked : null;
 
     const settle = useCallback(
         (track: DjTrack) => {
-            latest.current = track;
             queryClient.setQueryData(trackKey, track);
             queryClient.invalidateQueries({ queryKey: historyKey });
             // The song table's DJ columns (#240), if that's built.
@@ -108,7 +108,10 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
 
     const write = useCallback(
         async (send: (expectedVersion: number) => Promise<DjWriteResult>, edit: DjEdit | null) => {
-            let base = latest.current;
+            // Read when the write's turn comes, and by this track's key: the queue outlives a
+            // change of track, and the last track's version is a conflict on this one. It can
+            // outlive the cache too, once the user has left: then, what they made the edit on.
+            let base = queryClient.getQueryData<DjTrack | null>(trackKey) ?? dj;
             for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
                 const result = await send(base?.version ?? 0);
                 if (!result.conflict) {
@@ -122,11 +125,10 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
                     return null;
                 }
                 base = current;
-                latest.current = current;
             }
             throw new Error(i18n.t('page.djPrep.saveFailed') as string);
         },
-        [settle],
+        [dj, queryClient, settle, trackKey],
     );
 
     /** One edit. Resolves to the track as saved, or null if it wasn't. */
@@ -174,14 +176,14 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
         if (!canUndo) return;
         const top = walk?.top ?? version;
         const target = cursor - 1;
-        if (await revertTo(target)) setWalk({ cursor: target, top });
-    }, [canUndo, cursor, revertTo, version, walk?.top]);
+        if (await revertTo(target)) setWalk({ cursor: target, subboxId, top });
+    }, [canUndo, cursor, revertTo, subboxId, version, walk?.top]);
 
     const redo = useCallback(async () => {
         if (!canRedo || !walk) return;
         const target = cursor + 1;
         if (await revertTo(target)) {
-            setWalk(target >= walk.top ? null : { cursor: target, top: walk.top });
+            setWalk(target >= walk.top ? null : { ...walk, cursor: target });
         }
     }, [canRedo, cursor, revertTo, walk]);
 

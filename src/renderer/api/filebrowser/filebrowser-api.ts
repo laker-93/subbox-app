@@ -234,6 +234,23 @@ export const fbResourceUpload = async (args: {
     });
 };
 
+/** Size in bytes of the file at `resourcePath`. */
+export const fbResourceSize = async (args: {
+    baseUrl: string;
+    resourcePath: string;
+    signal?: AbortSignal;
+    token?: string;
+}): Promise<number> => {
+    const { baseUrl, resourcePath, signal, token } = args;
+    const res = await axiosClient.request<{ size: number }>({
+        headers: token ? { 'X-Auth': token } : {},
+        method: 'GET',
+        signal,
+        url: resourceUrl(baseUrl, resourcePath),
+    });
+    return res.data.size;
+};
+
 /** Whether a file or folder is still at `resourcePath`. */
 export const fbResourceExists = async (args: {
     baseUrl: string;

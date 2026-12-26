@@ -9,14 +9,14 @@ import { PlaylistTree } from '/@/shared/api/pymix/pymix-types';
 
 const hiddenPlaylistIds = async (serverId: string): Promise<Set<string>> => {
     const { queryKey } = playlistTreeQuery(serverId);
-    let tree: null | PlaylistTree | undefined;
-    if (queryClient.getQueryState(queryKey)) {
-        // Whatever the tree query last answered, without waiting on a refetch: a list
-        // shouldn't stall on pymix, and a delete refreshes the tree before the lists.
-        tree = queryClient.getQueryData<null | PlaylistTree>(queryKey);
-    } else {
-        // Nothing asked yet (the first list at startup): ask once, so a hidden playlist
-        // doesn't flash up. No tree, or no answer, hides nothing.
+    // Whatever the tree query last answered, without waiting on a refetch: a list
+    // shouldn't stall on pymix, and a delete refreshes the tree before the lists.
+    let tree = queryClient.getQueryData<null | PlaylistTree>(queryKey);
+    if (tree === undefined && queryClient.getQueryState(queryKey)?.status !== 'error') {
+        // Never answered (the first list at startup): ask once, or wait for the answer the
+        // sidebar has already asked for. Going on without it left playlists from the trash
+        // in the list for as long as it was cached (#411). No tree, or no answer, hides
+        // nothing.
         tree = await queryClient.fetchQuery(playlistTreeQuery(serverId)).catch(() => null);
     }
     return new Set(tree?.hidden_playlist_ids ?? []);

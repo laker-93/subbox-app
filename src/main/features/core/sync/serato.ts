@@ -12,6 +12,7 @@ import { findWhollyStaged, runMapMeta } from '/@/main/features/core/sync/map-met
 import {
     connectionLostError,
     handleKeepingAwake,
+    plainReason,
     runUploadQueue,
 } from '/@/main/features/core/sync/network-retry';
 import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
@@ -85,6 +86,8 @@ export interface SeratoUploadProgress {
     bytesSent?: number;
     bytesTotal?: number;
     currentTrack: string;
+    /** The server can't be reached; the run waits and carries on by itself. */
+    offline?: boolean;
     phase: 'checking' | 'done' | 'error' | 'identifying' | 'mapping-metadata' | 'uploading';
     total: number;
     uploaded: number;
@@ -609,7 +612,13 @@ handleKeepingAwake(
             });
 
             // Step 6: upload, at the same bounded concurrency as the Rekordbox flow.
-            const run = new UploadRun({ flow: 'serato', pymixAuth, pymixUrl });
+            const run = new UploadRun({
+                flow: 'serato',
+                onOffline: () => emitProgress(),
+                probeUrl: filebrowserUrl,
+                pymixAuth,
+                pymixUrl,
+            });
             run.start({
                 bytesTotal: totalUploadBytes,
                 filesSkipped: uploads.length - toSend.length,
@@ -627,6 +636,7 @@ handleKeepingAwake(
                     bytesSent,
                     bytesTotal: totalUploadBytes,
                     currentTrack,
+                    offline: run.offline,
                     phase: 'uploading',
                     total: toSend.length,
                     uploaded: completed,
@@ -677,12 +687,12 @@ handleKeepingAwake(
                 queueResult = await runUploadQueue({
                     concurrency: UPLOAD_CONCURRENCY,
                     items: toSend,
-                    onFailed: (item, reason) => {
+                    onFailed: (item, reason, err) => {
                         activeUploads.delete(item.trackName);
                         completed++;
                         result.skipped++;
                         failedStagingPaths.add(item.stagingPath);
-                        result.failed.push({ reason, trackName: item.trackName });
+                        result.failed.push({ reason: plainReason(err), trackName: item.trackName });
                         run.fileFailed(item.trackName, reason);
                         emitProgress();
                     },

@@ -75,6 +75,11 @@
     --mode-toggle-reserve: 120px;
 }
 
+/* A running upload puts its button beside the toggle (UploadIndicator). */
+.main-content-body-frame[data-mode-toggle='true']:has([data-upload-indicator]) {
+    --mode-toggle-reserve: 260px;
+}
+
 .main-content-body-scroll {
     flex: 1;
     min-height: 0;

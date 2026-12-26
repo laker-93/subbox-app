@@ -194,15 +194,20 @@ export async function uploadFileViaTus(args: {
     const resourcePath = `${filebrowserUrl}/api/tus/uploads/${encodedStagingPath}?override=true`;
 
     const attempt = async () => {
-        const createResp = await fbRequest(fbAuth, {
-            data: null,
-            headers: { 'upload-length': fileSize },
-            method: 'post',
-            // axios has no timeout by default either: the same silent drop would
-            // hang the create as it did a PATCH.
-            timeout: STALL_TIMEOUT_MS,
-            url: resourcePath,
-        });
+        const createResp = await fbRequest(
+            fbAuth,
+            {
+                data: null,
+                headers: { 'upload-length': fileSize },
+                method: 'post',
+                // axios has no timeout by default either: the same silent drop would
+                // hang the create as it did a PATCH.
+                timeout: STALL_TIMEOUT_MS,
+                url: resourcePath,
+            },
+            false,
+            (err) => run?.retried(trackName, `create: ${describeTusError(err)}`),
+        );
         if (createResp.status !== 201) {
             throw new Error(`Failed to create TUS upload for "${trackName}": ${createResp.status}`);
         }

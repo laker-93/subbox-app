@@ -11,7 +11,7 @@ import {
     SyncLoading,
 } from '/@/renderer/features/sync/components/shared';
 import { useDropRun } from '/@/renderer/features/sync/store/drop-upload-store';
-import { gridSummary, useUploadJob } from '/@/renderer/features/sync/store/upload-jobs-store';
+import { useUploadJob } from '/@/renderer/features/sync/store/upload-jobs-store';
 import {
     type RekordboxArtworkState,
     startRekordboxUpload,
@@ -19,6 +19,11 @@ import {
     type UploadRun,
     useUploadRunFor,
 } from '/@/renderer/features/sync/store/upload-run-store';
+import {
+    gridsChecked,
+    gridSummary,
+    hasUploadProblems,
+} from '/@/renderer/features/sync/utils/upload-outcome';
 import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -254,7 +259,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     if (typeof s.found === 'number') {
         lines.push({
             dim: true,
-            text: `${plural(s.found, 'track')} found${job.source === 'rekordbox' ? ' in the XML' : ''}`,
+            text: `${plural(s.found, job.source === 'files' ? 'file' : 'track')} found`,
         });
     }
     if (typeof s.uploaded === 'number')
@@ -273,9 +278,10 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     listed(s.failed, 'couldn’t be uploaded', s.failed_names);
     listed(s.missing, 'not found on this computer', s.missing_names);
     listed(s.untagged, 'uploaded but not tagged, so not added', s.untagged_names);
-    listed(s.dropped, 'in the XML had no usable title', s.dropped_names);
+    // Each name carries its own reason: no title, or (Serato) a file that's gone or unreadable.
+    listed(s.dropped, 'left out', s.dropped_names);
     if (s.skipped > 0) {
-        lines.push({ text: `${plural(s.skipped, 'file')} skipped (not audio)`, warn: true });
+        lines.push({ text: `${plural(s.skipped, 'file')} skipped`, warn: true });
         for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });
     }
     if (s.unreadable?.length) {
@@ -362,6 +368,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     let bytesTotal = upload.bytes_total ?? 0;
     let transferNote: null | string = null;
     let active: string[] = [];
+    const offline = !!(run?.step === 'uploading' ? run.progress?.offline : drop?.offline);
     if (run?.step === 'uploading') {
         uploadState = 'running';
         const p = run.progress;
@@ -431,6 +438,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     // older client, beats left to the server) the row is the grid checks alone.
     const notStarted = upload.state === 'failed' && library.state === 'skipped';
     const hasBeats = beats.state !== 'skipped';
+    const checked = gridsChecked(grids);
     const gridTotal = grids.total || (hasBeats ? beats.total : 0);
     const gridRowState: StageState =
         beats.state === 'failed' || grids.state === 'failed'
@@ -440,7 +448,10 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                   ? 'running'
                   : 'skipped'
               : grids.state === 'done'
-                ? 'done'
+                ? // None could be checked: that is no tick, but the music is in all the same.
+                  grids.failed && !checked
+                    ? 'skipped'
+                    : 'done'
                 : grids.state === 'running' || beats.state === 'running'
                   ? 'running'
                   : 'waiting';
@@ -450,7 +461,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                 ? 'Not started'
                 : 'Not checked'
             : gridTotal
-              ? `${grids.done} of ${gridTotal} checked`
+              ? `${checked} of ${gridTotal} checked`
               : undefined;
     const gridsPhase =
         beats.state === 'running'
@@ -460,10 +471,19 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
               : grids.state === 'done'
                 ? gridSummary(grids)
                 : null;
-    const gridErrors = [beats.error, grids.error].filter((e): e is string => !!e);
+    // Once done, the summary line has the ones that couldn't be checked.
+    const gridErrors = [
+        beats.error,
+        grids.state === 'done' && grids.failed ? null : grids.error,
+    ].filter((e): e is string => !!e);
 
     const finished = job.state === 'done' && uploadState !== 'running';
-    const failedAt = [library.state, upload.state].includes('failed');
+    // Everything is in, and playable; only the grid checks are left. On a big library those
+    // take hours, so the page must not still say "Importing…" over them.
+    const onlyGridsLeft =
+        !finished && library.state === 'done' && ['done', 'skipped'].includes(uploadState);
+    const problems = hasUploadProblems(job);
+    const onlyGridsFailed = finished && !problems && !!grids.failed;
 
     // ── What a failure offers, while this app still has the run that hit it.
     const tracksAreSafe =
@@ -513,12 +533,27 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
             }
             title={
                 finished
-                    ? job.problems || failedAt
+                    ? problems
                         ? 'Done, with problems'
-                        : 'Done'
-                    : 'Importing…'
+                        : onlyGridsFailed
+                          ? 'Added to your library'
+                          : 'Done'
+                    : onlyGridsLeft
+                      ? 'Added to your library'
+                      : 'Importing…'
             }
         >
+            {onlyGridsLeft && (
+                <Text data-testid="upload-only-grids-left" size="sm">
+                    Your tracks are ready to play. Sub-box is still checking their beat grids.
+                </Text>
+            )}
+            {onlyGridsFailed && (
+                <Text data-testid="upload-only-grids-failed" size="sm">
+                    Your tracks are ready to play. Sub-box couldn’t check{' '}
+                    {checked ? 'some of their beat grids' : 'their beat grids'}.
+                </Text>
+            )}
             <Paper data-testid="upload-job" p="md" withBorder>
                 <Stack gap="md">
                     <StageRow
@@ -528,6 +563,12 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         state={uploadState}
                         testId="upload"
                     >
+                        {offline && (
+                            <Text c="yellow" data-testid="upload-offline" size="xs">
+                                Can’t reach Sub-box. Check your internet connection. The upload
+                                carries on by itself when it’s back.
+                            </Text>
+                        )}
                         {transferNote && (
                             <Text c="dimmed" size="xs">
                                 {transferNote}
@@ -573,7 +614,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         bar={
                             gridTotal
                                 ? {
-                                      done: grids.done,
+                                      done: checked,
                                       total: gridTotal,
                                       under: hasBeats ? beats.done : undefined,
                                   }
@@ -598,7 +639,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                                 {e}
                             </Text>
                         ))}
-                        {(grids.done > 0 || grids.state === 'done') &&
+                        {(checked > 0 || (grids.state === 'done' && !grids.failed)) &&
                             grids.state !== 'skipped' && (
                                 <Group>
                                     <Button
