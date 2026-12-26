@@ -260,6 +260,7 @@
         "saveQueueFailed": "failed to save queue",
         "serverLockSingleServer": "only one server is allowed when server is locked",
         "serverNotSelectedError": "no server selected",
+        "listChanged": "The list was reloaded while its tracks were being selected. Select them again.",
         "selectionIncomplete": "the rest of the list could not be selected",
         "serverRequired": "server required",
         "sessionExpiredError": "your session has expired",

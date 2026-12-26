@@ -8,6 +8,7 @@ import {
 import throttle from 'lodash/throttle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import i18n from '/@/i18n/i18n';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import {
     missingBlocks,
@@ -96,6 +97,8 @@ export const useItemListInfiniteLoader = ({
     const refetchPromiseRef = useRef<null | Promise<void>>(null);
     const previousDataQueryKeyRef = useRef<string>('');
     const isRefetchingRef = useRef<boolean>(false);
+    // Counts the times the rows were thrown away to be read again (a delete, an upload, Refresh).
+    const resetsRef = useRef(0);
 
     const { data: totalItemCount } = useSuspenseQuery<number, any, number, any>(listCountQuery);
 
@@ -325,6 +328,7 @@ export const useItemListInfiniteLoader = ({
                     };
                 });
                 lastFetchedPageRef.current = -1;
+                resetsRef.current += 1;
             }
 
             // Add a delay to make the refresh visually clear
@@ -448,6 +452,7 @@ export const useItemListInfiniteLoader = ({
     const loadRange = useCallback(
         async (startIndex: number, stopIndex: number): Promise<unknown[]> => {
             const queryAtStart = previousDataQueryKeyRef.current;
+            const resetsAtStart = resetsRef.current;
             const loadedMap = () =>
                 queryClient.getQueryData<InfiniteLoaderCacheData>(dataQueryKey)?.dataMap;
 
@@ -469,6 +474,10 @@ export const useItemListInfiniteLoader = ({
                 await Promise.all(missing.slice(i, i + RANGE_CONCURRENCY).map(fetchBlock));
                 // Filtered or sorted meanwhile: these are the rows of another list.
                 if (previousDataQueryKeyRef.current !== queryAtStart) return [];
+                // Reloaded meanwhile: rows have moved, so these don't belong at these indexes.
+                if (resetsRef.current !== resetsAtStart) {
+                    throw new Error(i18n.t('error.listChanged') as string);
+                }
             }
 
             if (fetched.size > 0) {
