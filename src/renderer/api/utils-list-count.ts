@@ -51,9 +51,16 @@ export const getOptimizedListCount = async <
     } as unknown as TListQuery;
 
     const pageQueryKey = listQueryKeyFn(serverId, pageQuery);
-    const cachedPage = client.getQueryData(pageQueryKey);
+    const cached = client.getQueryState(pageQueryKey);
+    const cachedPage = cached?.data;
 
-    if (cachedPage && typeof cachedPage === 'object' && 'totalRecordCount' in cachedPage) {
+    // An invalidated page still has the count from before a delete or an upload.
+    if (
+        !cached?.isInvalidated &&
+        cachedPage &&
+        typeof cachedPage === 'object' &&
+        'totalRecordCount' in cachedPage
+    ) {
         return (cachedPage as TResponse).totalRecordCount ?? 0;
     }
 
