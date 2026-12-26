@@ -582,8 +582,9 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                                 {transferNote}
                             </Text>
                         )}
-                        {active.slice(0, 3).map((name) => (
-                            <Text c="dimmed" key={name} size="xs" truncate>
+                        {/* By place: two tracks being sent can have one name (#297). */}
+                        {active.slice(0, 3).map((name, i) => (
+                            <Text c="dimmed" key={i} size="xs" truncate>
                                 {name}
                             </Text>
                         ))}

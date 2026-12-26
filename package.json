@@ -53,6 +53,7 @@
         "ui:snapshot": "node scripts/ui-snapshot.mjs",
         "check:rekordbox-library": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/tsx/dist/cli.mjs scripts/check-rekordbox-library.ts",
         "rekordbox-db-parity": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/tsx/dist/cli.mjs scripts/rekordbox-db-parity.ts",
+        "check:rekordbox-files": "tsx scripts/check-rekordbox-files.ts",
         "check:rekordbox-paths": "tsx scripts/check-rekordbox-path-resolution.ts",
         "check:rekordbox-playlist-names": "tsx scripts/check-rekordbox-playlist-names.ts",
         "check:export-zip-extraction": "tsx scripts/check-export-zip-extraction.ts",
