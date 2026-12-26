@@ -1,5 +1,5 @@
 import isElectron from 'is-electron';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // The Subbox app icon — the same artwork electron-builder ships as the desktop
@@ -13,6 +13,7 @@ import {
     type GuideLinkCopy,
     iconName,
     type ShowcaseImage,
+    VIDEO_EMBED_URL,
 } from './landing-content';
 import styles from './landing-page.module.css';
 
@@ -25,6 +26,8 @@ import styles from './landing-page.module.css';
 //   About tab), taken from the web player as `demo`.
 // - `sync`: the Rekordbox guide's preview step (`public/setup/img/rb-preview.png`),
 //   cropped above the guide's click outline.
+// - `overview-video`: the overview video's YouTube thumbnail.
+import videoPoster from '/@/renderer/assets/landing/overview-video.webp';
 import prepCuesShot from '/@/renderer/assets/landing/prep-cues.webp';
 import prepLoopShot from '/@/renderer/assets/landing/prep-loop.webp';
 import prepShot from '/@/renderer/assets/landing/prep.webp';
@@ -83,6 +86,7 @@ export const LandingPage = (props: LandingPageProps) => {
                     <TopBar {...props} />
                     <WebHero {...props} />
                     <WorksWith />
+                    <OverviewVideo />
                     <HowItWorks />
                     <Showcases />
                     <MoreFeatures />
@@ -362,6 +366,46 @@ const WorksWith = () => (
         </ul>
     </section>
 );
+
+// The player is only added once play is pressed: until then the page sends nothing to
+// YouTube (the privacy page says we load no third-party tracking), and it stays light.
+const OverviewVideo = () => {
+    const [playing, setPlaying] = useState(false);
+    const c = COPY.video;
+
+    return (
+        <section aria-label={c.title} className={styles.section}>
+            <div className={styles.video}>
+                {playing ? (
+                    <iframe
+                        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                        allowFullScreen
+                        className={styles['video-frame']}
+                        // The play button had the focus and is gone; keep keyboard users here.
+                        ref={(frame) => frame?.focus()}
+                        // YouTube refuses to play an embed that sends no referrer.
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        src={VIDEO_EMBED_URL}
+                        title={c.title}
+                    />
+                ) : (
+                    <button
+                        aria-label={c.play}
+                        className={styles['video-play']}
+                        onClick={() => setPlaying(true)}
+                        type="button"
+                    >
+                        <img alt="" height={720} src={videoPoster} width={1280} />
+                        <span className={styles['video-badge']}>
+                            <Icon fill="inherit" icon="mediaPlay" size="lg" />
+                            {c.play}
+                        </span>
+                    </button>
+                )}
+            </div>
+        </section>
+    );
+};
 
 const HowItWorks = () => {
     const c = COPY.howItWorks;

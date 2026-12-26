@@ -24,6 +24,10 @@
         "label": "Works with",
         "items": ["Rekordbox", "Serato", "Mac", "Windows", "Web browser", "iPhone & Android"]
     },
+    "video": {
+        "title": "sub-box overview video",
+        "play": "Watch the overview"
+    },
     "howItWorks": {
         "eyebrow": "How it works",
         "lede": "sub-box syncs your DJ library giving you a copy you can reach from anywhere.",
