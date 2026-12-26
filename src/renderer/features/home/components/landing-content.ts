@@ -19,7 +19,9 @@ import rawCopy from './landing-copy.json';
 // are only reachable on the web build, which is the only build that shows these
 // sections. Explicit filenames: a bare `/setup/` falls through to the SPA.
 export const GUIDE_URLS = {
+    aiAssistant: '/setup/ai-assistant.html',
     artwork: '/setup/artwork.html',
+    autoCues: '/setup/auto-cues.html',
     featureGuides: '/guides.html',
     gettingStarted: '/setup.html',
     gridFixes: '/setup/grid-fixes.html',
