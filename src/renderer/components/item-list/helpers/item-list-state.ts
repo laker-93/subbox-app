@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { itemListSelectors } from '/@/renderer/components/item-list/helpers/item-list-reducer-utils';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
+import { SongsDeletedEventPayload } from '/@/renderer/events/events';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 const sortByDataOrder = <T>(
@@ -86,6 +88,8 @@ export interface ItemListStateActions {
     getExpanded: () => unknown[];
     getExpandedIds: () => string[];
     getExpandedItemsCached: () => unknown[];
+    /** Every row between two rows, fetched if the list has not loaded them yet. */
+    getRange: (fromRowId: string, toRowId: string) => Promise<unknown[]> | unknown[];
     getSelected: () => unknown[];
     getSelectedIds: () => string[];
     getVersion: () => number;
@@ -97,7 +101,7 @@ export interface ItemListStateActions {
     isExpanded: (rowId: string) => boolean;
     isSelected: (rowId: string) => boolean;
     isSomeSelected: () => boolean;
-    selectAll: () => void;
+    selectAll: () => Promise<void>;
     setDragging: (items: ItemListStateItemWithRequiredProperties[]) => void;
     setExpanded: (items: ItemListStateItemWithRequiredProperties[]) => void;
     setSelected: (items: ItemListStateItemWithRequiredProperties[]) => void;
@@ -387,10 +391,22 @@ export const useItemDraggingState = (
     );
 };
 
+/** A list that loads as it is scrolled: how many rows it stands for, and how to get them. */
+export interface PartlyLoadedList {
+    getItemIndex?: (rowId: string) => number | undefined;
+    itemCount?: number;
+    loadRange?: (startIndex: number, stopIndex: number) => Promise<unknown[]>;
+}
+
 export const useItemListState = (
     getDataFn?: () => unknown[],
     extractRowId?: (item: unknown) => string | undefined,
+    partlyLoaded?: PartlyLoadedList,
 ): ItemListStateActions => {
+    // A ref, so a scroll that loads a page doesn't make a new set of actions.
+    const partlyLoadedRef = useRef(partlyLoaded);
+    partlyLoadedRef.current = partlyLoaded;
+
     // Create store instance (stable across rerenders)
     const storeRef = useRef<ItemListStateStore | null>(null);
     if (!storeRef.current) {
@@ -592,13 +608,62 @@ export const useItemListState = (
         [getDataFn, extractRowId],
     );
 
-    const selectAll = useCallback(() => {
-        const data = getDataFn ? getDataFn() : [];
-        const items = data
-            .filter((d) => d && typeof d === 'object')
-            .map((d) => d as ItemListStateItemWithRequiredProperties);
-        store.dispatch({ extractRowId: extractRowIdFn, payload: items, type: 'SET_SELECTED' });
-    }, [extractRowIdFn, getDataFn, store]);
+    const getRange = useCallback(
+        (fromRowId: string, toRowId: string) => {
+            const { getItemIndex, loadRange } = partlyLoadedRef.current ?? {};
+            const from = getItemIndex?.(fromRowId);
+            const to = getItemIndex?.(toRowId);
+            if (loadRange && from !== undefined && to !== undefined) {
+                return loadRange(Math.min(from, to), Math.max(from, to));
+            }
+
+            const a = findItemIndex(fromRowId);
+            const b = findItemIndex(toRowId);
+            if (a === -1 || b === -1) return [];
+            const rows = (getDataFn ? getDataFn() : []).filter((d) => d && typeof d === 'object');
+            return rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+        },
+        [findItemIndex, getDataFn],
+    );
+
+    const selectAll = useCallback(async () => {
+        const select = (rows: unknown[]) =>
+            store.dispatch({
+                extractRowId: extractRowIdFn,
+                payload: rows.filter(
+                    (d): d is ItemListStateItemWithRequiredProperties =>
+                        !!d && typeof d === 'object',
+                ),
+                type: 'SET_SELECTED',
+            });
+
+        const loaded = getDataFn ? getDataFn() : [];
+        select(loaded);
+
+        const { itemCount = 0, loadRange } = partlyLoadedRef.current ?? {};
+        if (!loadRange || loaded.length >= itemCount) return;
+
+        // The rest arrives after a moment. Drop it if the selection was changed meanwhile.
+        const selected = getCurrentState().selected;
+        const rows = await loadRange(0, itemCount - 1);
+        if (rows.length > 0 && getCurrentState().selected === selected) select(rows);
+    }, [extractRowIdFn, getCurrentState, getDataFn, store]);
+
+    // A deleted track leaves the list, and must not stay behind in what is selected.
+    useEffect(() => {
+        const handleDeleted = ({ id }: SongsDeletedEventPayload) => {
+            const deleted = new Set(id);
+            const rows = Array.from(
+                getCurrentState().selectedItems.values(),
+            ) as ItemListStateItemWithRequiredProperties[];
+            const left = rows.filter((row) => !deleted.has(row.id));
+            if (left.length < rows.length) setSelected(left);
+        };
+        eventEmitter.on('SONGS_DELETED', handleDeleted);
+        return () => {
+            eventEmitter.off('SONGS_DELETED', handleDeleted);
+        };
+    }, [getCurrentState, setSelected]);
 
     const deselectAll = useCallback(() => {
         store.dispatch({ type: 'CLEAR_SELECTED' });
@@ -607,7 +672,9 @@ export const useItemListState = (
     const isAllSelected = useCallback(() => {
         const state = getCurrentState();
         const data = getDataFn ? getDataFn() : [];
-        return state.selected.size === data.filter((d) => d && typeof d === 'object').length;
+        const loaded = data.filter((d) => d && typeof d === 'object').length;
+        const { itemCount = 0, loadRange } = partlyLoadedRef.current ?? {};
+        return state.selected.size === (loadRange ? Math.max(loaded, itemCount) : loaded);
     }, [getCurrentState, getDataFn]);
 
     const isSomeSelected = useCallback(() => {
@@ -634,6 +701,7 @@ export const useItemListState = (
             getExpanded,
             getExpandedIds,
             getExpandedItemsCached,
+            getRange,
             getSelected,
             getSelectedIds,
             getVersion,
@@ -674,6 +742,7 @@ export const useItemListState = (
         getExpanded,
         getExpandedIds,
         getExpandedItemsCached,
+        getRange,
         getSelected,
         getSelectedIds,
         getVersion,

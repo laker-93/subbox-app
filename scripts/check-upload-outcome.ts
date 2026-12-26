@@ -4,6 +4,7 @@ import {
     gridsChecked,
     gridSummary,
     hasUploadProblems,
+    nothingAdded,
 } from '../src/renderer/features/sync/utils/upload-outcome';
 
 // What a finished upload says about itself. Three tracks whose grids all failed used to read
@@ -44,5 +45,16 @@ const short = { done: 2, error: '1 not added', state: 'done', total: 3 };
 assert.equal(hasUploadProblems(job({ library: short })), true);
 assert.equal(hasUploadProblems(job({ upload: { done: 0, state: 'failed', total: 3 } })), true);
 assert.equal(hasUploadProblems(job({}, false)), false);
+
+// Over quota, or every file gone: "Done, with problems" is no title for either.
+const refused = { done: 0, state: 'failed', total: 6 };
+const none = { done: 0, state: 'skipped', total: 0 };
+assert.equal(nothingAdded(job({ library: none, upload: refused })), true);
+assert.equal(nothingAdded(job({ library: refused })), true);
+assert.equal(nothingAdded(job({ library: { ...refused, done: 6 } })), false);
+assert.equal(nothingAdded(job({ library: short })), false);
+assert.equal(nothingAdded({ ...job({ library: refused }), summary: { already: 6 } }), false);
+// Playlists only, and it failed part way: some may be there.
+assert.equal(nothingAdded(job({ library: refused, upload: none })), false);
 
 console.log('check-upload-outcome: ok');

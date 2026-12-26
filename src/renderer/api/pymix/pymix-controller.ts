@@ -49,6 +49,7 @@ type DeleteSongArgs = {
 
 type DownloadFileArgs = {
     filename: string;
+    onProgress?: (bytesDone: number, bytesTotal: number | undefined) => void;
     responseType?: 'arraybuffer' | 'blob' | 'document' | 'json' | 'stream' | 'text';
 };
 
@@ -496,8 +497,14 @@ export const PymixController = {
     },
 
     downloadFile: async (args: DownloadFileArgs & PymixClientArgs) => {
-        const { baseUrl, filename, responseType, signal, token } = args;
-        const res = await pymixApiClient({ baseUrl, responseType, signal, token }).download({
+        const { baseUrl, filename, onProgress, responseType, signal, token } = args;
+        const res = await pymixApiClient({
+            baseUrl,
+            onDownloadProgress: onProgress && ((e) => onProgress(e.loaded, e.total)),
+            responseType,
+            signal,
+            token,
+        }).download({
             params: { filename },
             // Unique per call: /sync/download/music.zip is the same url for every user
             // and every export, so a CDN in front of pymix can answer with a stale — or

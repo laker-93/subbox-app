@@ -1,11 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import i18n from '/@/i18n/i18n';
 import { DjWriteResult, PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { urlConfig } from '/@/renderer/config/url-config';
 import { touchesSameField } from '/@/renderer/features/dj/utils/dj-edit';
+import {
+    afterEdit,
+    afterStep,
+    type EditTimeline,
+    openTimeline,
+} from '/@/renderer/features/dj/utils/edit-timeline';
 import { useCurrentServerId } from '/@/renderer/store';
 import { DjPatch, DjTrack } from '/@/shared/api/pymix/pymix-types';
 import { closeAllModals, ConfirmModal, openModal } from '/@/shared/components/modal/modal';
@@ -27,6 +33,14 @@ import { toast } from '/@/shared/components/toast/toast';
 export type DjEdit = Omit<DjPatch, 'expected_version'>;
 
 const MAX_RETRIES = 3;
+
+interface KeptTimeline {
+    line: EditTimeline;
+    subboxId: string;
+}
+
+const lineOf = (kept: KeptTimeline | null, subboxId: string, version: number) =>
+    kept?.subboxId === subboxId && kept.line.head === version ? kept.line : openTimeline(version);
 
 const askKeepMine = () =>
     new Promise<boolean>((resolve) => {
@@ -80,14 +94,11 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
     const chain = useRef<Promise<unknown>>(Promise.resolve());
     const [pending, setPending] = useState(0);
 
-    // Undo walks back through the versions: `cursor` is the version the track was last
-    // reverted to by undo, and `top` the newest one redo may walk forward to. Any other
-    // write starts a new branch, as in any editor.
-    // It names its track, because an undo can finish after the user has gone to the next.
-    const [walked, setWalk] = useState<null | { cursor: number; subboxId: string; top: number }>(
-        null,
-    );
-    const walk = walked?.subboxId === subboxId ? walked : null;
+    // What undo and redo step through. It names its track, because a write can finish after
+    // the user has gone to the next, and starts again when the track changed elsewhere.
+    const version = dj?.version ?? 0;
+    const [kept, setKept] = useState<KeptTimeline | null>(null);
+    const line = useMemo(() => lineOf(kept, subboxId, version), [kept, subboxId, version]);
 
     const settle = useCallback(
         (track: DjTrack) => {
@@ -107,7 +118,11 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
     }, []);
 
     const write = useCallback(
-        async (send: (expectedVersion: number) => Promise<DjWriteResult>, edit: DjEdit | null) => {
+        async (
+            send: (expectedVersion: number) => Promise<DjWriteResult>,
+            edit: DjEdit | null,
+            move: (line: EditTimeline, version: number) => EditTimeline = afterEdit,
+        ) => {
             // Read when the write's turn comes, and by this track's key: the queue outlives a
             // change of track, and the last track's version is a conflict on this one. It can
             // outlive the cache too, once the user has left: then, what they made the edit on.
@@ -115,6 +130,11 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
             for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
                 const result = await send(base?.version ?? 0);
                 if (!result.conflict) {
+                    const before = base?.version ?? 0;
+                    setKept((k) => ({
+                        line: move(lineOf(k, subboxId, before), result.track.version),
+                        subboxId,
+                    }));
                     settle(result.track);
                     return result.track;
                 }
@@ -128,14 +148,13 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
             }
             throw new Error(i18n.t('page.djPrep.saveFailed') as string);
         },
-        [dj, queryClient, settle, trackKey],
+        [dj, queryClient, settle, subboxId, trackKey],
     );
 
     /** One edit. Resolves to the track as saved, or null if it wasn't. */
     const apply = useCallback(
-        (edit: DjEdit) => {
-            setWalk(null);
-            return run(() =>
+        (edit: DjEdit) =>
+            run(() =>
                 write(
                     (expectedVersion) =>
                         PymixController.patchTrackDj({
@@ -145,13 +164,12 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
                         }),
                     edit,
                 ),
-            ).catch(report);
-        },
+            ).catch(report),
         [run, subboxId, write],
     );
 
     const revertTo = useCallback(
-        (toVersion: number) =>
+        (toVersion: number, move?: (line: EditTimeline, version: number) => EditTimeline) =>
             run(() =>
                 write(
                     (expectedVersion) =>
@@ -162,39 +180,28 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
                             toVersion,
                         }),
                     null,
+                    move,
                 ),
             ).catch(report),
         [run, subboxId, write],
     );
 
-    const version = dj?.version ?? 0;
-    const cursor = walk?.cursor ?? version;
-    const canUndo = cursor > 1 && pending === 0;
-    const canRedo = Boolean(walk) && cursor < (walk?.top ?? 0) && pending === 0;
+    const canUndo = line.at > 0 && pending === 0;
+    const canRedo = line.at < line.versions.length - 1 && pending === 0;
 
+    const step = useCallback(
+        (by: -1 | 1) => revertTo(line.versions[line.at + by], (l, v) => afterStep(l, by, v)),
+        [line, revertTo],
+    );
     const undo = useCallback(async () => {
-        if (!canUndo) return;
-        const top = walk?.top ?? version;
-        const target = cursor - 1;
-        if (await revertTo(target)) setWalk({ cursor: target, subboxId, top });
-    }, [canUndo, cursor, revertTo, subboxId, version, walk?.top]);
-
+        if (canUndo) await step(-1);
+    }, [canUndo, step]);
     const redo = useCallback(async () => {
-        if (!canRedo || !walk) return;
-        const target = cursor + 1;
-        if (await revertTo(target)) {
-            setWalk(target >= walk.top ? null : { ...walk, cursor: target });
-        }
-    }, [canRedo, cursor, revertTo, walk]);
+        if (canRedo) await step(1);
+    }, [canRedo, step]);
 
     /** Revert from the history panel: a write of its own, not a step of undo. */
-    const revert = useCallback(
-        async (toVersion: number) => {
-            setWalk(null);
-            return revertTo(toVersion);
-        },
-        [revertTo],
-    );
+    const revert = useCallback((toVersion: number) => revertTo(toVersion), [revertTo]);
 
     return { apply, canRedo, canUndo, history, pending: pending > 0, redo, revert, undo };
 };

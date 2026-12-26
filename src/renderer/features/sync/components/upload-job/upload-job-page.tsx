@@ -23,6 +23,7 @@ import {
     gridsChecked,
     gridSummary,
     hasUploadProblems,
+    nothingAdded,
 } from '/@/renderer/features/sync/utils/upload-outcome';
 import { invalidateTrackLists } from '/@/renderer/features/trash/api/track-trash';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -254,7 +255,7 @@ const UploadError = ({ kind, text }: { kind?: null | string; text?: null | strin
 
 const SummaryLines = ({ job }: { job: UploadJob }) => {
     const s = (job.summary ?? {}) as Record<string, any>;
-    const lines: Array<{ dim?: boolean; text: string; warn?: boolean }> = [];
+    const lines: Array<{ dim?: boolean; name?: boolean; text: string; warn?: boolean }> = [];
     const libraryDone = job.stages.library.done;
     if (typeof s.found === 'number') {
         lines.push({
@@ -271,9 +272,9 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     const listed = (n: number, label: string, names?: string[]) => {
         if (!n) return;
         lines.push({ text: `${plural(n, 'track')} ${label}`, warn: true });
-        for (const name of names ?? []) lines.push({ dim: true, text: name });
+        for (const name of names ?? []) lines.push({ dim: true, name: true, text: name });
         if (names && n > names.length)
-            lines.push({ dim: true, text: `…and ${n - names.length} more` });
+            lines.push({ dim: true, name: true, text: `…and ${n - names.length} more` });
     };
     listed(s.failed, 'couldn’t be uploaded', s.failed_names);
     listed(s.missing, 'not found on this computer', s.missing_names);
@@ -282,7 +283,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
     listed(s.dropped, 'left out', s.dropped_names);
     if (s.skipped > 0) {
         lines.push({ text: `${plural(s.skipped, 'file')} skipped`, warn: true });
-        for (const name of s.skipped_names ?? []) lines.push({ dim: true, text: name });
+        for (const name of s.skipped_names ?? []) lines.push({ dim: true, name: true, text: name });
     }
     if (s.unreadable?.length) {
         lines.push({ text: `${plural(s.unreadable.length, 'file')} couldn’t be read`, warn: true });
@@ -294,7 +295,7 @@ const SummaryLines = ({ job }: { job: UploadJob }) => {
                 <Text
                     c={l.warn ? 'yellow' : l.dim ? 'dimmed' : undefined}
                     key={`${i}-${l.text}`}
-                    size={l.dim && i > 0 && lines[i - 1].warn ? 'xs' : 'sm'}
+                    size={l.name ? 'xs' : 'sm'}
                 >
                     {l.text}
                 </Text>
@@ -431,7 +432,23 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
               : null;
     // Behind another user's import (pymix imports.concurrency). An older pymix never says so.
     const libQueued = library.state === 'waiting' && (library.queued || libJob?.phase === 'queued');
-    const libNote = libQueued ? queuedImportText(library.queue_position) : libPhase;
+    // Tracks are only counted in once the whole audio pass is over, so for a large library
+    // the row read "0 of 9500" for minutes. The import's own count shows each pass moving.
+    const prog = run?.step === 'importing' ? run.importProgress : null;
+    const passCount =
+        prog && prog.phase === libJob?.phase
+            ? prog.phase === 'importing_audio'
+                ? ofN(
+                      Math.max(0, Math.min(prog.n_tracks_processed, prog.n_tracks_to_process)),
+                      prog.n_tracks_to_process,
+                  )
+                : ofN(prog.phase_n_processed ?? 0, prog.phase_n_total ?? 0)
+            : undefined;
+    const libNote = libQueued
+        ? queuedImportText(library.queue_position)
+        : libPhase && passCount
+          ? `${libPhase}: ${passCount}`
+          : libPhase;
 
     // ── Beat grids: one row for finding beats and checking grids. The bar's lighter fill is
     // beats found, the solid fill grids checked. With no beats from this app (web player, an
@@ -534,7 +551,9 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
             title={
                 finished
                     ? problems
-                        ? 'Done, with problems'
+                        ? nothingAdded(job)
+                            ? 'Nothing was added'
+                            : 'Done, with problems'
                         : onlyGridsFailed
                           ? 'Added to your library'
                           : 'Done'
@@ -560,7 +579,12 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                         bar={uploadTotal ? { done: uploadDone, total: uploadTotal } : undefined}
                         count={uploadCount}
                         name="Upload"
-                        state={uploadState}
+                        // No tick for sending none of them: they were all left out.
+                        state={
+                            uploadState === 'done' && uploadTotal > 0 && !uploadDone
+                                ? 'skipped'
+                                : uploadState
+                        }
                         testId="upload"
                     >
                         {offline && (
@@ -574,8 +598,9 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                                 {transferNote}
                             </Text>
                         )}
-                        {active.slice(0, 3).map((name) => (
-                            <Text c="dimmed" key={name} size="xs" truncate>
+                        {/* By place: two tracks being sent can have one name (#297). */}
+                        {active.slice(0, 3).map((name, i) => (
+                            <Text c="dimmed" key={i} size="xs" truncate>
                                 {name}
                             </Text>
                         ))}
@@ -593,7 +618,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
                             library.total ? { done: library.done, total: library.total } : undefined
                         }
                         count={library.state === 'skipped' ? 'Not started' : libCount}
-                        error={library.error}
+                        error={library.error && sentence(library.error)}
                         name="Add to library"
                         state={library.state}
                         testId="library"

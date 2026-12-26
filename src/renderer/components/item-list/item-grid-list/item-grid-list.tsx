@@ -39,6 +39,7 @@ import {
     useItemListState,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
+import { SelectionDialog } from '/@/renderer/components/item-list/selection-dialog';
 import { ItemControls, ItemListHandle } from '/@/renderer/components/item-list/types';
 import { animationProps } from '/@/shared/components/animations/animation-props';
 import { useElementSize } from '/@/shared/hooks/use-element-size';
@@ -351,6 +352,8 @@ export interface ItemGridListProps {
     itemCount?: number;
     itemsPerRow?: number;
     itemType: LibraryItem;
+    /** For a list that loads as it is scrolled: lets a selection cover the rest of it. */
+    loadRange?: (startIndex: number, stopIndex: number) => Promise<unknown[]>;
     onRangeChanged?: (range: { startIndex: number; stopIndex: number }) => void;
     onScroll?: (offset: number, direction: 'down' | 'up') => void;
     onScrollEnd?: (offset: number, direction: 'down' | 'up') => void;
@@ -369,6 +372,7 @@ const BaseItemGridList = ({
     enableExpansion = false,
     enableMultiSelect = false,
     enableSelection = true,
+    enableSelectionDialog = true,
     gap = 'sm',
     getItem,
     getItemIndex,
@@ -377,6 +381,7 @@ const BaseItemGridList = ({
     itemCount,
     itemsPerRow,
     itemType,
+    loadRange,
     onRangeChanged,
     onScroll,
     onScrollEnd,
@@ -407,7 +412,11 @@ const BaseItemGridList = ({
 
     const extractRowId = useMemo(() => createExtractRowId(getRowId), [getRowId]);
 
-    const internalState = useItemListState(getDataFn, extractRowId);
+    const internalState = useItemListState(getDataFn, extractRowId, {
+        getItemIndex,
+        itemCount: resolvedItemCount,
+        loadRange,
+    });
 
     const [initialize, osInstance] = useOverlayScrollbars({
         defer: false,
@@ -826,6 +835,9 @@ const BaseItemGridList = ({
                     />
                 )}
             </AutoSizer>
+            {enableSelectionDialog && loadRange && (
+                <SelectionDialog internalState={internalState} />
+            )}
         </motion.div>
     );
 };

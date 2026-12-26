@@ -138,20 +138,6 @@ const AddToPlaylistContextModal = (props: any) => (
     </Suspense>
 );
 
-const LazySaveAndReplaceContextModal = lazy(() =>
-    import('/@/renderer/features/playlists/components/save-and-replace-context-modal').then(
-        (module) => ({
-            default: module.SaveAndReplaceContextModal,
-        }),
-    ),
-);
-
-const SaveAndReplaceContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazySaveAndReplaceContextModal {...props} />
-    </Suspense>
-);
-
 const LazyUpdatePlaylistContextModal = lazy(() =>
     import('/@/renderer/features/playlists/components/update-playlist-form').then((module) => ({
         default: module.UpdatePlaylistContextModal,
@@ -210,7 +196,6 @@ export const AppRouter = () => {
                     addToPlaylist: AddToPlaylistContextModal,
                     base: BaseContextModal,
                     lyricsSettings: LyricsSettingsContextModal,
-                    saveAndReplace: SaveAndReplaceContextModal,
                     settings: SettingsContextModal,
                     shareItem: ShareItemContextModal,
                     shuffleAll: ShuffleAllContextModal,

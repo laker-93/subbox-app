@@ -32,3 +32,14 @@ export const gridSummary = (grids: Grids): string => {
 export const hasUploadProblems = ({ problems, stages }: UploadJob): boolean =>
     [stages.library, stages.upload].some((stage) => stage.state === 'failed') ||
     (!!problems && [stages.library, stages.upload].some((stage) => !!stage.error));
+
+/**
+ * Whether an upload with problems left the library as it was: refused, or every track left out.
+ * Tracks that were there already don't count as added, but then it wasn't for nothing. An import
+ * of playlists alone (no upload) may have made some before it failed, so it isn't said there.
+ */
+export const nothingAdded = ({ stages, summary }: UploadJob): boolean =>
+    [stages.library, stages.upload].some((stage) => stage.state === 'failed') &&
+    !(stages.upload.state === 'skipped' && stages.library.state === 'failed') &&
+    !stages.library.done &&
+    !Number((summary as null | Record<string, unknown> | undefined)?.already);

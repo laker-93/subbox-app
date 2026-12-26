@@ -224,7 +224,8 @@ axiosClient.defaults.paramsSerializer = (params) => {
 const parsePath = (fullPath: string) => {
     const [path, params] = fullPath.split('?');
 
-    const parsedParams = qs.parse(params);
+    // Subbox: qs stops at 1,000 values by default, and drops the rest without a word.
+    const parsedParams = qs.parse(params, { arrayLimit: 99999, parameterLimit: 99999 });
 
     // Convert indexed object to array
     const newParams: Record<string, any> = {};

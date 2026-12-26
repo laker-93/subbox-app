@@ -1,5 +1,12 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosResponse, isAxiosError, Method, ResponseType } from 'axios';
+import axios, {
+    AxiosError,
+    AxiosProgressEvent,
+    AxiosResponse,
+    isAxiosError,
+    Method,
+    ResponseType,
+} from 'axios';
 import qs from 'qs';
 import { z } from 'zod';
 
@@ -999,11 +1006,12 @@ export const pymixPost = async (path: string, body: unknown, timeout = 60_000) =
 
 export const pymixApiClient = (args: {
     baseUrl: string;
+    onDownloadProgress?: (event: AxiosProgressEvent) => void;
     responseType?: ResponseType;
     signal?: AbortSignal;
     token?: string;
 }) => {
-    const { baseUrl, responseType, signal, token } = args;
+    const { baseUrl, onDownloadProgress, responseType, signal, token } = args;
 
     return initClient(contract, {
         api: async ({ body, headers, method, path }) => {
@@ -1027,6 +1035,7 @@ export const pymixApiClient = (args: {
                         ...(token && { Authorization: `Bearer ${token}` }),
                     },
                     method: method as Method,
+                    onDownloadProgress,
                     params,
                     responseType: responseType || 'json',
                     signal,

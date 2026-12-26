@@ -67,7 +67,8 @@ export const SelectionDialog = ({ internalState }: { internalState: ItemListStat
         });
     };
 
-    const isOpen = selectedCount > 0;
+    // One row is plain to see; a count is for what may be off the screen.
+    const isOpen = selectedCount > 1;
 
     return (
         <AnimatePresence initial={false} mode="sync">

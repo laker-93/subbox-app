@@ -5,6 +5,7 @@ import {
     ItemListStateActions,
     ItemListStateItemWithRequiredProperties,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { showSelectionError } from '/@/renderer/components/item-list/helpers/selection-error';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { useDjMode } from '/@/renderer/features/dj/hooks/use-dj-mode';
 import { useOpenPrep } from '/@/renderer/features/dj/hooks/use-open-prep';
@@ -59,7 +60,7 @@ export const useListHotkeys = ({
                     if (internalState.isAllSelected()) {
                         internalState.deselectAll();
                     } else {
-                        internalState.selectAll();
+                        internalState.selectAll().catch(showSelectionError);
                     }
                 }
             },
