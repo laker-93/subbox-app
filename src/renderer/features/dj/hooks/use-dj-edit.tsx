@@ -109,8 +109,9 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
     const write = useCallback(
         async (send: (expectedVersion: number) => Promise<DjWriteResult>, edit: DjEdit | null) => {
             // Read when the write's turn comes, and by this track's key: the queue outlives a
-            // change of track, and the last track's version is a conflict on this one.
-            let base = queryClient.getQueryData<DjTrack | null>(trackKey);
+            // change of track, and the last track's version is a conflict on this one. It can
+            // outlive the cache too, once the user has left: then, what they made the edit on.
+            let base = queryClient.getQueryData<DjTrack | null>(trackKey) ?? dj;
             for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
                 const result = await send(base?.version ?? 0);
                 if (!result.conflict) {
@@ -127,7 +128,7 @@ export const useDjEdit = (subboxId: string, dj: DjTrack | null) => {
             }
             throw new Error(i18n.t('page.djPrep.saveFailed') as string);
         },
-        [queryClient, settle, trackKey],
+        [dj, queryClient, settle, trackKey],
     );
 
     /** One edit. Resolves to the track as saved, or null if it wasn't. */
