@@ -1,15 +1,23 @@
 import { api } from '/@/renderer/api';
+import { codecOf } from '/@/renderer/features/dj/utils/dj-offset';
 import { Song } from '/@/shared/types/domain-types';
 
 /**
- * The song's original file, never a transcode (design-dj-ui §3.1). Navidrome's `raw`
+ * The song's original file, never a lossy transcode (design-dj-ui §3.1). Navidrome's `raw`
  * format is what `transcode: true` asks for here, so the user's transcode setting
  * can't change what the waveform decodes or the prep view plays.
+ *
+ * An AIFF comes as FLAC, because Chromium can't decode one. It's the same samples from
+ * the same start (no encoder delay), so markers land where they would on the original.
  */
-export const rawStreamUrl = (song: Pick<Song, '_serverId' | 'id'>) =>
+export const rawStreamUrl = (song: Pick<Song, '_serverId' | 'container' | 'id'>) =>
     api.controller.getStreamUrl({
         apiClientProps: { serverId: song._serverId },
-        query: { format: 'raw', id: song.id, transcode: true },
+        query: {
+            format: codecOf(song.container) === 'aiff' ? 'flac' : 'raw',
+            id: song.id,
+            transcode: true,
+        },
     });
 
 /**

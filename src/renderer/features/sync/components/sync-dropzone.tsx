@@ -10,7 +10,6 @@ import {
     type CollectedDrop,
     collectFromDataTransfer,
     collectFromFileList,
-    DROP_AUDIO_EXTENSIONS,
 } from '/@/renderer/features/sync/utils/collect-dropped-files';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -18,8 +17,9 @@ import { Icon } from '/@/shared/components/icon/icon';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
+import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 
-const ACCEPT = DROP_AUDIO_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+const ACCEPT = AUDIO_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(',');
 /**
  * Drop files or a folder, or pick them, and they upload into the library (#293).
  *
@@ -116,7 +116,7 @@ export const SyncDropzone = () => {
                     </Button>
                 </Group>
                 <Text c="dimmed" size="xs">
-                    {DROP_AUDIO_EXTENSIONS.join(', ')}
+                    {AUDIO_FILE_EXTENSIONS.join(', ')}
                 </Text>
                 <input
                     accept={ACCEPT}

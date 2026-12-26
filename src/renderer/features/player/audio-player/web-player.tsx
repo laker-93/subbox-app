@@ -11,6 +11,11 @@ import {
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import { useSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { PlayerOnProgressProps } from '/@/renderer/features/player/audio-player/types';
+import {
+    cancelPendingSeek,
+    cannotSeekTo,
+    seekWhenSeekable,
+} from '/@/renderer/features/player/audio-player/utils/seek-media';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import {
@@ -240,11 +245,19 @@ export function WebPlayer() {
                     }
                 }
 
-                if (num === 1) {
-                    playerRef.current?.player1()?.ref?.seekTo(timestamp);
-                } else {
-                    playerRef.current?.player2()?.ref?.seekTo(timestamp);
+                const player =
+                    num === 1
+                        ? playerRef.current?.player1()?.ref
+                        : playerRef.current?.player2()?.ref;
+                const media = player?.getInternalPlayer();
+                if (media instanceof HTMLMediaElement) {
+                    if (cannotSeekTo(media, timestamp)) {
+                        seekWhenSeekable(media, timestamp);
+                        return;
+                    }
+                    cancelPendingSeek(media);
                 }
+                player?.seekTo(timestamp);
             },
             onPlayerStatus: async (properties) => {
                 setIsTransitioning(false);
