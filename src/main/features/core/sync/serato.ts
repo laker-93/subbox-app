@@ -32,12 +32,14 @@ import {
     CrateToWrite,
     crateTrackPath,
     DEFAULT_SERATO_FOLDER,
+    localTrackPath,
     nodeKey,
     readCrateTree,
     readTrackCuesAndGrid,
     resolveSeratoFolder,
     SeratoBeatgridWire,
     SeratoCueWire,
+    volumeName,
     volumeRootOf,
     writeCrates,
     WriteCratesResult,
@@ -235,7 +237,9 @@ handleKeepingAwake(
 
         // Counted from here on: the job's page shows "Reading your tracks: 0 of N" at once
         // rather than "Getting ready…" until the crates are sent (subbox-workspace#119 F3).
+        // The crates' own paths, which pymix matches on, and where each file is.
         const allTrackPaths = Array.from(new Set(nodes.flatMap((n) => n.tracks)));
+        const localPathOf = new Map<string, string>();
         sendProgress({
             currentTrack: '',
             phase: 'identifying',
@@ -307,7 +311,9 @@ handleKeepingAwake(
                 });
             }
 
-            if (!fs.existsSync(trackPath)) {
+            const localPath = localTrackPath(seratoFolder, trackPath);
+            localPathOf.set(trackPath, localPath);
+            if (!fs.existsSync(localPath)) {
                 // The commonest state of a real Serato library: crates outlive the
                 // files they point at.
                 dropped.push({
@@ -316,7 +322,7 @@ handleKeepingAwake(
                 });
                 continue;
             }
-            const identity = identifyCrateTrack(trackPath, username);
+            const identity = identifyCrateTrack(localPath, username);
             if (!identity) {
                 dropped.push({
                     reason: 'tags could not be read, so it cannot be identified',
@@ -342,10 +348,10 @@ handleKeepingAwake(
             // One read of the tag for both. tserato read the whole file twice and
             // decoded the cover art each time, ~1.35 s a track (subbox-workspace#119
             // F3); see serato-tag-frames.ts.
-            const { beatgrid, cues } = readTrackCuesAndGrid(trackPath);
+            const { beatgrid, cues } = readTrackCuesAndGrid(localPath);
 
-            // pymix keys the manifest on the path as stored in the crate, which is
-            // exactly what tserato handed us. Two crate entries can share an id --
+            // pymix keys the manifest on the path as it reads it from the crate, not on
+            // where the file is. Two crate entries can share an id --
             // the same track filed under two paths -- and both belong in the
             // manifest, because both crates need the playlist entry.
             trackIdentities.push({
@@ -355,13 +361,13 @@ handleKeepingAwake(
                 ...(beatgrid === null ? {} : { beatgrid }),
             });
             const alreadySeen = pathById.get(subboxId);
-            if (alreadySeen && alreadySeen !== trackPath) {
+            if (alreadySeen && alreadySeen !== localPath) {
                 console.log(
                     `[serato] ${describeCrateTrack(trackPath)} is the same track as ` +
                         `${describeCrateTrack(alreadySeen)}; uploading it once`,
                 );
             }
-            pathById.set(subboxId, trackPath);
+            pathById.set(subboxId, localPath);
             identityById.set(subboxId, identity);
             // The grid the import will store, sent with the beats (subbox-workspace#119 stage 2).
             // pymix ignores it if it differs from what the import stored.
@@ -414,13 +420,15 @@ handleKeepingAwake(
         const libraryIdByPath = await libraryIdsByLocationOrNone(
             pymixAuth,
             pymixUrl,
-            trackIdentities.filter((t) => !present.has(t.subbox_id)).map((t) => t.crate_path),
+            trackIdentities
+                .filter((t) => !present.has(t.subbox_id))
+                .map((t) => localPathOf.get(t.crate_path)!),
             libraryRoot,
         );
         /** The id step 2 read or minted → the library's id for the same file. */
         const adopted = new Map<string, string>();
         for (const identity of trackIdentities) {
-            const libraryId = libraryIdByPath[identity.crate_path];
+            const libraryId = libraryIdByPath[localPathOf.get(identity.crate_path)!];
             if (libraryId && !present.has(identity.subbox_id)) {
                 adopted.set(identity.subbox_id, libraryId);
             }
@@ -854,8 +862,8 @@ ipcMain.handle(
         const musicVolume = volumeRootOf(musicRoot);
         if (libraryVolume !== musicVolume) {
             throw new Error(
-                `Your Serato library is on ${libraryVolume === '/' ? 'this Mac' : path.basename(libraryVolume)} ` +
-                    `but the tracks are on ${musicVolume === '/' ? 'this Mac' : path.basename(musicVolume)}. ` +
+                `Your Serato library is on ${volumeName(libraryVolume)} ` +
+                    `but the tracks are on ${volumeName(musicVolume)}. ` +
                     `Serato can only read crates whose tracks are on the same drive as the ` +
                     `_Serato_ folder, so pick a library on the same drive as your music.`,
             );

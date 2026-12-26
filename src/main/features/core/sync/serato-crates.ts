@@ -35,7 +35,10 @@ export interface CrateNode {
     components: string[];
     /** `.crate` files whose contents landed in this node. */
     files: string[];
-    /** Absolute track paths, in crate order, deduped. */
+    /**
+     * The crate's track paths as pymix reads them, in crate order, deduped: the manifest is
+     * matched on them. Not where the files are; that is localTrackPath.
+     */
     tracks: string[];
 }
 
@@ -179,9 +182,10 @@ export function readCrateTree(seratoFolder: string): CrateNode[] {
                 node.files.push(fileName);
                 const seen = new Set(node.tracks);
                 for (const track of crate.tracks) {
-                    if (seen.has(track.path)) continue;
-                    seen.add(track.path);
-                    node.tracks.push(track.path);
+                    const entry = crateEntryPath(track.path);
+                    if (seen.has(entry)) continue;
+                    seen.add(entry);
+                    node.tracks.push(entry);
                 }
             }
         }
@@ -263,6 +267,16 @@ export interface WriteGridResult {
 }
 
 /**
+ * A crate entry's path as pymix reads it: from the root of the drive, with a leading slash.
+ * tserato makes the same path, then resolves it, which on Windows puts the current drive's
+ * letter on it and turns the slashes round: `C:\Music\x.mp3` for `/Music/x.mp3`.
+ */
+export function crateEntryPath(parsed: string, p = path): string {
+    const fromRoot = parsed.slice(p.parse(parsed).root.length);
+    return `/${p.sep === '\\' ? fromRoot.replace(/\\/g, '/') : fromRoot}`;
+}
+
+/**
  * The `.crate` files a branch of the tree occupies, root first.
  *
  * Nesting lives in the filename — `parent%%child.crate` — so this is derivable
@@ -298,6 +312,28 @@ export function crateTrackPath(
     return cached && exists(cached) ? cached : predicted;
 }
 
+// ── Cues ────────────────────────────────────────────────────────────────────
+
+/**
+ * Where the file a crate entry names is. Serato stores a path from the root of the drive its
+ * `_Serato_` folder is on, so on an external drive `/Music/x.mp3` is
+ * `/Volumes/DJ/Music/x.mp3` (`E:\Music\x.mp3` on Windows).
+ *
+ * A `_Serato_` folder copied to a drive still names files on the computer it came from. Serato
+ * would call those missing; they are read from there when they are there.
+ */
+export function localTrackPath(
+    seratoFolder: string,
+    entry: string,
+    p = path,
+    exists: (file: string) => boolean = fs.existsSync,
+): string {
+    const onDrive = p.join(volumeRootOf(seratoFolder, p), entry);
+    if (exists(onDrive)) return onDrive;
+    const asWritten = p.resolve(entry);
+    return exists(asWritten) ? asWritten : onDrive;
+}
+
 /**
  * Make a crate name safe to be part of a filename, changing as little as possible.
  *
@@ -316,8 +352,6 @@ export function sanitizeCrateName(name: string, platform = process.platform): st
     return (platform === 'win32' ? safe.replace(UNSAFE_ON_WINDOWS, '-') : safe).trim();
 }
 
-// ── Cues ────────────────────────────────────────────────────────────────────
-
 /**
  * A track path in the form Serato itself stores: relative to the volume the
  * `_Serato_` folder is on, with no leading slash.
@@ -330,8 +364,9 @@ export function sanitizeCrateName(name: string, platform = process.platform): st
  * volume the same rule just drops the leading slash, which is what Serato writes
  * there too.
  */
-export function storedTrackPath(seratoFolder: string, localPath: string): string {
-    const volume = volumeRootOf(seratoFolder);
+export function storedTrackPath(seratoFolder: string, localPath: string, p = path): string {
+    if (p.sep === '\\') return crateEntryPath(localPath, p).slice(1);
+    const volume = volumeRootOf(seratoFolder, p);
     if (volume !== '/' && (localPath === volume || localPath.startsWith(`${volume}/`))) {
         return localPath.slice(volume.length + 1);
     }
@@ -339,6 +374,22 @@ export function storedTrackPath(seratoFolder: string, localPath: string): string
     // form; Serato does not write such crates either. Falling back to the
     // root-relative path at least keeps the boot-volume case exactly right.
     return localPath.replace(/^\/+/, '');
+}
+
+/** What to call a volume on screen. */
+export function volumeName(volume: string): string {
+    if (volume === '/') return 'this Mac';
+    return /^[A-Z]:/.test(volume) ? `drive ${volume.slice(0, 2)}` : path.basename(volume);
+}
+
+/**
+ * The volume a path lives on: `/Volumes/Something` for a mounted disk, `/` otherwise, and on
+ * Windows the drive, `E:\`.
+ */
+export function volumeRootOf(target: string, p = path): string {
+    if (p.sep === '\\') return p.parse(target).root.toUpperCase();
+    const match = /^(\/Volumes\/[^/]+)(\/|$)/.exec(target);
+    return match ? match[1] : '/';
 }
 
 /**
@@ -352,14 +403,6 @@ export function storedTrackPath(seratoFolder: string, localPath: string): string
  *    `Sets / Deep` also writes `Sets.crate`, and if the user keeps tracks
  *    directly in `Sets` an empty rewrite would silently delete them.
  */
-/**
- * The volume a path lives on: `/Volumes/Something` for a mounted disk, `/` otherwise.
- */
-export function volumeRootOf(target: string): string {
-    const match = /^(\/Volumes\/[^/]+)(\/|$)/.exec(target);
-    return match ? match[1] : '/';
-}
-
 export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): WriteCratesResult {
     const subcrates = path.join(seratoFolder, 'SubCrates');
     fs.mkdirSync(subcrates, { recursive: true });
