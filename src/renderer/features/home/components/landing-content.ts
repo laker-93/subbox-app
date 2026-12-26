@@ -40,6 +40,11 @@ export const DOWNLOADS = [
     { href: `${RELEASES}/Subbox-win.exe`, label: 'Windows' },
 ] as const;
 
+// The overview video, on the subbox YouTube channel. `youtube-nocookie.com` is YouTube's
+// privacy-enhanced player. `rel=0` keeps the end-screen suggestions to our own channel.
+export const VIDEO_EMBED_URL =
+    'https://www.youtube-nocookie.com/embed/ZG3aDoYhAjk?autoplay=1&rel=0&playsinline=1';
+
 export interface GuideLinkCopy {
     label: string;
     to: string;
@@ -116,6 +121,7 @@ export interface LandingCopy {
         login: string;
         tryDemo: string;
     };
+    video: { play: string; title: string };
     worksWith: { items: string[]; label: string };
 }
 
