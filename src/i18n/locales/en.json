@@ -260,6 +260,7 @@
         "saveQueueFailed": "failed to save queue",
         "serverLockSingleServer": "only one server is allowed when server is locked",
         "serverNotSelectedError": "no server selected",
+        "selectionIncomplete": "the rest of the list could not be selected",
         "serverRequired": "server required",
         "sessionExpiredError": "your session has expired",
         "systemFontError": "an error occurred when trying to get system fonts",

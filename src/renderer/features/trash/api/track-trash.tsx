@@ -25,6 +25,8 @@ const POLL_MS = 1500;
 // How long a delete waits for the library to drop its rows. Navidrome notices a
 // deleted file on its next scan or watcher event; past this the lists refresh anyway.
 const GONE_TIMEOUT_MS = 60_000;
+// How many of the deleted tracks it asks about.
+const GONE_SAMPLE = 50;
 
 const t = i18n.t.bind(i18n);
 
@@ -56,7 +58,9 @@ export const invalidateTrackLists = (queryClient: QueryClient, serverId: string)
 export const waitUntilGone = async (serverId: string, songIds: string[]) => {
     const server = getServerById(serverId);
     if (!server || songIds.length === 0) return true;
-    let waiting = [...songIds];
+    // A sample of a big delete, not a request each for thousands: one scan finds them all.
+    const step = Math.ceil(songIds.length / GONE_SAMPLE);
+    let waiting = songIds.filter((_, index) => index % step === 0);
     const until = Date.now() + GONE_TIMEOUT_MS;
     while (Date.now() < until) {
         const still = await Promise.all(

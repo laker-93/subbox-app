@@ -1,7 +1,7 @@
 .selection-indicator {
     position: absolute;
+    right: var(--theme-spacing-xl);
     bottom: 0;
-    left: 50%;
     z-index: 100;
     min-width: 320px;
     padding: var(--theme-spacing-sm) var(--theme-spacing-md);
@@ -13,7 +13,6 @@
         2px 2px 10px 2px rgb(0 0 0 / 40%),
         0 0 0 1px rgb(255 255 255 / 5%);
     backdrop-filter: blur(12px) saturate(180%);
-    transform: translateX(-50%);
 }
 
 .info-icon {

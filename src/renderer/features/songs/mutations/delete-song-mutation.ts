@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { invalidateTrackLists, waitUntilGone } from '/@/renderer/features/trash/api/track-trash';
 import { MutationHookArgs } from '/@/renderer/lib/react-query';
 
@@ -28,6 +29,7 @@ export const useDeleteSong = (args: MutationHookArgs) => {
         ...options,
         onSettled: (data, error, variables, context) => {
             const { serverId, songIds } = variables;
+            eventEmitter.emit('SONGS_DELETED', { id: songIds ?? [] });
 
             // Invalidate on settle (not just success): a partial delete throws but
             // still removed some tracks, so their rows must disappear from the list.
