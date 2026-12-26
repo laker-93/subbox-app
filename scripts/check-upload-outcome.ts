@@ -54,5 +54,7 @@ assert.equal(nothingAdded(job({ library: refused })), true);
 assert.equal(nothingAdded(job({ library: { ...refused, done: 6 } })), false);
 assert.equal(nothingAdded(job({ library: short })), false);
 assert.equal(nothingAdded({ ...job({ library: refused }), summary: { already: 6 } }), false);
+// Playlists only, and it failed part way: some may be there.
+assert.equal(nothingAdded(job({ library: refused, upload: none })), false);
 
 console.log('check-upload-outcome: ok');
