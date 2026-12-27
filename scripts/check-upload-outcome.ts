@@ -74,5 +74,15 @@ assert.equal(
     storageLimitText({ fewer: 'files', maxBytes: GB, uploadBytes: 1000, usedBytes: GB }),
     'This upload is 1 MB, and your 1 GB library is full. Ask for more storage.',
 );
+// Only just too big: the two sizes must not read the same.
+assert.equal(
+    storageLimitText({
+        fewer: 'crates',
+        maxBytes: 2 * GB,
+        uploadBytes: 2.02 * GB,
+        usedBytes: 0.01 * GB,
+    }),
+    'This upload is 2.1 GB, and your 2 GB library has room for 1.9 GB. Choose fewer crates, or ask for more storage.',
+);
 
 console.log('check-upload-outcome: ok');

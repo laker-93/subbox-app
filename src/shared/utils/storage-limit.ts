@@ -1,8 +1,9 @@
-const size = (bytes: number): string => {
-    const GB = 1024 ** 3;
-    const MB = 1024 ** 2;
-    if (bytes >= GB) return `${Number((bytes / GB).toFixed(1))} GB`;
-    return `${Math.max(1, Math.round(bytes / MB))} MB`;
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+const size = (bytes: number, round: (n: number) => number = Math.round): string => {
+    if (bytes >= GB) return `${round((bytes / GB) * 10) / 10} GB`;
+    return `${Math.max(1, round(bytes / MB))} MB`;
 };
 
 /**
@@ -23,7 +24,9 @@ export const storageLimitText = ({
     usedBytes: number;
 }): string => {
     const left = maxBytes - usedBytes;
-    return left > 0
-        ? `This upload is ${size(uploadBytes)}, and your ${size(maxBytes)} library has room for ${size(left)}. Choose fewer ${fewer}, or ask for more storage.`
-        : `This upload is ${size(uploadBytes)}, and your ${size(maxBytes)} library is full. Ask for more storage.`;
+    // Rounded apart, so an upload just over never reads "2 GB, and there is room for 2 GB".
+    const upload = size(uploadBytes, Math.ceil);
+    return left >= MB
+        ? `This upload is ${upload}, and your ${size(maxBytes)} library has room for ${size(left, Math.floor)}. Choose fewer ${fewer}, or ask for more storage.`
+        : `This upload is ${upload}, and your ${size(maxBytes)} library is full. Ask for more storage.`;
 };
