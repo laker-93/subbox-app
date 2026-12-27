@@ -19,7 +19,6 @@ export const AppOutlet = () => {
     const currentServer = useCurrentServer();
     const { deleteServer, setCurrentServer } = useAuthStoreActions();
     const [authModalOpened, authModalHandlers] = useDisclosure(false);
-    const [showLanding, setShowLanding] = useState(true);
     const [initialView, setInitialView] = useState<'create' | 'login'>('login');
     const [isDemoLoading, setIsDemoLoading] = useState(false);
 
@@ -44,7 +43,6 @@ export const AppOutlet = () => {
 
     const handleAuthSuccess = useCallback(() => {
         authModalHandlers.close();
-        setShowLanding(false);
     }, [authModalHandlers]);
 
     const handleLogin = useCallback(() => {
@@ -69,7 +67,6 @@ export const AppOutlet = () => {
                 username: demoConfig.username,
             });
             countSiteEvent('demo');
-            setShowLanding(false);
         } catch (err: any) {
             toast.error({ message: err?.message });
         } finally {
@@ -82,21 +79,18 @@ export const AppOutlet = () => {
     useEffect(() => {
         if (!isActionsRequired || !createAccountAsked) return;
         useAuthRequestStore.setState({ createAccount: false });
-        setShowLanding(true);
         handleCreateAccount();
     }, [createAccountAsked, handleCreateAccount, isActionsRequired]);
 
     if (isActionsRequired) {
         return (
             <>
-                {showLanding && (
-                    <LandingPage
-                        demoLoading={isDemoLoading}
-                        onCreateAccount={handleCreateAccount}
-                        onLogin={handleLogin}
-                        onTryDemo={isDemoLoginEnabled ? handleTryDemo : undefined}
-                    />
-                )}
+                <LandingPage
+                    demoLoading={isDemoLoading}
+                    onCreateAccount={handleCreateAccount}
+                    onLogin={handleLogin}
+                    onTryDemo={isDemoLoginEnabled ? handleTryDemo : undefined}
+                />
                 <PymixAuthModal
                     baseUrl={urlConfig.pymix}
                     handlers={authModalHandlers}
