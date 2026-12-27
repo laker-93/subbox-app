@@ -7,8 +7,7 @@
  * folder input.
  */
 
-/** The same list the Watch uploader accepts (`AUDIO_EXTENSIONS` in main's sync). */
-export const DROP_AUDIO_EXTENSIONS = ['aac', 'flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav', 'wma'];
+import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 
 export interface CollectedDrop {
     files: DroppedFile[];
@@ -56,7 +55,7 @@ const classify = (candidates: DroppedFile[]): CollectedDrop => {
                 reason: `it is inside the hidden folder "${hidden}"`,
                 relativePath: candidate.relativePath,
             });
-        } else if (!DROP_AUDIO_EXTENSIONS.includes(extensionOf(name))) {
+        } else if (!AUDIO_FILE_EXTENSIONS.includes(extensionOf(name))) {
             skipped.push({
                 reason: 'not an audio file Sub-box can import',
                 relativePath: candidate.relativePath,

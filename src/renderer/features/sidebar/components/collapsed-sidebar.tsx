@@ -17,6 +17,7 @@ import {
     useCollections,
     useSidebarCollapsedNavigation,
     useSidebarItems,
+    useSidebarPlaylistList,
     useWindowSettings,
 } from '/@/renderer/store';
 import { useAppMode, useAppStoreActions } from '/@/renderer/store/app.store';
@@ -36,6 +37,7 @@ export const CollapsedSidebar = () => {
     const { windowBarStyle } = useWindowSettings();
     const sidebarCollapsedNavigation = useSidebarCollapsedNavigation();
     const sidebarItems = useSidebarItems();
+    const sidebarPlaylistList = useSidebarPlaylistList();
     const appMode = useAppMode();
     const { setAppMode } = useAppStoreActions();
 
@@ -66,7 +68,14 @@ export const CollapsedSidebar = () => {
         if (!sidebarItems) return [];
 
         const items = sidebarItems
-            .filter((item) => !item.disabled && item.id !== 'Radio')
+            .filter(
+                (item) =>
+                    item.id !== 'Radio' &&
+                    // The Playlists item is off by default because the open sidebar lists
+                    // the playlists themselves. The rail has no such list, so without the
+                    // item there is no way to them from here.
+                    (!item.disabled || (item.id === 'Playlists' && sidebarPlaylistList)),
+            )
             .map((item) => ({
                 ...item,
                 label:
@@ -75,7 +84,7 @@ export const CollapsedSidebar = () => {
             }));
 
         return items;
-    }, [sidebarItems, translatedSidebarItemMap]);
+    }, [sidebarItems, sidebarPlaylistList, translatedSidebarItemMap]);
 
     return (
         <motion.div

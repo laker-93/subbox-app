@@ -89,6 +89,7 @@ import {
 } from '/@/main/features/core/sync/upload-jobs';
 import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
+import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
 import { storageLimitText } from '/@/shared/utils/storage-limit';
 
@@ -1088,12 +1089,7 @@ async function scanLocalTracks(): Promise<LocalTrack[]> {
         }
 
         const ext = path.extname(fileName);
-        if (
-            !['.aac', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.wav', '.wma'].includes(
-                ext.toLowerCase(),
-            )
-        )
-            return;
+        if (!AUDIO_EXTENSIONS.has(ext.toLowerCase())) return;
 
         // SUBBOX_ID survives independently of how title/artist get resolved
         // below (filename vs tag), so resolve it once regardless of which path
@@ -1842,16 +1838,7 @@ ipcMain.handle('sync:reveal-file', async (_event, filePath: string): Promise<voi
 
 // ── Watch directory for auto-upload ────────────────────────────────────────
 
-const AUDIO_EXTENSIONS = new Set([
-    '.aac',
-    '.flac',
-    '.m4a',
-    '.mp3',
-    '.ogg',
-    '.opus',
-    '.wav',
-    '.wma',
-]);
+const AUDIO_EXTENSIONS = new Set(AUDIO_FILE_EXTENSIONS.map((ext) => `.${ext}`));
 
 export interface WatchProgress {
     currentFile: string;

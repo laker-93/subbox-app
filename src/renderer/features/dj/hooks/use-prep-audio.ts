@@ -27,6 +27,11 @@ import { PlayerStatus } from '/@/shared/types/types';
 // both measured 0.0 ms. The decode is the one the waveform is drawn from
 // (client-decode-peaks.ts), so the two agree by construction. It streams the MP3 until
 // the WAV is ready, and other formats stream throughout.
+//
+// An AIFF is played from a WAV too, and only from it. The browser can't play one, so it
+// comes as FLAC (raw-stream.ts), and until Navidrome has finished making that, a seek
+// starts it again from 0:00: every cue would. Play and seeks made before the WAV is ready
+// are kept, and take effect when it is.
 
 export interface PrepAudio {
     /** The active loop, decode seconds: playback wraps from its end to its start. */
@@ -116,6 +121,8 @@ const exactSource = async (
 export const usePrepAudio = (src: null | string, codec?: null | string): PrepAudio => {
     const { webAudio } = useWebAudio();
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    /** Play was pressed before an AIFF had anything to play. */
+    const playWhenReadyRef = useRef(false);
     const loopRef = useRef<null | { end: number; start: number }>(null);
     const [activeLoop, setActiveLoop] = useState<PrepAudio['activeLoop']>(null);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -138,7 +145,8 @@ export const usePrepAudio = (src: null | string, codec?: null | string): PrepAud
         audio.crossOrigin = 'anonymous';
         const { muted, volume } = usePlayerStoreBase.getState().player;
         audio.volume = barVolume(volume, muted);
-        audio.src = src;
+        const exactOnly = codec === 'aiff';
+        if (!exactOnly) audio.src = src;
         audioRef.current = audio;
 
         // Gain 2 is the prep view's (audio-players.tsx); the app's players use 0 and 1,
@@ -175,29 +183,37 @@ export const usePrepAudio = (src: null | string, codec?: null | string): PrepAud
         };
         frame = requestAnimationFrame(tick);
 
-        // An MP3: swap to its exact decode when ready, where it is and as it was.
+        // An MP3 or AIFF: swap to its exact decode when ready, where it is and as it was.
         const exact = new AbortController();
         let exactUrl: null | string = null;
-        if (codec === 'mp3') {
+        if (codec === 'mp3' || exactOnly) {
             exactSource(src, exact.signal, source ? source.context.sampleRate : null)
                 .then((wav) => {
                     if (exact.signal.aborted) return;
                     exactUrl = URL.createObjectURL(wav);
                     const at = audio.currentTime;
-                    const playing = !audio.paused;
+                    const playing = !audio.paused || playWhenReadyRef.current;
+                    playWhenReadyRef.current = false;
                     audio.src = exactUrl;
                     audio.currentTime = at;
                     if (playing) audio.play().catch(() => setIsPlaying(false));
                 })
                 .catch((error) => {
-                    if (!exact.signal.aborted) {
-                        console.warn('Prep audio: no exact decode, streaming the MP3', error);
+                    if (exact.signal.aborted) return;
+                    console.warn('Prep audio: no exact decode, streaming it', error);
+                    if (exactOnly) {
+                        audio.src = src;
+                        if (playWhenReadyRef.current) {
+                            audio.play().catch(() => setIsPlaying(false));
+                        }
+                        playWhenReadyRef.current = false;
                     }
                 });
         }
 
         return () => {
             exact.abort();
+            playWhenReadyRef.current = false;
             cancelAnimationFrame(frame);
             audio.pause();
             audio.removeAttribute('src');
@@ -221,16 +237,24 @@ export const usePrepAudio = (src: null | string, codec?: null | string): PrepAud
         [],
     );
 
+    const pause = useCallback(() => {
+        if (playWhenReadyRef.current) {
+            playWhenReadyRef.current = false;
+            setIsPlaying(false);
+        }
+        audioRef.current?.pause();
+    }, []);
+
     // The app's player started: this one stops.
     useEffect(
         () =>
             usePlayerStoreBase.subscribe(
                 (state) => state.player.status,
                 (status) => {
-                    if (status === PlayerStatus.PLAYING) audioRef.current?.pause();
+                    if (status === PlayerStatus.PLAYING) pause();
                 },
             ),
-        [],
+        [pause],
     );
 
     const seek = useCallback(
@@ -256,19 +280,20 @@ export const usePrepAudio = (src: null | string, codec?: null | string): PrepAud
             if (webAudio?.context.state === 'suspended') {
                 webAudio.context.resume().catch(() => undefined);
             }
+            if (!audio.src) {
+                playWhenReadyRef.current = true;
+                setIsPlaying(true);
+                return;
+            }
             audio.play().catch(() => setIsPlaying(false));
         },
         [seek, webAudio],
     );
 
-    const pause = useCallback(() => {
-        audioRef.current?.pause();
-    }, []);
-
     const exitLoop = useCallback(() => setLoop(null), [setLoop]);
 
     const toggle = useCallback(() => {
-        if (audioRef.current?.paused) play();
+        if (audioRef.current?.paused && !playWhenReadyRef.current) play();
         else pause();
     }, [pause, play]);
 
