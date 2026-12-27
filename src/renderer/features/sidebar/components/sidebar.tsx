@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './sidebar.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useIsDemoSession } from '/@/renderer/config/demo-config';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { SidebarPlaylists } from '/@/renderer/features/playlist-tree/components/sidebar-playlists';
 import {
@@ -47,6 +48,7 @@ import { ExplicitStatus, LibraryItem } from '/@/shared/types/domain-types';
 import { Platform } from '/@/shared/types/types';
 
 export const Sidebar = () => {
+    const isDemo = useIsDemoSession();
     const { t } = useTranslation();
 
     const sidebarPlaylistList = useSidebarPlaylistList();
@@ -119,7 +121,13 @@ export const Sidebar = () => {
                         item: styles.accordionItem,
                         root: styles.accordionRoot,
                     }}
-                    defaultValue={['library', 'collections', 'playlists']}
+                    // The demo has no playlists of its own: every one it shows is shared with it.
+                    defaultValue={[
+                        'library',
+                        'collections',
+                        'playlists',
+                        ...(isDemo ? ['shared-playlists'] : []),
+                    ]}
                     multiple
                 >
                     <Accordion.Item value="library">
