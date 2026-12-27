@@ -188,6 +188,12 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                 meta: { error },
             });
 
+            // A crossfade starts the next track before its turn. Stop it, or react-player goes on
+            // thinking it plays and doesn't start it when its turn comes.
+            if (activePlayerNum.current !== num) {
+                target.pause();
+            }
+
             const isNetworkError =
                 error?.code === MediaError.MEDIA_ERR_NETWORK ||
                 error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
@@ -197,6 +203,11 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                     networkRetryCountRef.current += 1;
                     const audio = target;
                     setTimeout(() => {
+                        // Loaded again meanwhile (its turn came, or another track did): trying
+                        // again now would start it over.
+                        if (!audio.error) {
+                            return;
+                        }
                         // The next track, loading behind the one playing: try again, but leave
                         // the music alone.
                         if (activePlayerNum.current !== num) {
