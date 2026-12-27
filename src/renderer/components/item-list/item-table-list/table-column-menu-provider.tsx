@@ -47,6 +47,7 @@ export const TableColumnMenuProvider = ({
         triggerRef.current?.dispatchEvent(
             new window.MouseEvent('contextmenu', {
                 bubbles: true,
+                cancelable: true, // see ContextMenuController
                 clientX: event.clientX,
                 clientY: event.clientY,
             }),
