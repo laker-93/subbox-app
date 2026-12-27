@@ -60,6 +60,7 @@ import { nameUploadTracks } from '/@/main/features/core/sync/upload-jobs';
 import { UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 import { writeFlatZip } from '/@/main/features/core/sync/write-zip';
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
+import { storageLimitText } from '/@/shared/utils/storage-limit';
 
 // ── Serato import ───────────────────────────────────────────────────────────
 //
@@ -594,13 +595,13 @@ handleKeepingAwake(
                     }),
                 );
                 if (storageRes.data?.allowed === false) {
-                    const toMB = (bytes: number) => Math.round(bytes / (1024 * 1024));
-                    throw new Error(
-                        `STORAGE_LIMIT_EXCEEDED:Your upload of ${toMB(totalUploadBytes)} MB would ` +
-                            `exceed your storage limit. You are currently using ` +
-                            `${toMB(storageRes.data?.currentUsageBytes ?? 0)} MB of your ` +
-                            `${toMB(storageRes.data?.maxStorageBytes ?? 0)} MB allowance.`,
-                    );
+                    const text = storageLimitText({
+                        fewer: 'crates',
+                        maxBytes: storageRes.data?.maxStorageBytes ?? 0,
+                        uploadBytes: totalUploadBytes,
+                        usedBytes: storageRes.data?.currentUsageBytes ?? 0,
+                    });
+                    throw new Error(`STORAGE_LIMIT_EXCEEDED:${text}`);
                 }
             }
 

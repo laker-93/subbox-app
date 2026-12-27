@@ -6,6 +6,7 @@ import {
     hasUploadProblems,
     nothingAdded,
 } from '../src/renderer/features/sync/utils/upload-outcome';
+import { storageLimitText } from '../src/shared/utils/storage-limit';
 
 // What a finished upload says about itself. Three tracks whose grids all failed used to read
 // "Done, with problems", "3 of 3 checked" and "grids right" (subbox-app#407).
@@ -62,5 +63,16 @@ assert.equal(nothingAdded(job({ library: short })), false);
 assert.equal(nothingAdded({ ...job({ library: refused }), summary: { already: 6 } }), false);
 // Playlists only, and it failed part way: some may be there.
 assert.equal(nothingAdded(job({ library: refused, upload: none })), false);
+
+// Too big for the library: said in the units the free account is sold in, with a way on.
+const GB = 1024 ** 3;
+assert.equal(
+    storageLimitText({ fewer: 'playlists', maxBytes: 2 * GB, uploadBytes: 60 * GB, usedBytes: 0 }),
+    'This upload is 60 GB, and your 2 GB library has room for 2 GB. Choose fewer playlists, or ask for more storage.',
+);
+assert.equal(
+    storageLimitText({ fewer: 'files', maxBytes: GB, uploadBytes: 1000, usedBytes: GB }),
+    'This upload is 1 MB, and your 1 GB library is full. Ask for more storage.',
+);
 
 console.log('check-upload-outcome: ok');

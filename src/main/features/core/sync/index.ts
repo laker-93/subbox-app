@@ -90,6 +90,7 @@ import {
 import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
+import { storageLimitText } from '/@/shared/utils/storage-limit';
 
 /** What pymix calls the Rekordbox XML it writes, in the zip and on its own. */
 const XML_FILENAME = 'subbox_rb_export.xml';
@@ -575,15 +576,13 @@ handleKeepingAwake(
 
             if (storageRes.data?.allowed === false) {
                 console.log(storageRes.data);
-                const maxBytes = storageRes.data?.maxStorageBytes ?? 0;
-                const currentBytes = storageRes.data?.currentUsageBytes ?? 0;
-                const maxMB = Math.round(maxBytes / (1024 * 1024));
-                const currentMB = Math.round(currentBytes / (1024 * 1024));
-                const uploadMB = Math.round(totalUploadBytes / (1024 * 1024));
-                throw new Error(
-                    `STORAGE_LIMIT_EXCEEDED:Your upload of ${uploadMB} MB would exceed your storage limit. ` +
-                        `You are currently using ${currentMB} MB of your ${maxMB} MB allowance.`,
-                );
+                const text = storageLimitText({
+                    fewer: 'playlists',
+                    maxBytes: storageRes.data?.maxStorageBytes ?? 0,
+                    uploadBytes: totalUploadBytes,
+                    usedBytes: storageRes.data?.currentUsageBytes ?? 0,
+                });
+                throw new Error(`STORAGE_LIMIT_EXCEEDED:${text}`);
             }
         } else {
             console.log(
