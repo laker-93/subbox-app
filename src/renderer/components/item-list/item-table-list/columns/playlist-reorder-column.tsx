@@ -11,6 +11,7 @@ import {
     TableColumnContainer,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
+import { entryKey } from '/@/renderer/features/playlists/utils/playlist-order';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { ActionIcon, ActionIconGroup } from '/@/shared/components/action-icon/action-icon';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -127,8 +128,8 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
                     eventEmitter.emit('PLAYLIST_REORDER', {
                         edge: args.edge,
                         playlistId,
-                        sourceIds: args.source.id,
-                        targetId: targetItem.id,
+                        sourceIds: sourceItems.map(entryKey),
+                        targetId: entryKey(targetItem),
                     });
                 }
 
@@ -165,7 +166,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         const validItems = getValidDataItems();
         const selectedItems = getDraggedItems(item as any, props.internalState);
-        const sourceIds = selectedItems.map((draggedItem) => draggedItem.id);
+        const sourceIds = selectedItems.map(entryKey);
 
         if (sourceIds.length === 0) {
             return;
@@ -173,7 +174,9 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         let topmostIndex = validItems.length;
         for (const selectedItem of selectedItems) {
-            const index = validItems.findIndex((d) => (d as any).id === selectedItem.id);
+            const index = validItems.findIndex(
+                (d) => entryKey(d as any) === entryKey(selectedItem),
+            );
             if (index !== -1 && index < topmostIndex) {
                 topmostIndex = index;
             }
@@ -189,7 +192,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
             edge: 'top',
             playlistId,
             sourceIds,
-            targetId: (targetItem as any).id,
+            targetId: entryKey(targetItem as any),
         });
     }, [item, isDataRow, isPlaylistSong, playlistId, getValidDataItems, props.internalState]);
 
@@ -200,7 +203,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         const validItems = getValidDataItems();
         const selectedItems = getDraggedItems(item as any, props.internalState);
-        const sourceIds = selectedItems.map((draggedItem) => draggedItem.id);
+        const sourceIds = selectedItems.map(entryKey);
 
         if (sourceIds.length === 0) {
             return;
@@ -209,7 +212,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
         const firstItem = validItems[0];
 
         const isAlreadyAtTop = selectedItems.some(
-            (selectedItem) => (selectedItem as any).id === (firstItem as any).id,
+            (selectedItem) => entryKey(selectedItem as any) === entryKey(firstItem as any),
         );
 
         if (!firstItem || isAlreadyAtTop) {
@@ -220,7 +223,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
             edge: 'top',
             playlistId,
             sourceIds,
-            targetId: (firstItem as any).id,
+            targetId: entryKey(firstItem as any),
         });
     }, [item, isDataRow, isPlaylistSong, playlistId, getValidDataItems, props.internalState]);
 
@@ -231,7 +234,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         const validItems = getValidDataItems();
         const selectedItems = getDraggedItems(item as any, props.internalState);
-        const sourceIds = selectedItems.map((draggedItem) => draggedItem.id);
+        const sourceIds = selectedItems.map(entryKey);
 
         if (sourceIds.length === 0) {
             return;
@@ -239,7 +242,9 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         let bottommostIndex = -1;
         for (const selectedItem of selectedItems) {
-            const index = validItems.findIndex((d) => (d as any).id === selectedItem.id);
+            const index = validItems.findIndex(
+                (d) => entryKey(d as any) === entryKey(selectedItem),
+            );
             if (index !== -1 && index > bottommostIndex) {
                 bottommostIndex = index;
             }
@@ -255,7 +260,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
             edge: 'bottom',
             playlistId,
             sourceIds,
-            targetId: (targetItem as any).id,
+            targetId: entryKey(targetItem as any),
         });
     }, [item, isDataRow, isPlaylistSong, playlistId, getValidDataItems, props.internalState]);
 
@@ -266,7 +271,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
 
         const validItems = getValidDataItems();
         const selectedItems = getDraggedItems(item as any, props.internalState);
-        const sourceIds = selectedItems.map((draggedItem) => draggedItem.id);
+        const sourceIds = selectedItems.map(entryKey);
 
         if (sourceIds.length === 0) {
             return;
@@ -275,7 +280,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
         const lastItem = validItems[validItems.length - 1];
 
         const isAlreadyAtBottom = selectedItems.some(
-            (selectedItem) => (selectedItem as any).id === (lastItem as any).id,
+            (selectedItem) => entryKey(selectedItem as any) === entryKey(lastItem as any),
         );
 
         if (!lastItem || isAlreadyAtBottom) {
@@ -286,7 +291,7 @@ const PlaylistReorderColumnBase = (props: ItemTableListInnerColumn) => {
             edge: 'bottom',
             playlistId,
             sourceIds,
-            targetId: (lastItem as any).id,
+            targetId: entryKey(lastItem as any),
         });
     }, [item, isDataRow, isPlaylistSong, playlistId, getValidDataItems, props.internalState]);
 

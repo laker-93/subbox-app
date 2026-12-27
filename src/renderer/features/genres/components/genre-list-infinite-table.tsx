@@ -47,7 +47,7 @@ export const GenreListInfiniteTable = ({
 
     const listQueryFn = api.controller.getGenreList;
 
-    const { getItem, getItemIndex, itemCount, loadedItems, onRangeChanged } =
+    const { getItem, getItemIndex, itemCount, loadedItems, loadRange, onRangeChanged } =
         useItemListInfiniteLoader({
             eventKey: ItemListKey.GENRE,
             itemsPerPage,
@@ -105,6 +105,7 @@ export const GenreListInfiniteTable = ({
             }}
             itemCount={itemCount}
             itemType={LibraryItem.GENRE}
+            loadRange={loadRange}
             onColumnReordered={handleColumnReordered}
             onColumnResized={handleColumnResized}
             onRangeChanged={onRangeChanged}

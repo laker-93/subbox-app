@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import { ItemListStateItemWithRequiredProperties } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { showSelectionError } from '/@/renderer/components/item-list/helpers/selection-error';
 import { DefaultItemControlProps, ItemControls } from '/@/renderer/components/item-list/types';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -101,64 +102,40 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                         typeof lastSelectedItem === 'object' &&
                         lastSelectedItem !== null
                     ) {
-                        // Get the data array from internalState
-                        const data = internalState.getData();
-                        // Filter out null/undefined values (e.g., header row)
-                        const validData = data.filter((d) => d && typeof d === 'object');
-
-                        // Find the indices of the last selected item and current item
                         const lastRowId = internalState.extractRowId(lastSelectedItem);
                         if (!lastRowId) return;
-                        const lastIndex = internalState.findItemIndex(lastRowId);
-                        const currentIndex = internalState.findItemIndex(rowId);
 
-                        if (lastIndex !== -1 && currentIndex !== -1) {
-                            // Create range selection - select ALL items in the range
-                            const startIndex = Math.min(lastIndex, currentIndex);
-                            const stopIndex = Math.max(lastIndex, currentIndex);
+                        // Rows in the range that no scroll has loaded are fetched (#415). Drop
+                        // them if the selection was changed meanwhile.
+                        const versionAtClick = internalState.getVersion();
+                        Promise.resolve(internalState.getRange(lastRowId, rowId))
+                            .then((range) => {
+                                if (internalState.getVersion() !== versionAtClick) return;
 
-                            const rangeItems: ItemListStateItemWithRequiredProperties[] = [];
-                            for (let i = startIndex; i <= stopIndex; i++) {
-                                const rangeItem = validData[i];
-                                if (
-                                    rangeItem &&
-                                    typeof rangeItem === 'object' &&
-                                    '_serverId' in rangeItem &&
-                                    '_itemType' in rangeItem
-                                ) {
-                                    const rangeRowId = internalState.extractRowId(rangeItem);
-                                    if (rangeRowId) {
-                                        rangeItems.push(
-                                            rangeItem as ItemListStateItemWithRequiredProperties,
+                                // Added to the selection, each row once
+                                const selected = new Map<
+                                    string,
+                                    ItemListStateItemWithRequiredProperties
+                                >();
+                                [...internalState.getSelected(), ...range].forEach((row) => {
+                                    const id = internalState.extractRowId(row);
+                                    if (
+                                        id &&
+                                        !selected.has(id) &&
+                                        typeof row === 'object' &&
+                                        row !== null &&
+                                        '_serverId' in row &&
+                                        '_itemType' in row
+                                    ) {
+                                        selected.set(
+                                            id,
+                                            row as ItemListStateItemWithRequiredProperties,
                                         );
                                     }
-                                }
-                            }
-
-                            // Merge with existing selection, avoiding duplicates
-                            const currentSelected = internalState.getSelected();
-                            const newSelected = [
-                                ...currentSelected.filter(
-                                    (
-                                        selectedItem,
-                                    ): selectedItem is ItemListStateItemWithRequiredProperties =>
-                                        typeof selectedItem === 'object' && selectedItem !== null,
-                                ),
-                            ];
-                            rangeItems.forEach((rangeItem) => {
-                                const rangeRowId = internalState.extractRowId(rangeItem);
-                                if (
-                                    rangeRowId &&
-                                    !newSelected.some(
-                                        (selected) =>
-                                            internalState.extractRowId(selected) === rangeRowId,
-                                    )
-                                ) {
-                                    newSelected.push(rangeItem);
-                                }
-                            });
-                            internalState.setSelected(newSelected);
-                        }
+                                });
+                                internalState.setSelected([...selected.values()]);
+                            })
+                            .catch(showSelectionError);
                     } else {
                         // No previous selection, just select this item
                         internalState.setSelected([itemListItem]);

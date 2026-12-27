@@ -6,6 +6,7 @@ import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { infiniteLoaderDataQueryKey } from '/@/renderer/components/item-list/helpers/item-list-infinite-loader';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { getServerById } from '/@/renderer/store';
 import { TrashRestoreProgress } from '/@/shared/api/pymix/pymix-types';
 import { Button } from '/@/shared/components/button/button';
@@ -13,6 +14,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
 import { toast } from '/@/shared/components/toast/toast';
 import { LibraryItem } from '/@/shared/types/domain-types';
+import { ItemListKey } from '/@/shared/types/types';
 
 // Subbox-only: deleted tracks and their Undo (subbox-app#152, design §8.1, §11.4). A
 // delete moves the files to pymix's trash; a restore is a job, because it waits on a
@@ -23,6 +25,8 @@ const POLL_MS = 1500;
 // How long a delete waits for the library to drop its rows. Navidrome notices a
 // deleted file on its next scan or watcher event; past this the lists refresh anyway.
 const GONE_TIMEOUT_MS = 60_000;
+// How many of the deleted tracks it asks about.
+const GONE_SAMPLE = 50;
 
 const t = i18n.t.bind(i18n);
 
@@ -39,6 +43,9 @@ export const invalidateTrackLists = (queryClient: QueryClient, serverId: string)
     ]) {
         queryClient.invalidateQueries({ exact: false, queryKey });
     }
+    // The Tracks table fills its rows by hand, so it reloads only on this (as
+    // refreshAfterTrashChange does for the Playlists page).
+    eventEmitter.emit('ITEM_LIST_REFRESH', { key: ItemListKey.SONG });
 };
 
 /**
@@ -51,7 +58,9 @@ export const invalidateTrackLists = (queryClient: QueryClient, serverId: string)
 export const waitUntilGone = async (serverId: string, songIds: string[]) => {
     const server = getServerById(serverId);
     if (!server || songIds.length === 0) return true;
-    let waiting = [...songIds];
+    // A sample of a big delete, not a request each for thousands: one scan finds them all.
+    const step = Math.ceil(songIds.length / GONE_SAMPLE);
+    let waiting = songIds.filter((_, index) => index % step === 0);
     const until = Date.now() + GONE_TIMEOUT_MS;
     while (Date.now() < until) {
         const still = await Promise.all(

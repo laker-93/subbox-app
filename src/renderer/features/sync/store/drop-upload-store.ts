@@ -21,6 +21,7 @@ import {
     serverAnswers,
 } from '/@/renderer/features/sync/utils/ride-out';
 import { useAuthStore } from '/@/renderer/store';
+import { storageLimitText } from '/@/shared/utils/storage-limit';
 
 /**
  * The one drag-and-drop upload that is sending its files, or has just sent them (#293).
@@ -249,8 +250,17 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
                 query: { uploadSizeBytes: bytesTotal },
             });
             if (storage.allowed === false) {
+                // `reason` is a server's note ("storage limit exceeded"), not something to act on.
+                const error = storage.maxStorageBytes
+                    ? storageLimitText({
+                          fewer: 'files',
+                          maxBytes: storage.maxStorageBytes,
+                          uploadBytes: bytesTotal,
+                          usedBytes: storage.currentUsageBytes,
+                      })
+                    : storage.reason || 'Your library is full.';
                 patch({
-                    error: storage.reason || null,
+                    error,
                     phase: 'storage',
                     storageInfo: {
                         currentUsageBytes: storage.currentUsageBytes,
@@ -259,7 +269,7 @@ export const startDropUpload = async (files: DroppedFile[], skipped: SkippedFile
                 });
                 await reporter.stop(
                     {
-                        error: storage.reason || 'Your library is full.',
+                        error,
                         error_kind: 'storage',
                         state: 'failed',
                     },

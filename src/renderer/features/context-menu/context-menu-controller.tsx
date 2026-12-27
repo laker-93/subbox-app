@@ -53,6 +53,8 @@ export const ContextMenuController = createCallable<ContextMenuControllerProps, 
                 triggerRef.current?.dispatchEvent(
                     new MouseEvent('contextmenu', {
                         bubbles: true,
+                        // So the menu can stop Safari opening its own on top, which took every click.
+                        cancelable: true,
                         clientX: event.clientX,
                         clientY: event.clientY,
                     }),

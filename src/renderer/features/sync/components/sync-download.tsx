@@ -168,10 +168,15 @@ type SyncPlanResponse = z.infer<typeof pymixType._response.syncPlan>;
 // demoadmin's files) as a blob, then trigger the save from an object URL instead
 // of the raw URL (a plain <a href> to a cross-origin URL can't carry the session
 // cookie needed to authenticate the request).
-const downloadFileFromPymix = async (pymixBaseUrl: string, filename: string): Promise<void> => {
+const downloadFileFromPymix = async (
+    pymixBaseUrl: string,
+    filename: string,
+    onProgress: (bytesDone: number, bytesTotal: number | undefined) => void,
+): Promise<void> => {
     const blob = (await PymixController.downloadFile({
         baseUrl: pymixBaseUrl,
         filename,
+        onProgress,
         responseType: 'blob',
     })) as Blob;
 
@@ -251,6 +256,11 @@ export const SyncDownload = () => {
         warnings?: string;
         xmlPath?: string;
     }>('download.downloadResult', null);
+    // Web: how much of the zip has arrived. Null until pymix has made it.
+    const [webReceived, setWebReceived] = useKeptState<null | { done: number; total?: number }>(
+        'download.webReceived',
+        null,
+    );
     // Free space where tracks land, so the preview can say a download won't fit
     // before it starts. Desktop only; null when unknown.
     const [freeSpace, setFreeSpace] = useState<null | number>(null);
@@ -714,6 +724,7 @@ export const SyncDownload = () => {
                     serverId: serverId ?? '',
                 });
             } else {
+                setWebReceived(null);
                 setStep('downloading');
                 // Web: one file, whatever the user asked for — the tracks zip with
                 // the Rekordbox XML inside it, or the XML on its own. It has to be
@@ -767,6 +778,7 @@ export const SyncDownload = () => {
                 await downloadFileFromPymix(
                     urlConfig.pymix,
                     resolveDownloadFilename(result.downloadFilename, result.zipPath),
+                    (done, total) => setWebReceived({ done, total }),
                 );
 
                 setDownloadResult({ tracksExported: result.nTracksExported });
@@ -789,6 +801,7 @@ export const SyncDownload = () => {
         setDownloadResult,
         setError,
         setStep,
+        setWebReceived,
         useTracksInPlace,
         webExtractPath,
         writeSeratoCrates,
@@ -999,6 +1012,28 @@ export const SyncDownload = () => {
                         </>
                     }
                     phaseLabel={DOWNLOAD_PHASE_LABELS[p.phase] ?? 'Downloading...'}
+                />
+            );
+        }
+        // The browser shows a download of its own only once it has the whole file.
+        if (webReceived) {
+            const { done, total } = webReceived;
+            return (
+                <SyncProgress
+                    detail={
+                        <>
+                            <Text size="sm">
+                                {total
+                                    ? `${formatBytes(done)} of ${formatBytes(total)} (${Math.floor((100 * done) / total)}%)`
+                                    : formatBytes(done)}
+                            </Text>
+                            <Text c="dimmed" size="xs" ta="center">
+                                Keep this tab open. Your browser saves the file when it has all of
+                                it.
+                            </Text>
+                        </>
+                    }
+                    phaseLabel="Downloading..."
                 />
             );
         }

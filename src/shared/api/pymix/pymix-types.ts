@@ -1480,6 +1480,8 @@ const uploadJob = z.object({
             ...uploadStageBase,
             added: z.number().optional(),
             fixed: z.number().optional(),
+            left: z.number().optional(),
+            no_grid: z.number().optional(),
             not_checked: z.number().optional(),
             to_check: z.number().optional(),
             unchanged: z.number().optional(),

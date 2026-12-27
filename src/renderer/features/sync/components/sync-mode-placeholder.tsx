@@ -47,8 +47,7 @@ export const SyncModePlaceholder = () => {
     // Upload and Watch both write to the library, which pymix blocks for `demo`
     // (`require_uploader`). Marking the tabs up front is the point: the user should see
     // that these are locked before picking files, not after.
-    const lockedTooltip =
-        'The demo library is read-only. Request an invite to upload your own music.';
+    const lockedTooltip = 'The demo library is read-only. Uploading needs a library of your own.';
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

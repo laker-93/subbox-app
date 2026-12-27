@@ -3,6 +3,7 @@ import { useItemDraggingState } from '/@/renderer/components/item-list/helpers/i
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { PlayerContext } from '/@/renderer/features/player/context/player-context';
+import { entryKey } from '/@/renderer/features/playlists/utils/playlist-order';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { Folder, LibraryItem, QueueSong, Song } from '/@/shared/types/domain-types';
 import { DragOperation, DragTarget, DragTargetMap } from '/@/shared/types/drag-and-drop';
@@ -271,8 +272,8 @@ export const useItemDragDropState = <TElement extends HTMLElement = HTMLDivEleme
                         eventEmitter.emit('PLAYLIST_REORDER', {
                             edge: args.edge,
                             playlistId,
-                            sourceIds: args.source.id,
-                            targetId: targetItem.id,
+                            sourceIds: sourceItems.map(entryKey),
+                            targetId: entryKey(targetItem),
                         });
                     }
                 }

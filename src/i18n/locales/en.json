@@ -260,6 +260,8 @@
         "saveQueueFailed": "failed to save queue",
         "serverLockSingleServer": "only one server is allowed when server is locked",
         "serverNotSelectedError": "no server selected",
+        "listChanged": "The list was reloaded while its tracks were being selected. Select them again.",
+        "selectionIncomplete": "the rest of the list could not be selected",
         "serverRequired": "server required",
         "sessionExpiredError": "your session has expired",
         "systemFontError": "an error occurred when trying to get system fonts",
@@ -497,11 +499,14 @@
         },
         "editPlaylist": {
             "publicJellyfinNote": "Jellyfin for some reason does not expose whether a playlist is public or not. If you wish for this to remain public, please have the following input selected",
-            "editNote": "manual edits are not recommended for large playlists. are you sure you accept the risk of data loss incurred by overwriting the existing playlist?",
+            "changedElsewhere": "This playlist has changed since you opened it. Nothing was saved: press Edit to start again from how it is now.",
+            "orderNotSaved": "The new order was not fully saved. No tracks were lost: check the order below and press Save again.",
+            "orderSaved": "New order saved",
             "success": "$t(entity.playlist, {\"count\": 1}) updated successfully",
             "title": "edit $t(entity.playlist, {\"count\": 1})"
         },
         "removeFromPlaylist": {
+            "removeFailed": "Not every track was removed. The playlist now shows what is still in it",
             "notRepositioned_one": "The track was added back to the end of the playlist, but couldn't be moved to its old place",
             "notRepositioned_other": "The {{count}} tracks were added back to the end of the playlist, but couldn't be moved to their old places",
             "removed_one": "Removed 1 track from {{name}}",

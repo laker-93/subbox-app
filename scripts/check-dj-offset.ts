@@ -249,7 +249,9 @@ assert.equal(
 // A grid the analysis made is stored in the track's edit clock, as an edit is (pymix#286).
 assert.equal(appOf('analysis', 'serato'), 'rekordbox', 'analysis: Rekordbox without an edit_clock');
 assert.equal(appOf('analysis', 'rekordbox', 'serato'), 'serato', 'analysis: the edit_clock');
-assert.equal(appOf('recipe:3', 'serato'), null);
+// So is a cue an auto-cue recipe placed (#393).
+assert.equal(appOf('recipe:3', 'serato'), 'rekordbox', 'recipe: Rekordbox without an edit_clock');
+assert.equal(appOf('recipe:3', 'rekordbox', 'serato'), 'serato', 'recipe: the edit_clock');
 assert.equal(appOf(null, null), null);
 
 assert.equal(codecOf('mp3'), 'mp3');

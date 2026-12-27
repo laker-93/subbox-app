@@ -19,6 +19,7 @@ export type EventMap = {
     PLAYLIST_MOVE_UP: PlaylistMoveEventPayload;
     PLAYLIST_REORDER: PlaylistReorderEventPayload;
     QUEUE_RESTORED: QueueRestoredEventPayload;
+    SONGS_DELETED: SongsDeletedEventPayload;
     USER_FAVORITE: UserFavoriteEventPayload;
     USER_RATING: UserRatingEventPayload;
 };
@@ -70,6 +71,10 @@ export type QueueRestoredEventPayload = {
     data: Song[];
     index: number;
     position: number;
+};
+
+export type SongsDeletedEventPayload = {
+    id: string[];
 };
 
 export type UserFavoriteEventPayload = {

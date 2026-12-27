@@ -47,7 +47,7 @@ export const ArtistListInfiniteTable = ({
 
     const listQueryFn = api.controller.getArtistList;
 
-    const { getItem, getItemIndex, itemCount, loadedItems, onRangeChanged } =
+    const { getItem, getItemIndex, itemCount, loadedItems, loadRange, onRangeChanged } =
         useItemListInfiniteLoader({
             eventKey: ItemListKey.ARTIST,
             itemsPerPage,
@@ -105,6 +105,7 @@ export const ArtistListInfiniteTable = ({
             }}
             itemCount={itemCount}
             itemType={LibraryItem.ARTIST}
+            loadRange={loadRange}
             onColumnReordered={handleColumnReordered}
             onColumnResized={handleColumnResized}
             onRangeChanged={onRangeChanged}

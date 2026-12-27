@@ -76,6 +76,9 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
     const player2Ref = useRef<null | ReactPlayer>(null);
     const networkRetryCount1 = useRef(0);
     const networkRetryCount2 = useRef(0);
+    // Read when an error or its retry lands, by which time the players may have swapped.
+    const activePlayerNum = useRef(playerNum);
+    activePlayerNum.current = playerNum;
     const [ReactPlayerComponent, setReactPlayerComponent] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -165,6 +168,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
     }, []);
 
     const handleOnError = (
+        num: 1 | 2,
         playerRef: React.RefObject<null | ReactPlayer>,
         onEnded: () => void,
         onErrorPause: () => void,
@@ -184,6 +188,12 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                 meta: { error },
             });
 
+            // A crossfade starts the next track before its turn. Stop it, or react-player goes on
+            // thinking it plays and doesn't start it when its turn comes.
+            if (activePlayerNum.current !== num) {
+                target.pause();
+            }
+
             const isNetworkError =
                 error?.code === MediaError.MEDIA_ERR_NETWORK ||
                 error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
@@ -193,6 +203,17 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                     networkRetryCountRef.current += 1;
                     const audio = target;
                     setTimeout(() => {
+                        // Loaded again meanwhile (its turn came, or another track did): trying
+                        // again now would start it over.
+                        if (!audio.error) {
+                            return;
+                        }
+                        // The next track, loading behind the one playing: try again, but leave
+                        // the music alone.
+                        if (activePlayerNum.current !== num) {
+                            audio.load();
+                            return;
+                        }
                         pauseBothPlayers();
                         audio.load();
                         audio.play().catch(() => {
@@ -207,6 +228,11 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
             }
 
             if (error?.code !== MediaError.MEDIA_ERR_DECODE && !isNetworkError) {
+                return;
+            }
+
+            // It is loaded again, and its error dealt with, when its turn comes (below).
+            if (activePlayerNum.current !== num) {
                 return;
             }
 
@@ -225,6 +251,20 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
         networkRetryCount1.current = 0;
         networkRetryCount2.current = 0;
     }, [src1, src2]);
+
+    // A track that failed to load while it waited says nothing more when its turn comes: load it
+    // again, so it either plays or fails as the current track.
+    useEffect(() => {
+        const [player, retries] =
+            playerNum === 1
+                ? [player1Ref.current, networkRetryCount1]
+                : [player2Ref.current, networkRetryCount2];
+        const internal = player?.getInternalPlayer();
+        if (internal instanceof HTMLAudioElement && internal.error) {
+            retries.current = 0;
+            internal.load();
+        }
+    }, [playerNum]);
 
     // When not transitioning, ensure only the active player can play (e.g. after seek/prev during transition)
     useEffect(() => {
@@ -289,6 +329,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                 muted={isMuted}
                 onEnded={src1 ? () => onEndedPlayer1() : undefined}
                 onError={handleOnError(
+                    1,
                     player1Ref,
                     () => onEndedPlayer1(),
                     onErrorPause,
@@ -314,6 +355,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                 muted={isMuted}
                 onEnded={src2 ? () => onEndedPlayer2() : undefined}
                 onError={handleOnError(
+                    2,
                     player2Ref,
                     () => onEndedPlayer2(),
                     onErrorPause,

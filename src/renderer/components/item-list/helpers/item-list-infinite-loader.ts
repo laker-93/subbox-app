@@ -8,7 +8,12 @@ import {
 import throttle from 'lodash/throttle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import i18n from '/@/i18n/i18n';
 import { queryKeys } from '/@/renderer/api/query-keys';
+import {
+    missingBlocks,
+    RANGE_BLOCK_SIZE,
+} from '/@/renderer/components/item-list/helpers/missing-blocks';
 import { useListContext } from '/@/renderer/context/list-context';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
@@ -33,6 +38,8 @@ export const getListQueryKeyName = (itemType: LibraryItem): string => {
             return 'albums';
     }
 };
+
+const RANGE_CONCURRENCY = 4;
 
 type InfiniteLoaderCacheData = {
     dataMap: Map<number, unknown>;
@@ -90,6 +97,8 @@ export const useItemListInfiniteLoader = ({
     const refetchPromiseRef = useRef<null | Promise<void>>(null);
     const previousDataQueryKeyRef = useRef<string>('');
     const isRefetchingRef = useRef<boolean>(false);
+    // Counts the times the rows were thrown away to be read again (a delete, an upload, Refresh).
+    const resetsRef = useRef(0);
 
     const { data: totalItemCount } = useSuspenseQuery<number, any, number, any>(listCountQuery);
 
@@ -319,6 +328,7 @@ export const useItemListInfiniteLoader = ({
                     };
                 });
                 lastFetchedPageRef.current = -1;
+                resetsRef.current += 1;
             }
 
             // Add a delay to make the refresh visually clear
@@ -437,6 +447,64 @@ export const useItemListInfiniteLoader = ({
 
     const itemCount = totalItemCount ?? 0;
 
+    // Every row between two indexes, fetching the ones no scroll has loaded yet: what a
+    // selection covers is not only what has been on screen (#415).
+    const loadRange = useCallback(
+        async (startIndex: number, stopIndex: number): Promise<unknown[]> => {
+            const queryAtStart = previousDataQueryKeyRef.current;
+            const resetsAtStart = resetsRef.current;
+            const loadedMap = () =>
+                queryClient.getQueryData<InfiniteLoaderCacheData>(dataQueryKey)?.dataMap;
+
+            const missing = missingBlocks(
+                (index) => loadedMap()?.has(index) ?? false,
+                startIndex,
+                stopIndex,
+            );
+
+            const fetched = new Map<number, unknown>();
+            const fetchBlock = async (block: number) => {
+                const result = await listQueryFn({
+                    apiClientProps: { serverId },
+                    query: { ...query, limit: RANGE_BLOCK_SIZE, startIndex: block },
+                });
+                result.items.forEach((item, offset) => fetched.set(block + offset, item));
+            };
+            for (let i = 0; i < missing.length; i += RANGE_CONCURRENCY) {
+                await Promise.all(missing.slice(i, i + RANGE_CONCURRENCY).map(fetchBlock));
+                // Filtered or sorted meanwhile: these are the rows of another list.
+                if (previousDataQueryKeyRef.current !== queryAtStart) return [];
+                // Reloaded meanwhile: rows have moved, so these don't belong at these indexes.
+                if (resetsRef.current !== resetsAtStart) {
+                    throw new Error(i18n.t('error.listChanged') as string);
+                }
+            }
+
+            if (fetched.size > 0) {
+                queryClient.setQueryData(dataQueryKey, (prev: InfiniteLoaderCacheData) => {
+                    const dataMap = new Map(prev.dataMap);
+                    const idToIndexMap = new Map(prev.idToIndexMap);
+                    // A row already here may hold a newer star or rating: keep it.
+                    fetched.forEach((item, index) => {
+                        if (dataMap.has(index)) return;
+                        dataMap.set(index, item);
+                        idToIndexMap.set(String((item as { id: string }).id), index);
+                    });
+                    return { ...prev, dataMap, idToIndexMap, version: prev.version + 1 };
+                });
+            }
+
+            const rows = loadedMap();
+            const items: unknown[] = [];
+            for (let index = startIndex; index <= stopIndex; index++) {
+                const item = rows?.get(index);
+                if (item) items.push(item);
+            }
+            return items;
+        },
+        [dataQueryKey, listQueryFn, query, queryClient, serverId],
+    );
+
     const getItem = useCallback(
         (index: number) => {
             return (data as any).dataMap?.get(index);
@@ -465,6 +533,7 @@ export const useItemListInfiniteLoader = ({
         getItemIndex,
         itemCount,
         loadedItems,
+        loadRange,
         onRangeChanged,
         refresh,
         updateItems,

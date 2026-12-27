@@ -37,16 +37,23 @@ export const ArtistListInfiniteGrid = ({
 
     const listQueryFn = api.controller.getArtistList;
 
-    const { dataVersion, getItem, getItemIndex, itemCount, loadedItems, onRangeChanged } =
-        useItemListInfiniteLoader({
-            eventKey: ItemListKey.ARTIST,
-            itemsPerPage,
-            itemType: LibraryItem.ARTIST,
-            listCountQuery,
-            listQueryFn,
-            query,
-            serverId,
-        });
+    const {
+        dataVersion,
+        getItem,
+        getItemIndex,
+        itemCount,
+        loadedItems,
+        loadRange,
+        onRangeChanged,
+    } = useItemListInfiniteLoader({
+        eventKey: ItemListKey.ARTIST,
+        itemsPerPage,
+        itemType: LibraryItem.ARTIST,
+        listCountQuery,
+        listQueryFn,
+        query,
+        serverId,
+    });
 
     const { handleOnScrollEnd, scrollOffset } = useItemListScrollPersist({
         enabled: saveScrollOffset,
@@ -70,6 +77,7 @@ export const ArtistListInfiniteGrid = ({
             itemCount={itemCount}
             itemsPerRow={itemsPerRow}
             itemType={LibraryItem.ARTIST}
+            loadRange={loadRange}
             onRangeChanged={onRangeChanged}
             onScrollEnd={handleOnScrollEnd}
             rows={rows}

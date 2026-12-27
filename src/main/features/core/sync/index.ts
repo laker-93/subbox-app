@@ -64,6 +64,11 @@ import {
     recordTrackLocations,
 } from '/@/main/features/core/sync/record-locations';
 import {
+    rekordboxFileKey,
+    type TrackMatch,
+    tracksToSend,
+} from '/@/main/features/core/sync/rekordbox-files';
+import {
     extractPlaylists,
     ParsedPlaylist,
     ParsedTrack,
@@ -86,6 +91,7 @@ import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetr
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
 import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
+import { storageLimitText } from '/@/shared/utils/storage-limit';
 
 /** What pymix calls the Rekordbox XML it writes, in the zip and on its own. */
 const XML_FILENAME = 'subbox_rb_export.xml';
@@ -103,10 +109,10 @@ export interface PlaylistPreview {
     path: string[];
     trackCount: number;
     /**
-     * Dedup key (`${artist} - ${cleanName}`) for each track in the playlist that would
-     * count toward an upload, in the same scheme as the `trackMap` dedup below. Lets the
-     * renderer report a unique-track total across selected playlists instead of a raw
-     * sum of `trackCount`, which double-counts tracks shared by multiple playlists.
+     * The file (`rekordboxFileKey`) of each track in the playlist that would count toward
+     * an upload, as the `trackMap` dedup below has it. Lets the renderer report a
+     * unique-track total across selected playlists instead of a raw sum of `trackCount`,
+     * which double-counts tracks shared by multiple playlists.
      */
     trackKeys: string[];
     /** The synthetic entry for the XML's tracks in no playlist (#337). Its name is
@@ -163,7 +169,7 @@ type LocalTrack = {
 };
 
 type TrackEligibility =
-    | { artist: string; cleanName: string; key: string; uploadable: true }
+    | { artist: string; cleanName: string; uploadable: true }
     | { reason: string; uploadable: false };
 
 /** The upload screen's playlist list for a Rekordbox XML: an export the user
@@ -258,9 +264,8 @@ function trackEligibility(track: ParsedTrack): TrackEligibility {
     // A blank Artist is allowed: untagged WAVs have none, and pymix finds an uploaded
     // track by its file (userLocation → subbox_id), not its name (pymix#239), so the
     // artist isn't needed to place it in a playlist or apply its cues (#201). The XML
-    // parser gives a blank Artist as null; send '' instead, because pymix echoes a
-    // null back from /sync/match_tracks as '' (the key rebuilt from that echo has to
-    // match this one) and /sync/map_meta's originalArtist is a required string. It
+    // parser gives a blank Artist as null; send '' instead, because /sync/map_meta's
+    // originalArtist is a required string. It
     // stays '' on the wire rather than a placeholder so pymix's name match can't pair
     // it with some other artist-less track of the same title.
     const artist = track.artist?.trim() ? track.artist : '';
@@ -273,18 +278,14 @@ function trackEligibility(track: ParsedTrack): TrackEligibility {
         return { reason: 'title is only the artist/album name', uploadable: false };
     }
 
-    // Keyed on the raw artist rather than the trimmed one: pymix echoes back the artist
-    // we send to /sync/match_tracks verbatim, and `trackKeyToTrack` below is rebuilt
-    // from that echo, so the two spellings have to agree.
-    return { artist, cleanName, key: `${artist} - ${cleanName}`, uploadable: true };
+    return { artist, cleanName, uploadable: true };
 }
 
 // ── Parse XML → return playlist previews ───────────────────────────────────
 
 function trackKeysForPlaylist(pl: { tracks: ParsedTrack[] }): string[] {
     return pl.tracks.reduce<string[]>((keys, track) => {
-        const eligibility = trackEligibility(track);
-        if (eligibility.uploadable) keys.push(eligibility.key);
+        if (trackEligibility(track).uploadable) keys.push(rekordboxFileKey(track));
         return keys;
     }, []);
 }
@@ -404,7 +405,7 @@ handleKeepingAwake(
         // and why instead of just reporting a smaller number than the user expected.
         const trackMap = new Map<string, ParsedTrack>();
         // Which selected playlists each file is in, for the missing-file report (#338).
-        const playlistsByLocation = new Map<string, string[]>();
+        const playlistsByFile = new Map<string, string[]>();
         const droppedTracks: Array<{ reason: string; trackName: string }> = [];
         const seenDropped = new Set<string>();
         for (const pl of selectedPlaylists) {
@@ -424,12 +425,20 @@ handleKeepingAwake(
 
                 track.artist = eligibility.artist;
                 track.cleanName = eligibility.cleanName;
-                const inPlaylists = playlistsByLocation.get(track.location) ?? [];
+                const key = rekordboxFileKey(track);
+                const inPlaylists = playlistsByFile.get(key) ?? [];
                 const label = pl.name === NOPLAYLIST_NAME ? 'not in a playlist' : pl.name;
                 if (!inPlaylists.includes(label)) inPlaylists.push(label);
-                playlistsByLocation.set(track.location, inPlaylists);
-                if (!trackMap.has(eligibility.key)) {
-                    trackMap.set(eligibility.key, track);
+                playlistsByFile.set(key, inPlaylists);
+                // Of a file listed twice, the copy that is on this computer.
+                const chosen = trackMap.get(key);
+                if (
+                    !chosen ||
+                    (chosen.location !== track.location &&
+                        !fs.existsSync(chosen.location) &&
+                        fs.existsSync(track.location))
+                ) {
+                    trackMap.set(key, track);
                 }
             }
         }
@@ -488,18 +497,11 @@ handleKeepingAwake(
         // server-side concurrently, so a chunk of this size stays well within the limit
         // regardless of total library size; the server also preserves per-chunk order.
         const MATCH_CHUNK_SIZE = 500;
-        type MatchedTrack = {
-            artist: string;
-            matched: boolean;
-            // The library track it matched (laker-93/pymix#247); absent from an older pymix.
-            subboxId?: null | string;
-            title: string;
-        };
-        const matchedTracks: MatchedTrack[] = [];
+        const matchedTracks: TrackMatch[] = [];
         for (let i = 0; i < clientTracks.length; i += MATCH_CHUNK_SIZE) {
             const chunk = clientTracks.slice(i, i + MATCH_CHUNK_SIZE);
             const matchResponse = await withPymixAuth<{
-                tracks: MatchedTrack[];
+                tracks: TrackMatch[];
             }>(pymixAuth, (cookie) =>
                 axios.post(
                     `${pymixUrl}/sync/match_tracks`,
@@ -510,12 +512,15 @@ handleKeepingAwake(
             matchedTracks.push(...matchResponse.data.tracks);
         }
 
-        const missingTracks: Array<{ artist: string; title: string }> = [];
-        for (const track of matchedTracks) {
-            if (track.matched === false) {
-                missingTracks.push(track);
+        // pymix answers in request order.
+        const toSend = tracksToSend(allTracks, matchedTracks, (file) => {
+            try {
+                return fs.statSync(file).size;
+            } catch {
+                return null;
             }
-        }
+        });
+        const missingTracks = allTracks.filter((_, i) => toSend[i]);
 
         // A matched track isn't sent, so /sync/map_meta never records where it is on
         // this machine. Record it now, so a later download can use it in place
@@ -523,7 +528,7 @@ handleKeepingAwake(
         const libraryRoot = getLibraryRoot();
         const matchedLocations = matchedTrackLocations(
             clientTracks,
-            matchedTracks,
+            matchedTracks.map((m, i) => ({ ...m, matched: !toSend[i] })),
             fs.existsSync,
             libraryRoot,
         );
@@ -544,19 +549,10 @@ handleKeepingAwake(
             );
         }
 
-        // Build lookup from key → ParsedTrack
-        const trackKeyToTrack: Record<string, ParsedTrack> = {};
-        for (const track of allTracks) {
-            const key = `${track.artist} - ${track.cleanName}`;
-            trackKeyToTrack[key] = track;
-        }
-
         // Step 2.5: Check storage quota before uploading
         let totalUploadBytes = 0;
-        for (const missingTrack of missingTracks) {
-            const trackName = `${missingTrack.artist} - ${missingTrack.title}`;
-            const track = trackKeyToTrack[trackName];
-            if (track?.location && fs.existsSync(track.location)) {
+        for (const track of missingTracks) {
+            if (track.location && fs.existsSync(track.location)) {
                 totalUploadBytes += fs.statSync(track.location).size;
             }
         }
@@ -581,15 +577,13 @@ handleKeepingAwake(
 
             if (storageRes.data?.allowed === false) {
                 console.log(storageRes.data);
-                const maxBytes = storageRes.data?.maxStorageBytes ?? 0;
-                const currentBytes = storageRes.data?.currentUsageBytes ?? 0;
-                const maxMB = Math.round(maxBytes / (1024 * 1024));
-                const currentMB = Math.round(currentBytes / (1024 * 1024));
-                const uploadMB = Math.round(totalUploadBytes / (1024 * 1024));
-                throw new Error(
-                    `STORAGE_LIMIT_EXCEEDED:Your upload of ${uploadMB} MB would exceed your storage limit. ` +
-                        `You are currently using ${currentMB} MB of your ${maxMB} MB allowance.`,
-                );
+                const text = storageLimitText({
+                    fewer: 'playlists',
+                    maxBytes: storageRes.data?.maxStorageBytes ?? 0,
+                    uploadBytes: totalUploadBytes,
+                    usedBytes: storageRes.data?.currentUsageBytes ?? 0,
+                });
+                throw new Error(`STORAGE_LIMIT_EXCEEDED:${text}`);
             }
         } else {
             console.log(
@@ -623,11 +617,10 @@ handleKeepingAwake(
             track: ParsedTrack;
             trackName: string;
         }> = [];
-        for (const missingTrack of missingTracks) {
-            const trackName = `${missingTrack.artist} - ${missingTrack.title}`;
-            const track = trackKeyToTrack[trackName];
+        for (const track of missingTracks) {
+            const trackName = `${track.artist} - ${track.cleanName}`;
 
-            if (!track?.location) {
+            if (!track.location) {
                 console.warn(`Track metadata missing for "${trackName}", skipping`);
                 skippedCount++;
                 continue;
@@ -640,7 +633,7 @@ handleKeepingAwake(
                 skippedCount++;
                 missingFiles.push({
                     location: track.location,
-                    playlists: playlistsByLocation.get(track.location) ?? [],
+                    playlists: playlistsByFile.get(rekordboxFileKey(track)) ?? [],
                     trackName: describeTrack(track),
                 });
                 continue;
@@ -807,8 +800,8 @@ handleKeepingAwake(
                     filePath: track.location,
                     onProgress: (bytesUploaded, fileBytes) => {
                         const pct = ((bytesUploaded / fileBytes) * 100).toFixed(1);
-                        activeUploads.set(trackName, `${trackName} (${pct}%)`);
-                        bytesInFlight.set(trackName, bytesUploaded);
+                        activeUploads.set(stagingPath, `${trackName} (${pct}%)`);
+                        bytesInFlight.set(stagingPath, bytesUploaded);
                         emitUploadingProgress();
                     },
                     run,
@@ -816,13 +809,13 @@ handleKeepingAwake(
                     trackName,
                 });
 
-                activeUploads.delete(trackName);
+                activeUploads.delete(stagingPath);
                 try {
                     bytesDone += fs.statSync(track.location).size;
                 } catch {
-                    bytesDone += bytesInFlight.get(trackName) ?? 0;
+                    bytesDone += bytesInFlight.get(stagingPath) ?? 0;
                 }
-                bytesInFlight.delete(trackName);
+                bytesInFlight.delete(stagingPath);
                 completedCount++;
                 uploadedCount++;
                 emitUploadingProgress(trackName);
@@ -838,8 +831,8 @@ handleKeepingAwake(
                     concurrency: CONCURRENCY,
                     items: tracksToUpload,
                     onFailed: (item, reason, err) => {
-                        activeUploads.delete(item.trackName);
-                        bytesInFlight.delete(item.trackName);
+                        activeUploads.delete(item.stagingPath);
+                        bytesInFlight.delete(item.stagingPath);
                         completedCount++;
                         skippedCount++;
                         failedTracks.push({

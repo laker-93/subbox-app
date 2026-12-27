@@ -7,8 +7,10 @@ import { BeatgridEncoder, Builder, Crate, Track, V2Encoder } from 'tserato';
 
 import {
     CRATE_ZIP_FILENAME,
+    crateEntryPath,
     crateFileNames,
     crateTrackPath,
+    localTrackPath,
     nodeKey,
     readCrateTree,
     readTrackCues,
@@ -18,6 +20,7 @@ import {
     SeratoBeatgridWire,
     SeratoCueWire,
     storedTrackPath,
+    volumeName,
     volumeRootOf,
     writeCrates,
     writeTrackCues,
@@ -251,6 +254,7 @@ function main(): void {
     checkFileNamesMatchTseratoSave();
     checkCratesAreWritten();
     checkPathsAreStoredSeratoStyle();
+    checkEntryAndLocalPaths();
     checkATrackDownloadedUnderAnOlderNameIsFound();
     checkAnExistingParentCrateSurvives();
     checkAParentAndItsSubCrateInOneCall();
@@ -658,6 +662,62 @@ function checkCueWritesPreserveTheAnalysis(): void {
         `  GEOB preservation: cues written into an analysed track, all ` +
             `${framesAfter.length} frames intact — OK`,
     );
+}
+
+/**
+ * Two paths for one crate entry (#115): the one pymix reads from the crate, which the manifest
+ * is keyed on, and where the file is. They are the same only on a Mac's own disk.
+ */
+function checkEntryAndLocalPaths(): void {
+    const entry = '/Music/Bicep/Glue.mp3';
+    const here = (...files: string[]) => {
+        return (file: string) => files.includes(file);
+    };
+    const mac = (folder: string, ...files: string[]) =>
+        localTrackPath(folder, entry, path.posix, here(...files));
+    const win = (folder: string, ...files: string[]) =>
+        localTrackPath(folder, entry, path.win32, here(...files));
+
+    assert.equal(
+        mac('/Volumes/DJ USB/_Serato_', '/Volumes/DJ USB/Music/Bicep/Glue.mp3', entry),
+        '/Volumes/DJ USB/Music/Bicep/Glue.mp3',
+        'the file on the drive, even with one at the same path on the Mac',
+    );
+    assert.equal(mac('/Users/dj/Music/_Serato_', entry), entry);
+    assert.equal(
+        mac('/Volumes/DJ USB/Backup/_Serato_', entry),
+        entry,
+        "a copied _Serato_ folder still finds the Mac's own files",
+    );
+    assert.equal(
+        mac('/Volumes/DJ USB/_Serato_'),
+        '/Volumes/DJ USB/Music/Bicep/Glue.mp3',
+        'a missing file is missing from the drive',
+    );
+    assert.equal(win('E:\\_Serato_', 'E:\\Music\\Bicep\\Glue.mp3'), 'E:\\Music\\Bicep\\Glue.mp3');
+
+    // What tserato hands over on each system for that entry.
+    assert.equal(crateEntryPath(entry, path.posix), entry);
+    assert.equal(crateEntryPath('C:\\Music\\Bicep\\Glue.mp3', path.win32), entry);
+    // A backslash is an ordinary character in a Mac file name.
+    assert.equal(crateEntryPath('/Music/AC\\DC.mp3', path.posix), '/Music/AC\\DC.mp3');
+
+    // And back: what a download writes into a crate on Windows.
+    assert.equal(
+        storedTrackPath('E:\\_Serato_', 'E:\\Music\\Bicep\\Glue.mp3', path.win32),
+        'Music/Bicep/Glue.mp3',
+    );
+    assert.equal(volumeRootOf('e:\\_Serato_', path.win32), 'E:\\');
+    assert.notEqual(
+        volumeRootOf('C:\\Users\\dj\\Music\\_Serato_', path.win32),
+        volumeRootOf('E:\\Music', path.win32),
+    );
+    assert.deepEqual(['/', '/Volumes/DJ USB', 'E:\\'].map(volumeName), [
+        'this Mac',
+        'DJ USB',
+        'drive E:',
+    ]);
+    console.log('  reading: a drive’s files are found, and pymix’s key is kept — OK');
 }
 
 function checkFileNamesMatchTseratoSave(): void {

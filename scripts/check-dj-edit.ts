@@ -13,6 +13,12 @@ import {
     markContext,
     TrackOffsetContext,
 } from '../src/renderer/features/dj/utils/dj-offset';
+import {
+    afterEdit,
+    afterStep,
+    EditTimeline,
+    openTimeline,
+} from '../src/renderer/features/dj/utils/edit-timeline';
 import { DjCuedata } from '../src/shared/api/pymix/pymix-types';
 
 // Check for subbox-app#241: the prep view's edits are written in the clock pymix#291
@@ -95,5 +101,31 @@ assert.equal(
     true,
     'a move from a pad that changed: ask',
 );
+
+// --- undo and redo, each of which writes a version of its own (#263) ---
+// `states` is what each version holds; version n is states[n - 1].
+const states = ['opened'];
+let line: EditTimeline = openTimeline(1);
+const edit = (state: string) => (line = afterEdit(line, states.push(state)));
+const step = (by: -1 | 1) =>
+    (line = afterStep(line, by, states.push(states[line.versions[line.at + by] - 1])));
+const now = () => states[states.length - 1];
+
+edit('cue C set');
+edit('cue C named');
+const seen = ([-1, 1, -1, -1] as const).map((by) => (step(by), now()));
+assert.deepEqual(
+    seen,
+    ['cue C set', 'cue C named', 'cue C set', 'opened'],
+    'undo, redo, undo, undo ends before both edits',
+);
+assert.equal(line.at, 0, 'and there is nothing further back');
+step(1);
+edit('cue D set');
+assert.equal(line.at, line.versions.length - 1, 'a new edit: nothing to redo');
+step(-1);
+assert.equal(now(), 'cue C set');
+step(-1);
+assert.equal(now(), 'opened', 'the edit that was undone first never comes back');
 
 console.log('dj-edit: every check passed');

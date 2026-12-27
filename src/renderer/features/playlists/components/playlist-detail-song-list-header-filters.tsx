@@ -1,10 +1,8 @@
-import { openContextModal } from '@mantine/modals';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
-import i18n from '/@/i18n/i18n';
 import {
     ALBUM_TABLE_COLUMNS,
     PLAYLIST_SONG_TABLE_COLUMNS,
@@ -15,6 +13,8 @@ import { ContextMenuController } from '/@/renderer/features/context-menu/context
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { ClientSideSongFilters } from '/@/renderer/features/playlists/components/client-side-song-filters';
 import { usePlaylistSongListFilters } from '/@/renderer/features/playlists/hooks/use-playlist-song-list-filters';
+import { useSavePlaylistOrder } from '/@/renderer/features/playlists/mutations/save-playlist-order-mutation';
+import { isInOrder } from '/@/renderer/features/playlists/utils/playlist-order';
 import { FilterButton } from '/@/renderer/features/shared/components/filter-button';
 import {
     ListConfigMenu,
@@ -41,16 +41,11 @@ import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Modal } from '/@/shared/components/modal/modal';
+import { toast } from '/@/shared/components/toast/toast';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
-import {
-    LibraryItem,
-    Playlist,
-    SongListSort,
-    SortOrder,
-    UpdatePlaylistBody,
-} from '/@/shared/types/domain-types';
+import { LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
 interface PlaylistDetailSongListHeaderFiltersProps {
@@ -162,7 +157,8 @@ export const PlaylistDetailSongListHeaderFilters = ({
 
     const { ref: containerRef, ...breakpoints } = useContainerQuery();
 
-    const isViewEditMode = !isSmartPlaylist && (breakpoints.isSm || isAlbumMode);
+    // The album view has no order to change.
+    const isViewEditMode = !isSmartPlaylist && !isAlbumMode && breakpoints.isSm;
     const isEditMode = mode === 'edit';
 
     const [collapsed, setCollapsed] = useLocalStorage<boolean>({
@@ -202,7 +198,7 @@ export const PlaylistDetailSongListHeaderFilters = ({
                 <MoreButton onClick={handleMore} />
             </Group>
             <Group gap="sm" wrap="nowrap">
-                {isViewEditMode && <SaveAndReplaceButton mode={mode} playlist={detailQuery.data} />}
+                {isViewEditMode && isEditMode && <SaveOrderButton />}
                 {isViewEditMode && (
                     <Button
                         onClick={() => setMode?.(mode === 'edit' ? 'view' : 'edit')}
@@ -210,7 +206,7 @@ export const PlaylistDetailSongListHeaderFilters = ({
                         variant="subtle"
                     >
                         {mode === 'edit'
-                            ? t('common.view', { postProcess: 'titleCase' })
+                            ? t('common.cancel', { postProcess: 'titleCase' })
                             : t('common.edit', { postProcess: 'titleCase' })}
                     </Button>
                 )}
@@ -251,55 +247,46 @@ export const PlaylistDetailSongListHeaderFilters = ({
     );
 };
 
-export const openSaveAndReplaceModal = (playlistId: string, updateBody: UpdatePlaylistBody) => {
-    openContextModal({
-        innerProps: { playlistId, updateBody },
-        modalKey: 'saveAndReplace',
-        size: 'sm',
-        title: i18n.t('common.saveAndReplace', { postProcess: 'titleCase' }) as string,
-    });
-};
-
-const SaveAndReplaceButton = ({
-    mode,
-    playlist,
-}: {
-    mode: 'edit' | 'view' | undefined;
-    playlist: Playlist | undefined;
-}) => {
+// Subbox-only: what used to be here saved the playlist's name and said "updated", not the order.
+const SaveOrderButton = () => {
     const { t } = useTranslation();
     const { playlistId } = useParams() as { playlistId: string };
+    const serverId = useCurrentServerId();
+    const { listData, setMode } = useListContext();
+    const { isPending, mutate } = useSavePlaylistOrder();
+    const songs = (listData ?? []) as Song[];
+    const isChanged = !isInOrder(songs.map((song) => Number(song.playlistItemId)));
 
-    const handleOpenModal = useCallback(() => {
-        if (!playlistId || !playlist) return;
-
-        const updateBody: UpdatePlaylistBody = {
-            comment: playlist.description ?? '',
-            name: playlist.name,
-            ownerId: playlist.ownerId ?? '',
-            public: playlist.public ?? false,
-            queryBuilderRules: playlist.rules ?? undefined,
-            sync: playlist.sync ?? false,
-        };
-
-        openSaveAndReplaceModal(playlistId, updateBody);
-    }, [playlistId, playlist]);
-
-    if (mode === 'view') {
-        return null;
-    }
+    const handleSave = () =>
+        mutate(
+            { playlistId, serverId, songs },
+            {
+                onError: (error) =>
+                    toast.error({
+                        message: error.message,
+                        title: t('error.genericError', { postProcess: 'sentenceCase' }),
+                    }),
+                onSuccess: () => {
+                    setMode?.('view');
+                    toast.success({ message: t('form.editPlaylist.orderSaved') });
+                },
+            },
+        );
 
     return (
         <Button
-            leftSection={<Icon color="error" icon="save" />}
-            onClick={handleOpenModal}
+            disabled={!isChanged}
+            leftSection={<Icon icon="save" />}
+            loading={isPending}
+            onClick={handleSave}
             size="sm"
             variant="subtle"
         >
-            {t('common.saveAndReplace', { postProcess: 'titleCase' })}
+            {t('common.save', { postProcess: 'titleCase' })}
         </Button>
     );
 };
+
 // const GenreFilterSelection = () => {
 //     const { t } = useTranslation();
 //     const { playlistId } = useParams() as { playlistId: string };

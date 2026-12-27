@@ -2,6 +2,7 @@ import type { ServerInferResponses } from '@ts-rest/core';
 
 import dayjs from 'dayjs';
 import { set } from 'idb-keyval';
+import chunk from 'lodash/chunk';
 import filter from 'lodash/filter';
 import orderBy from 'lodash/orderBy';
 import md5 from 'md5';
@@ -133,6 +134,9 @@ function sortAndPaginate<T>(
     };
 }
 
+// Ids in one star request. They go in the address, which Cloudflare cuts off at 16 KB.
+const FAVORITE_IDS = 200;
+
 export const SubsonicController: InternalControllerEndpoint = {
     addToPlaylist: async ({ apiClientProps, body, query }) => {
         const res = await ssApiClient(apiClientProps).updatePlaylist({
@@ -201,19 +205,21 @@ export const SubsonicController: InternalControllerEndpoint = {
     createFavorite: async (args) => {
         const { apiClientProps, query } = args;
 
-        const res = await ssApiClient(apiClientProps).createFavorite({
-            query: {
-                albumId: query.type === LibraryItem.ALBUM ? query.id : undefined,
-                artistId:
-                    query.type === LibraryItem.ALBUM_ARTIST || query.type === LibraryItem.ARTIST
-                        ? query.id
-                        : undefined,
-                id: query.type === LibraryItem.SONG ? query.id : undefined,
-            },
-        });
+        for (const ids of chunk(query.id, FAVORITE_IDS)) {
+            const res = await ssApiClient(apiClientProps).createFavorite({
+                query: {
+                    albumId: query.type === LibraryItem.ALBUM ? ids : undefined,
+                    artistId:
+                        query.type === LibraryItem.ALBUM_ARTIST || query.type === LibraryItem.ARTIST
+                            ? ids
+                            : undefined,
+                    id: query.type === LibraryItem.SONG ? ids : undefined,
+                },
+            });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to create favorite');
+            if (res.status !== 200) {
+                throw new Error('Failed to create favorite');
+            }
         }
 
         return null;
@@ -254,19 +260,21 @@ export const SubsonicController: InternalControllerEndpoint = {
     deleteFavorite: async (args) => {
         const { apiClientProps, query } = args;
 
-        const res = await ssApiClient(apiClientProps).removeFavorite({
-            query: {
-                albumId: query.type === LibraryItem.ALBUM ? query.id : undefined,
-                artistId:
-                    query.type === LibraryItem.ALBUM_ARTIST || query.type === LibraryItem.ARTIST
-                        ? query.id
-                        : undefined,
-                id: query.type === LibraryItem.SONG ? query.id : undefined,
-            },
-        });
+        for (const ids of chunk(query.id, FAVORITE_IDS)) {
+            const res = await ssApiClient(apiClientProps).removeFavorite({
+                query: {
+                    albumId: query.type === LibraryItem.ALBUM ? ids : undefined,
+                    artistId:
+                        query.type === LibraryItem.ALBUM_ARTIST || query.type === LibraryItem.ARTIST
+                            ? ids
+                            : undefined,
+                    id: query.type === LibraryItem.SONG ? ids : undefined,
+                },
+            });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to delete favorite');
+            if (res.status !== 200) {
+                throw new Error('Failed to delete favorite');
+            }
         }
 
         return null;

@@ -16,7 +16,8 @@ export const useRemoveFromPlaylist = (options?: MutationOptions) => {
                 apiClientProps: { serverId: args.apiClientProps.serverId },
             });
         },
-        onSuccess: (_data, variables) => {
+        // Settled, not succeeded: one that fails part way has removed some, and moved the rest up.
+        onSettled: (_data, _error, variables) => {
             const { apiClientProps } = variables;
             const serverId = apiClientProps.serverId;
 

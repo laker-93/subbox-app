@@ -28,6 +28,8 @@ export interface ParsedTrack {
     fileExtension: string;
     location: string;
     name: null | string;
+    /** In bytes, as Rekordbox recorded it; '' when the XML has none. */
+    size: string;
     totalTime: string;
 }
 
@@ -214,6 +216,7 @@ function parseTrack(track: Track): ParsedTrack {
         fileExtension: path.extname(location),
         location,
         name: track.getAttribute('Name') || null,
+        size: track.getAttribute('Size') || '',
         totalTime: track.getAttribute('TotalTime') || '',
     };
 }

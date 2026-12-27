@@ -45,7 +45,7 @@ export const SongListInfiniteTable = ({
     const listQueryFn = api.controller.getSongList;
     const { pageKey } = useListContext();
 
-    const { getItem, getItemIndex, itemCount, loadedItems, onRangeChanged } =
+    const { getItem, getItemIndex, itemCount, loadedItems, loadRange, onRangeChanged } =
         useItemListInfiniteLoader({
             eventKey: pageKey || ItemListKey.SONG,
             itemsPerPage,
@@ -106,6 +106,7 @@ export const SongListInfiniteTable = ({
             }}
             itemCount={itemCount}
             itemType={LibraryItem.SONG}
+            loadRange={loadRange}
             onColumnReordered={handleColumnReordered}
             onColumnResized={handleColumnResized}
             onRangeChanged={onRangeChanged}

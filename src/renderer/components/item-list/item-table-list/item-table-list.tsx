@@ -51,6 +51,7 @@ import {
     useColumnCellComponents,
 } from '/@/renderer/components/item-list/item-table-list/memoized-cell-router';
 import { TableColumnMenuProvider } from '/@/renderer/components/item-list/item-table-list/table-column-menu-provider';
+import { SelectionDialog } from '/@/renderer/components/item-list/selection-dialog';
 import {
     ItemControls,
     ItemListColumnSort,
@@ -886,6 +887,8 @@ interface ItemTableListProps {
     };
     itemCount?: number;
     itemType: LibraryItem;
+    /** For a list that loads as it is scrolled: lets a selection cover the rest of it. */
+    loadRange?: (startIndex: number, stopIndex: number) => Promise<unknown[]>;
     onColumnReordered?: (
         columnIdFrom: TableColumn,
         columnIdTo: TableColumn,
@@ -1318,6 +1321,7 @@ const BaseItemTableList = ({
     enableRowHoverHighlight = true,
     enableScrollShadow = true,
     enableSelection = true,
+    enableSelectionDialog = true,
     enableStickyGroupRows = false,
     enableStickyHeader = false,
     enableVerticalBorders = false,
@@ -1329,6 +1333,7 @@ const BaseItemTableList = ({
     initialTop,
     itemCount,
     itemType,
+    loadRange,
     onColumnReordered,
     onColumnResized,
     onRangeChanged,
@@ -1515,7 +1520,11 @@ const BaseItemTableList = ({
 
     const extractRowId = useMemo(() => createExtractRowId(getRowId), [getRowId]);
 
-    const internalState = useItemListState(getDataFn, extractRowId);
+    const internalState = useItemListState(getDataFn, extractRowId, {
+        getItemIndex,
+        itemCount: baseItemCount,
+        loadRange,
+    });
 
     const getStateItem = useCallback(
         (item: any): ItemListStateItemWithRequiredProperties | null => {
@@ -1812,6 +1821,9 @@ const BaseItemTableList = ({
                             totalRowCount={totalRowCount}
                         />
                     </TableColumnMenuProvider>
+                    {enableSelectionDialog && loadRange && (
+                        <SelectionDialog internalState={internalState} />
+                    )}
                 </motion.div>
             </ItemTableListConfigProvider>
         </ItemTableListStoreProvider>

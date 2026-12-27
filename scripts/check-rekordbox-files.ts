@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+
+import { rekordboxFileKey, tracksToSend } from '../src/main/features/core/sync/rekordbox-files';
+import { ParsedTrack } from '../src/main/features/core/sync/rekordbox-xml';
+
+// Which entries of a Rekordbox collection are one file, and which of them still have to be
+// uploaded (laker-93/subbox-app#297). Usage: pnpm run check:rekordbox-files
+
+const track = (location: string, size: string, more: Partial<ParsedTrack> = {}): ParsedTrack => ({
+    album: null,
+    artist: 'Burial',
+    cleanName: '[untitled]',
+    fileExtension: '.mp3',
+    location,
+    name: '[untitled]',
+    size,
+    totalTime: '300',
+    ...more,
+});
+const same = (a: ParsedTrack, b: ParsedTrack) => rekordboxFileKey(a) === rekordboxFileKey(b);
+
+const first = track('/m/a.mp3', '9000');
+assert(!same(first, track('/m/b.mp3', '9001')), 'two files with one name are two tracks');
+assert(!same(first, track('/m/b.mp3', '9000', { totalTime: '301' })), 'length counts too');
+assert(same(first, track('/usb/a-1.mp3', '9000')), 'a second copy of a file is one upload');
+assert(same(first, track('/m/a.mp3', '9000')), 'one file in two playlists is one upload');
+assert(!same(first, track('/m/b.mp3', '9000', { artist: 'Kode9' })), 'the name has to agree');
+assert(!same(track('/m/a.mp3', ''), track('/m/b.mp3', '')), 'with no size, go by the path');
+assert(!same(track('/m/a.mp3', '0'), track('/m/b.mp3', '0')), 'nor with a size of 0');
+
+const sizes: Record<string, number> = { '/m/a-1.mp3': 9000, '/m/a.mp3': 9000, '/m/b.mp3': 9001 };
+const send = (location: string, answer: Parameters<typeof tracksToSend>[1][number]) =>
+    tracksToSend([track(location, '')], [answer], (p) => sizes[p] ?? null)[0];
+
+assert.equal(send('/m/b.mp3', { matched: false }), true, 'not in the library');
+assert.equal(send('/m/b.mp3', { matched: true }), false, 'an older pymix: its word stands');
+assert.equal(
+    send('/m/b.mp3', { matched: true, uploadedFrom: '/m/a.mp3' }),
+    true,
+    'the library has the other file of this name',
+);
+assert.equal(
+    send('/m/a-1.mp3', { matched: true, uploadedFrom: '/m/a.mp3' }),
+    false,
+    'a copy of the file the library has',
+);
+assert.equal(
+    send('/m/b.mp3', { matched: true, uploadedFrom: '/old/b.mp3' }),
+    false,
+    'the user moved their music: go by the name',
+);
+assert.equal(send('/m/a.mp3', { matched: true, uploadedFrom: '/m/a.mp3' }), false);
+
+console.log('rekordbox files: all checks passed');
