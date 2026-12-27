@@ -38,7 +38,7 @@ assert.equal(gridSummary(grids({ done: 2, not_checked: 1 })), '1 not checked');
 assert.equal(gridSummary(grids({ no_grid: 3 })), '3 without a grid (no steady beat found)');
 assert.equal(
     gridSummary(grids({ added: 5, left: 1, no_grid: 1 })),
-    '5 new grids · 1 without a grid (no steady beat found) · 1 left alone (the tempo changes)',
+    '5 new grids · 1 without a grid (no steady beat found) · 1 left alone (one tempo doesn’t fit)',
 );
 assert.equal(gridsChecked(grids({ failed: 3 })), 0);
 assert.equal(gridsChecked(grids({})), 3);

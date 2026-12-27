@@ -9,7 +9,7 @@ export const gridsChecked = (grids: Grids): number => Math.max(0, grids.done - (
  * What the grid checks did for one import, naming only what happened: "19 fixed · 10 to
  * check · 2 new grids", "8 new grids", or "grids right" when nothing needed changing. A grid
  * that couldn't be checked is neither right nor wrong, and is said to be so (subbox-app#407);
- * so is a track no grid could be made for, or whose own grid was left because its tempo changes.
+ * so is a track no grid could be made for, or whose own grid was left because one tempo doesn’t fit it.
  */
 export const gridSummary = (grids: Grids): string => {
     const failed = grids.failed ?? 0;
@@ -18,7 +18,7 @@ export const gridSummary = (grids: Grids): string => {
         grids.to_check ? `${grids.to_check} to check` : null,
         grids.added ? `${grids.added} new grid${grids.added === 1 ? '' : 's'}` : null,
         grids.no_grid ? `${grids.no_grid} without a grid (no steady beat found)` : null,
-        grids.left ? `${grids.left} left alone (the tempo changes)` : null,
+        grids.left ? `${grids.left} left alone (one tempo doesn’t fit)` : null,
         grids.not_checked ? `${grids.not_checked} not checked` : null,
     ].filter(Boolean);
     if (!parts.length && (!failed || gridsChecked(grids) > 0)) {
