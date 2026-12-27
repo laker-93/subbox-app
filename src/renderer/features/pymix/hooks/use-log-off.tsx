@@ -1,5 +1,6 @@
 import { closeAllModals, openModal } from '@mantine/modals';
 import { useCallback } from 'react';
+import { useNavigate } from 'react-router';
 
 import { endPymixSession } from '/@/renderer/features/pymix/utils/pymix-login';
 import {
@@ -10,10 +11,12 @@ import {
     isDropRunActive,
     useDropUploadStore,
 } from '/@/renderer/features/sync/store/drop-upload-store';
+import { closeUploadJob, setSyncTab } from '/@/renderer/features/sync/store/upload-jobs-store';
 import {
     isUploadRunActive,
     useUploadRunStore,
 } from '/@/renderer/features/sync/store/upload-run-store';
+import { AppRoute } from '/@/renderer/router/routes';
 import { useAuthStoreActions, useCurrentServer } from '/@/renderer/store';
 import { ConfirmModal } from '/@/shared/components/modal/modal';
 import { Text } from '/@/shared/components/text/text';
@@ -37,6 +40,7 @@ const running = (): 'download' | 'upload' | null => {
 export const useLogOff = () => {
     const currentServer = useCurrentServer();
     const { deleteServer, setCurrentServer } = useAuthStoreActions();
+    const navigate = useNavigate();
 
     return useCallback(() => {
         if (!currentServer) return;
@@ -45,6 +49,11 @@ export const useLogOff = () => {
             endPymixSession();
             deleteServer(currentServer.id);
             setCurrentServer(null);
+            // Whoever logs in next starts at the front: the page left open may be a playlist,
+            // a track or an upload that isn't theirs.
+            closeUploadJob();
+            setSyncTab('upload');
+            navigate(AppRoute.HOME, { replace: true });
         };
 
         const run = running();
@@ -74,5 +83,5 @@ export const useLogOff = () => {
             ),
             title: run === 'upload' ? 'An upload is still running' : 'A download is still running',
         });
-    }, [currentServer, deleteServer, setCurrentServer]);
+    }, [currentServer, deleteServer, navigate, setCurrentServer]);
 };
