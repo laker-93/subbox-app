@@ -33,6 +33,12 @@ assert.equal(
     '1 fixed · 1 new grid · 1 couldn’t be checked',
 );
 assert.equal(gridSummary(grids({ done: 2, not_checked: 1 })), '1 not checked');
+// Three tracks with no beat to find have no grid at all, not a right one.
+assert.equal(gridSummary(grids({ no_grid: 3 })), '3 without a grid (no steady beat found)');
+assert.equal(
+    gridSummary(grids({ added: 5, left: 1, no_grid: 1 })),
+    '5 new grids · 1 without a grid (no steady beat found) · 1 left alone (the tempo changes)',
+);
 assert.equal(gridsChecked(grids({ failed: 3 })), 0);
 assert.equal(gridsChecked(grids({})), 3);
 
