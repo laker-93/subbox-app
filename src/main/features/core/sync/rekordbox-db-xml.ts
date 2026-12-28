@@ -115,9 +115,16 @@ export function writeRekordboxLibraryXml(
     return { file, warnings };
 }
 
-/** Escape an attribute value the way Rekordbox's export does. */
+// Characters XML 1.0 has no way to write, escaped or not: control characters other than
+// tab, LF and CR, lone surrogates, U+FFFE and U+FFFF. File tags do hold them, and one is
+// enough for pymix's parser to refuse the whole document.
+// eslint-disable-next-line no-control-regex
+const NOT_XML = /[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu;
+
+/** Escape an attribute value the way Rekordbox's export does, without what XML can't hold. */
 export function xmlAttr(value: number | string): string {
     return String(value)
+        .replace(NOT_XML, '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')

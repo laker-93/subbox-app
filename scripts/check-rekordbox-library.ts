@@ -565,6 +565,12 @@ check('attribute escaping as the export writes it', () => {
     assert.equal(xmlAttr(`a&b<c>"d'e`), 'a&amp;b&lt;c&gt;&quot;d&apos;e');
 });
 
+check("what XML can't hold is left out, and nothing else is", () => {
+    assert.equal(xmlAttr('a\x00b\x01c\x0bd\x1fe\ufffef\uffffg\ud800h'), 'abcdefgh');
+    assert.equal(xmlAttr('a\tb\nc\rd'), 'a&#9;b&#10;c&#13;d');
+    assert.equal(xmlAttr('Beyoncé 東京 🎧 \x7f'), 'Beyoncé 東京 🎧 \x7f');
+});
+
 const anlzDir = path.join(libDir, 'share', 'PIONEER', 'USBANLZ', 'abc', 'def');
 fs.mkdirSync(anlzDir, { recursive: true });
 fs.writeFileSync(path.join(anlzDir, 'ANLZ0000.DAT'), anlz([pqtzTag(beatsAt(120, 12000, 32, 64))]));
