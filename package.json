@@ -87,6 +87,7 @@
         "check:beats-pool": "tsx scripts/check-beats-pool.ts",
         "check:upload-beats": "tsx scripts/check-upload-beats.ts",
         "check:list-range": "tsx scripts/check-list-range.ts",
+        "check:open-transfers": "tsx scripts/check-open-transfers.ts",
         "check:order-win-feed": "node scripts/check-order-win-feed.mjs",
         "check:playlist-order": "tsx scripts/check-playlist-order.ts",
         "check:transfer-reporter": "tsx scripts/check-transfer-reporter.ts",

@@ -5,6 +5,7 @@ import { createWithEqualityFn } from 'zustand/traditional';
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { holdTransfer, settleLostTransfers } from '/@/renderer/features/sync/store/open-transfers';
 import { createTransferReporter } from '/@/renderer/features/sync/store/transfer-reporter';
 import { connectionWait, serverAnswers } from '/@/renderer/features/sync/utils/ride-out';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -177,10 +178,33 @@ export const nameUploadJobTracks = async (
 };
 
 /** Reports a running transfer to its job (see transfer-reporter.ts). */
-export const transferReporter = (uploadId: null | string) =>
-    createTransferReporter(
+export const transferReporter = (uploadId: null | string) => {
+    const reporter = createTransferReporter(
         uploadId ? (body, options) => updateUploadJob(uploadId, body, options) : null,
     );
+    const ended = uploadId ? holdTransfer(uploadId, serverId()) : () => {};
+    return {
+        ...reporter,
+        stop: async (...last: Parameters<typeof reporter.stop>) => {
+            await reporter.stop(...last);
+            ended();
+        },
+    };
+};
+
+/** Tell pymix about an upload this app was sending when it was quit, in pymix's own words. */
+const reportCutOff = (uploadId: string) =>
+    PymixController.updateUploadJob({
+        baseUrl: urlConfig.pymix,
+        body: {
+            transfer: {
+                error: 'The upload stopped before it finished. Start it again: files already sent are skipped.',
+                error_kind: 'stopped',
+                state: 'failed',
+            },
+        },
+        uploadId,
+    });
 
 const isRunning = (job: null | undefined | UploadJob) => job?.state === 'running';
 
@@ -189,8 +213,10 @@ export const useUploadJobs = () => {
     const id = useCurrentServerId();
     return useQuery({
         enabled: Boolean(id),
-        queryFn: ({ signal }) =>
-            PymixController.getUploadJobs({ baseUrl: urlConfig.pymix, limit: 20, signal }),
+        queryFn: async ({ signal }) => {
+            await settleLostTransfers(id, reportCutOff);
+            return PymixController.getUploadJobs({ baseUrl: urlConfig.pymix, limit: 20, signal });
+        },
         queryKey: queryKeys.uploadJobs.list(id),
         refetchInterval: (query) => ((query.state.data ?? []).some(isRunning) ? 3_000 : 30_000),
     });
