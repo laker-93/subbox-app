@@ -2051,6 +2051,15 @@ function isFileSizeStable(
     );
 }
 
+/**
+ * A watched file's path under the server's watch/ folder: the one it has in the user's
+ * folder. Its name alone put every "01 Intro.mp3" of a folder of albums in one place, where
+ * only the first was kept and all of them were counted as uploaded (#86).
+ */
+function watchPathOf(watchDir: string, filePath: string): string {
+    return path.relative(watchDir, filePath).split(path.sep).join('/');
+}
+
 // ── SUBBOX_ID cache ──────────────────────────────────────────────────────────
 // Reading SUBBOX_ID means opening every file with TagLib — exactly the per-file
 // I/O the filename-parsing fast path in scanLocalTracks otherwise avoids. Cache
@@ -2448,7 +2457,7 @@ ipcMain.handle(
                     pymixUrl,
                     tracks: missingFiles.map((f) => ({
                         subbox_id: fileIdMap.get(f)!,
-                        watch_path: path.basename(f),
+                        watch_path: watchPathOf(watchDir, f),
                     })),
                     uploadId,
                 });
@@ -2458,9 +2467,9 @@ ipcMain.handle(
                     pymixAuth,
                     pymixUrl,
                     tracks: missingFiles.map((f) => ({
-                        fileName: path.basename(f),
                         path: f,
                         subboxId: fileIdMap.get(f)!,
+                        watchPath: watchPathOf(watchDir, f),
                     })),
                 });
 
@@ -2499,7 +2508,11 @@ ipcMain.handle(
 
                     const fileName = path.basename(filePath);
                     const subboxId = fileIdMap.get(filePath)!;
-                    const resourcePath = `${filebrowserUrl}/api/resources/watch/${encodeURIComponent(fileName)}?override=false`;
+                    const remotePath = watchPathOf(watchDir, filePath)
+                        .split('/')
+                        .map(encodeURIComponent)
+                        .join('/');
+                    const resourceUrl = `${filebrowserUrl}/api/resources/watch/${remotePath}`;
                     const fileContents = fs.readFileSync(filePath);
 
                     sendProgress({
@@ -2518,12 +2531,20 @@ ipcMain.handle(
                                 data: fileContents,
                                 headers: { 'Content-Type': 'application/octet-stream' },
                                 method: 'POST',
-                                url: resourcePath,
+                                url: `${resourceUrl}?override=false`,
                             });
                         } catch (err) {
-                            if (axios.isAxiosError(err) && err.response?.status === 409) {
-                                // Already on server — count as uploaded
-                            } else {
+                            // A 409 is a file of that name still waiting to be imported. Only
+                            // one of this size is this one, sent before a restart; any other
+                            // is an older version, and this one goes up once it has gone.
+                            const alreadySent =
+                                axios.isAxiosError(err) &&
+                                err.response?.status === 409 &&
+                                (await fbRequest({ method: 'GET', url: resourceUrl }).then(
+                                    (res) => res.data?.size === fileContents.length,
+                                    () => false,
+                                ));
+                            if (!alreadySent) {
                                 console.error(`Failed to upload ${fileName}:`, err);
                                 failed++;
                                 sendProgress({
@@ -2836,7 +2857,7 @@ const sendWatchBeatsIntent = (args: {
     account: { serverId?: string; username?: string };
     pymixAuth: PymixAuth;
     pymixUrl: string;
-    tracks: Array<{ fileName: string; path: string; subboxId: string }>;
+    tracks: Array<{ path: string; subboxId: string; watchPath: string }>;
 }): Promise<void> => {
     if (!args.tracks.length || !beatsSupported()) return Promise.resolve();
     return new Promise<void>((resolve) => {
@@ -2850,7 +2871,7 @@ const sendWatchBeatsIntent = (args: {
             pymixAuth: args.pymixAuth,
             pymixUrl: args.pymixUrl,
             tracks: args.tracks.map(({ path: p, subboxId }) => ({ path: p, subboxId })),
-            watchPaths: Object.fromEntries(args.tracks.map((t) => [t.subboxId, t.fileName])),
+            watchPaths: Object.fromEntries(args.tracks.map((t) => [t.subboxId, t.watchPath])),
         });
     });
 };
