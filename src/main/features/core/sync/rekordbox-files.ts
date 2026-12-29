@@ -10,29 +10,6 @@ export interface TrackMatch {
 }
 
 /**
- * Which of `sent` still have to be uploaded: `matched[i]` is `sent[i]`'s answer.
- *
- * A name match can be another file with the same artist and title. It is when the library's
- * track came from a file that is still here and isn't the same size: that one is there
- * already, and this one never arrived. When that file is gone from here (the user moved
- * their music, or this is another computer) the name is all there is to go on.
- */
-export function tracksToSend(
-    sent: ParsedTrack[],
-    matched: TrackMatch[],
-    fileSize: (path: string) => null | number,
-): boolean[] {
-    return sent.map(({ location }, i) => {
-        const answer = matched[i];
-        if (!answer?.matched) return true;
-        if (!answer.uploadedFrom || answer.uploadedFrom === location) return false;
-        const theirs = fileSize(answer.uploadedFrom);
-        const ours = fileSize(location);
-        return theirs !== null && ours !== null && theirs !== ours;
-    });
-}
-
-/**
  * {path: the library's id} for the tracks that aren't sent because pymix found them, uploaded
  * from another path. The import finds a track by its path, so without this it dropped a file
  * renamed since from every playlist it rewrote. Not for a file that isn't here: the user
@@ -67,4 +44,37 @@ export function rekordboxFileKey(track: ParsedTrack): string {
     const { artist, location, name, size, totalTime } = track;
     if (!(Number(size) > 0) || !(Number(totalTime) > 0)) return location;
     return JSON.stringify([artist?.trim() ?? '', name?.trim() ?? '', size, totalTime]);
+}
+
+const formatOf = (path: string): string => {
+    const extension = /\.([^./\\]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+    return extension === 'aiff' ? 'aif' : extension;
+};
+
+/**
+ * Which of `sent` still have to be uploaded: `matched[i]` is `sent[i]`'s answer.
+ *
+ * A name match can be another file with the same artist and title. It is when the library's
+ * track came from a file that is still here and isn't the same size: that one is there
+ * already, and this one never arrived. When that file is gone from here (the user moved
+ * their music, or this is another computer) the name is all there is to go on.
+ *
+ * Unless the two are in different formats: an AIFF is never the WAV the library has, wherever
+ * that WAV is now. Taken for it, the AIFF wasn't sent, and pymix, which finds an import's
+ * tracks by path, then skipped it: the import failed with nothing added.
+ */
+export function tracksToSend(
+    sent: ParsedTrack[],
+    matched: TrackMatch[],
+    fileSize: (path: string) => null | number,
+): boolean[] {
+    return sent.map(({ location }, i) => {
+        const answer = matched[i];
+        if (!answer?.matched) return true;
+        if (!answer.uploadedFrom || answer.uploadedFrom === location) return false;
+        if (formatOf(answer.uploadedFrom) !== formatOf(location)) return true;
+        const theirs = fileSize(answer.uploadedFrom);
+        const ours = fileSize(location);
+        return theirs !== null && ours !== null && theirs !== ours;
+    });
 }
