@@ -31,6 +31,13 @@ export interface CrateTrackIdentity {
 // file in every library gets a new id and uploads again.
 const MINT_NAMESPACE = Buffer.from('6f1d2c4e9b8a4f3db1c75e2a0d9e8f41', 'hex');
 
+/** What a file's own tags call it, with the upload's stand-ins for the ones it lacks. */
+export interface TrackNames {
+    album: null | string;
+    artist: string;
+    title: string;
+}
+
 interface CopyDeps {
     copy?: (from: string, to: string) => Promise<void>;
     remove?: (p: string) => Promise<void>;
@@ -42,15 +49,24 @@ interface CopyDeps {
  * library root, each one's path under it (null outside it), for pymix to match a
  * file the absolute path doesn't find (pymix#252). No root, no field: the request
  * is exactly what it was before.
+ *
+ * With `names`, pymix also finds a file that has moved since it was uploaded.
  */
 export function byLocationBody(
     paths: string[],
     libraryRoot: null | string,
     platform: NodeJS.Platform = process.platform,
-): { root_relative_paths?: (null | string)[]; user_locations: string[] } {
-    if (!libraryRoot) return { user_locations: paths };
+    names?: Map<string, TrackNames>,
+): {
+    names?: Partial<TrackNames>[];
+    root_relative_paths?: (null | string)[];
+    user_locations: string[];
+} {
     return {
-        root_relative_paths: paths.map((p) => rootRelative(libraryRoot, p, platform)),
+        ...(names ? { names: paths.map((p) => names.get(p) ?? {}) } : {}),
+        ...(libraryRoot
+            ? { root_relative_paths: paths.map((p) => rootRelative(libraryRoot, p, platform)) }
+            : {}),
         user_locations: paths,
     };
 }
@@ -110,6 +126,24 @@ export function mintSubboxId(
 /** Whether the bytes to upload must come from a tagged copy: the file doesn't carry this id. */
 export function needsTaggedCopy(identity: CrateTrackIdentity): boolean {
     return identity.fileTag !== identity.subboxId;
+}
+
+/**
+ * pymix's answer without the files that only look moved: the one the library's track was
+ * uploaded from is still here, and isn't the same size, so these are two tracks and this
+ * one has still to be sent. The Rekordbox upload's rule too (`tracksToSend`).
+ */
+export function withoutLookalikes(
+    subboxIds: Record<string, null | string>,
+    movedFrom: Record<string, string>,
+    fileSize: (path: string) => null | number,
+): Record<string, null | string> {
+    const kept = { ...subboxIds };
+    for (const [location, uploadedFrom] of Object.entries(movedFrom)) {
+        const theirs = fileSize(uploadedFrom);
+        if (theirs !== null && theirs !== fileSize(location)) kept[location] = null;
+    }
+    return kept;
 }
 
 const defaultCopy = (from: string, to: string) =>

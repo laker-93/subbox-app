@@ -53,6 +53,7 @@ import {
     identifyCrateTrack,
     needsTaggedCopy,
     sendableSize,
+    TrackNames,
     withTaggedFile,
 } from '/@/main/features/core/sync/serato-identity';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
@@ -130,9 +131,10 @@ async function libraryIdsByLocationOrNone(
     pymixUrl: string,
     paths: string[],
     libraryRoot: null | string,
+    names?: Map<string, TrackNames>,
 ): Promise<Record<string, null | string>> {
     try {
-        return await libraryIdsByLocation(pymixAuth, pymixUrl, paths, libraryRoot);
+        return await libraryIdsByLocation(pymixAuth, pymixUrl, paths, libraryRoot, names);
     } catch (err) {
         console.warn(
             '[serato] could not look up tracks by location; tracks with no id the library ' +
@@ -141,6 +143,35 @@ async function libraryIdsByLocationOrNone(
         );
         return {};
     }
+}
+
+/**
+ * What a file's tags call it. Unlike the Rekordbox flow, missing tags are not a reason
+ * to drop the track: we already have its identity, and the server matches on that. The
+ * names only decide where the bytes are staged, and find a file that has moved, so fall
+ * back to the filename rather than losing the track.
+ */
+async function readTrackNames(filePath: string): Promise<TrackNames> {
+    let album: string | undefined;
+    let artist: string | undefined;
+    let title: string | undefined;
+    try {
+        const meta = await parseFile(filePath, {
+            duration: false,
+            skipCovers: true,
+            skipPostHeaders: true,
+        });
+        artist = meta.common.artist?.trim();
+        album = meta.common.album?.trim();
+        title = meta.common.title?.trim();
+    } catch (err) {
+        console.warn(`[serato] could not read tags from ${filePath}:`, err);
+    }
+    return {
+        album: album ?? null,
+        artist: artist || 'Unknown Artist',
+        title: title || path.basename(filePath, path.extname(filePath)),
+    };
 }
 
 /** A crate's identity for selection: its full ancestry, as pymix names the playlist. */
@@ -426,6 +457,28 @@ handleKeepingAwake(
                 .map((t) => localPathOf.get(t.crate_path)!),
             libraryRoot,
         );
+        // A path pymix doesn't know may be a file that has moved. Its minted id came from the
+        // path, so the server doesn't know that either: a library moved to a new drive was
+        // sent, and added, a second time. The file's names find it (step 4 reuses them).
+        const namesByPath = new Map<string, TrackNames>();
+        for (const { crate_path, subbox_id } of trackIdentities) {
+            const localPath = localPathOf.get(crate_path)!;
+            if (present.has(subbox_id) || libraryIdByPath[localPath]) continue;
+            if (!namesByPath.has(localPath))
+                namesByPath.set(localPath, await readTrackNames(localPath));
+        }
+        if (namesByPath.size > 0) {
+            Object.assign(
+                libraryIdByPath,
+                await libraryIdsByLocationOrNone(
+                    pymixAuth,
+                    pymixUrl,
+                    Array.from(namesByPath.keys()),
+                    libraryRoot,
+                    namesByPath,
+                ),
+            );
+        }
         /** The id step 2 read or minted → the library's id for the same file. */
         const adopted = new Map<string, string>();
         for (const identity of trackIdentities) {
@@ -499,34 +552,13 @@ handleKeepingAwake(
                 subboxId,
             });
             const ext = path.extname(filePath);
-            let artist: string | undefined;
-            let album: string | undefined;
-            let title: string | undefined;
-            try {
-                const meta = await parseFile(filePath, {
-                    duration: false,
-                    skipCovers: true,
-                    skipPostHeaders: true,
-                });
-                artist = meta.common.artist?.trim();
-                album = meta.common.album?.trim();
-                title = meta.common.title?.trim();
-            } catch (err) {
-                console.warn(`[serato] could not read tags from ${filePath}:`, err);
-            }
-
-            // Unlike the Rekordbox flow, missing tags are not a reason to drop the
-            // track: we already have its identity from SUBBOX_ID, and the server
-            // matches on that. The tags only decide where the bytes are staged, so
-            // fall back to the filename rather than losing the track.
-            const fallbackName = path.basename(filePath, ext);
-            const resolvedArtist = artist || 'Unknown Artist';
-            const resolvedTitle = title || fallbackName;
+            const { album, artist, title } =
+                namesByPath.get(filePath) ?? (await readTrackNames(filePath));
 
             let stagingPath = [
-                sanitizePathSegment(resolvedArtist),
-                sanitizePathSegment(album ?? null) || 'Unknown Album',
-                stagingFileName(resolvedTitle, ext),
+                sanitizePathSegment(artist),
+                sanitizePathSegment(album) || 'Unknown Album',
+                stagingFileName(title, ext),
             ].join('/');
             // Two distinct files can sanitize to the same staging path (the same
             // track filed twice under different tags is normal in a DJ library).
@@ -538,13 +570,13 @@ handleKeepingAwake(
             takenStagingPaths.add(stagingPath);
 
             uploads.push({
-                album: album ?? null,
-                artist: resolvedArtist,
+                album,
+                artist,
                 filePath,
                 identity: identityById.get(subboxId)!,
                 stagingPath,
-                title: resolvedTitle,
-                trackName: `${resolvedArtist} - ${resolvedTitle}`,
+                title,
+                trackName: `${artist} - ${title}`,
             });
         }
 
