@@ -346,7 +346,7 @@ def watch_folder(os_):
 def troubleshooting_drop():
     return f"""
 <details><summary>Some files were “skipped”</summary>
-<p>Sub-box uploads MP3, FLAC, WAV, AAC, M4A, OGG, Opus and WMA files. Anything else, empty files and folders whose name starts with a dot are skipped, and the list says why. Everything else uploads normally.</p></details>
+<p>Sub-box uploads MP3, FLAC, WAV, AIFF, AAC, M4A, OGG and Opus files. Anything else, empty files and folders whose name starts with a dot are skipped, and the list says why. Everything else uploads normally.</p></details>
 <details><summary>Some tracks are “left out”, or fewer were added than I dropped</summary>
 <p>Sub-box couldn’t add them to your library, usually because the file is damaged. Take a screenshot and send it to us on <a href="{DISCORD}" target="_blank" rel="noopener">Discord</a>.</p></details>
 <details><summary>It says “Your library is full”</summary>
