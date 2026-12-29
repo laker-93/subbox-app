@@ -122,6 +122,9 @@ jobs:
         needs: [release, publish]
         runs-on: ubuntu-latest
         steps:
+            - name: Checkout git repo
+              uses: actions/checkout@v6
+
             - name: Publish the release
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -135,5 +138,26 @@ jobs:
                           exit 1
                       fi
                   done
+
+                  # Windows installs the first .exe in its feed: make that the x64 one.
+                  # By id, since a draft can't be looked up by its tag.
+                  feed_id() {
+                      gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --paginate \
+                          --jq '.[] | select(.name == "latest.yml") | .id'
+                  }
+                  download_feed() {
+                      gh api -H 'Accept: application/octet-stream' \
+                          "repos/$GH_REPO/releases/assets/$(feed_id)"
+                  }
+                  download_feed > latest.yml
+                  cp latest.yml built.yml
+                  node scripts/order-win-feed.mjs latest.yml
+                  if ! cmp -s latest.yml built.yml; then
+                      gh api -X DELETE "repos/$GH_REPO/releases/assets/$(feed_id)"
+                      gh api -X POST -H 'Content-Type: text/yaml' --input latest.yml --silent \
+                          "https://uploads.github.com/repos/$GH_REPO/releases/$RELEASE_ID/assets?name=latest.yml"
+                      download_feed | cmp - latest.yml
+                  fi
+
                   gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" \
                       -F draft=false -f make_latest=true --jq '"Published \(.tag_name): \(.html_url)"'
