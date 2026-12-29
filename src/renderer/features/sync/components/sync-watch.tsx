@@ -17,7 +17,11 @@ interface WatchProgress {
     currentFile: string;
     /** Files that stop before their end, held back until they are whole. */
     incompleteFiles?: string[];
+    /** With `error`: the server can't be reached. */
+    offline?: boolean;
     phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /** With `error`: why `currentFile` wasn't sent. */
+    reason?: string;
     /** Files the watcher could not tag, and so could not upload. Absent on older payloads. */
     skippedFiles?: string[];
     total: number;
@@ -224,11 +228,19 @@ export const SyncWatch = () => {
                             Uploading {progress.uploaded}/{progress.total}: {progress.currentFile}
                         </Text>
                     )}
-                    {progress.phase === 'error' && (
-                        <Text c="red" size="sm">
-                            Error uploading: {progress.currentFile || 'Unknown error'}
-                        </Text>
-                    )}
+                    {progress.phase === 'error' &&
+                        (progress.offline ? (
+                            <Text c="yellow" data-testid="watch-offline" size="sm">
+                                Can’t reach Sub-box. Check your internet connection. Uploading
+                                carries on by itself when it’s back.
+                            </Text>
+                        ) : (
+                            <Text c="red" size="sm">
+                                {progress.currentFile
+                                    ? `Couldn’t upload ${progress.currentFile}: ${progress.reason ?? 'it couldn’t be read or sent'}. Sub-box will try it again.`
+                                    : 'Something went wrong while checking the folder. Sub-box will try again.'}
+                            </Text>
+                        ))}
                     {progress.incompleteFiles && progress.incompleteFiles.length > 0 && (
                         <Text c="yellow" data-testid="watch-incomplete" size="sm">
                             {progress.incompleteFiles.length === 1

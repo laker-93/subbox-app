@@ -45,8 +45,10 @@ import { findWhollyStaged, runMapMeta, TrackMetaToMap } from '/@/main/features/c
 import {
     connectionLostError,
     handleKeepingAwake,
+    isNetworkError,
     plainReason,
     runUploadQueue,
+    waitForServer,
 } from '/@/main/features/core/sync/network-retry';
 import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
 import {
@@ -1927,7 +1929,11 @@ export interface WatchProgress {
      * stalled. Not tagged or uploaded until they change and are whole (#112).
      */
     incompleteFiles: string[];
+    /** With `error`: the server can't be reached. The watcher carries on once it can. */
+    offline?: boolean;
     phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /** With `error` and a `currentFile`: why that file wasn't sent, in plain words. */
+    reason?: string;
     /**
      * Basenames of files sitting in the watch dir that TagLib could not open, so
      * they could not be given a SUBBOX_ID and are absent from `total`. Re-reported
@@ -1938,6 +1944,9 @@ export interface WatchProgress {
     total: number;
     uploaded: number;
 }
+
+/** How often a watcher that lost the connection looks for it. */
+const WATCH_PROBE_MS = 5_000;
 
 let watchInterval: null | ReturnType<typeof setInterval> = null;
 /** SUBBOX_IDs confirmed present on the server — avoids redundant presence checks. */
@@ -2499,6 +2508,25 @@ ipcMain.handle(
                     );
                     return reportChain;
                 };
+                // Wait out a dropped connection, so the batch goes on where it stopped. Failing
+                // the rest of it instead left "7 of 50" on the Uploads list for good, its last
+                // reports lost too, while a new batch sent the files. False once stopped.
+                const connectionBack = async () => {
+                    sendProgress({
+                        currentFile: '',
+                        incompleteFiles,
+                        offline: true,
+                        phase: 'error',
+                        skippedFiles,
+                        total: missingFiles.length,
+                        uploaded,
+                    });
+                    while (isCurrent()) {
+                        if (await waitForServer(filebrowserUrl, 0)) return true;
+                        await new Promise((resolve) => setTimeout(resolve, WATCH_PROBE_MS));
+                    }
+                    return false;
+                };
                 for (const filePath of missingFiles) {
                     // A newer watcher has taken over — leave the rest to it.
                     if (!isCurrent()) {
@@ -2515,17 +2543,15 @@ ipcMain.handle(
                     const resourceUrl = `${filebrowserUrl}/api/resources/watch/${remotePath}`;
                     const fileContents = fs.readFileSync(filePath);
 
-                    sendProgress({
-                        currentFile: fileName,
-                        incompleteFiles,
-                        phase: 'uploading',
-                        skippedFiles,
-                        total: missingFiles.length,
-                        uploaded,
-                    });
-
-                    inFlightUploadIds.add(subboxId);
-                    try {
+                    const send = async (drops = 0): Promise<void> => {
+                        sendProgress({
+                            currentFile: fileName,
+                            incompleteFiles,
+                            phase: 'uploading',
+                            skippedFiles,
+                            total: missingFiles.length,
+                            uploaded,
+                        });
                         try {
                             await fbRequest({
                                 data: fileContents,
@@ -2533,6 +2559,18 @@ ipcMain.handle(
                                 method: 'POST',
                                 url: `${resourceUrl}?override=false`,
                             });
+                        } catch (err) {
+                            // Dropped again and again with the server there: it's this file.
+                            if (!isNetworkError(err) || drops >= 3) throw err;
+                            if (!(await connectionBack())) throw err;
+                            await send(drops + 1);
+                        }
+                    };
+
+                    inFlightUploadIds.add(subboxId);
+                    try {
+                        try {
+                            await send();
                         } catch (err) {
                             // A 409 is a file of that name still waiting to be imported. Only
                             // one of this size is this one, sent before a restart; any other
@@ -2551,6 +2589,7 @@ ipcMain.handle(
                                     currentFile: fileName,
                                     incompleteFiles,
                                     phase: 'error',
+                                    reason: plainReason(err),
                                     skippedFiles,
                                     total: missingFiles.length,
                                     uploaded,
@@ -2609,6 +2648,7 @@ ipcMain.handle(
                 sendProgress({
                     currentFile: '',
                     incompleteFiles: [],
+                    offline: isNetworkError(err),
                     phase: 'error',
                     skippedFiles: [],
                     total: 0,
