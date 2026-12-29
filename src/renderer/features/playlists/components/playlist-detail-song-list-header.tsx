@@ -7,6 +7,7 @@ import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useListContext } from '/@/renderer/context/list-context';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
+    PlaylistFolders,
     usePlaylistBreadcrumb,
     usePlaylistTitle,
 } from '/@/renderer/features/playlist-tree/components/playlist-path';
@@ -81,7 +82,10 @@ export const PlaylistDetailSongListHeader = ({
                             itemType={LibraryItem.PLAYLIST}
                             songs={listData as Song[]}
                         />
-                        <LibraryHeaderBar.Title>{title}</LibraryHeaderBar.Title>
+                        <Stack gap={0} style={{ overflow: 'hidden' }}>
+                            <PlaylistFolders playlistId={playlistId} />
+                            <LibraryHeaderBar.Title>{title}</LibraryHeaderBar.Title>
+                        </Stack>
                         {isSmartPlaylist && (
                             <LibraryHeaderBar.Badge>
                                 {t('entity.smartPlaylist')}
