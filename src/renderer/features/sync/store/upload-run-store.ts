@@ -617,7 +617,8 @@ export const startRekordboxUpload = async (
             // earlier run, untagged, while this run's playlists matched nothing
             // (laker-93/subbox-app#138).
             const allFailed = result.uploaded === 0 && result.failed.length > 0;
-            const sent = useUploadRunStore.getState().run?.progress;
+            // What it set out to send: files an earlier try had sent aren't in it.
+            const sent = useUploadRunStore.getState().run?.sent;
             await reporter.stop(
                 {
                     bytes_sent: sent?.bytesSent,
@@ -748,7 +749,8 @@ export const startSeratoUpload = async (
         // Every upload failed: see the Rekordbox path. "Playlists only" uploads no
         // audio, so `failed` is always empty there and it still imports.
         const allFailed = result.uploaded === 0 && (result.failed?.length ?? 0) > 0;
-        const sent = useUploadRunStore.getState().run?.progress;
+        // What it set out to send: files an earlier try had sent aren't in it.
+        const sent = useUploadRunStore.getState().run?.sent;
         await reporter.stop(
             {
                 bytes_sent: sent?.bytesSent,
