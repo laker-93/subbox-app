@@ -15,6 +15,8 @@ const localSettings = isElectron() ? window.api.localSettings : null;
 
 interface WatchProgress {
     currentFile: string;
+    /** Files that stop before their end, held back until they are whole. */
+    incompleteFiles?: string[];
     phase: 'error' | 'idle' | 'scanning' | 'uploading';
     /** Files the watcher could not tag, and so could not upload. Absent on older payloads. */
     skippedFiles?: string[];
@@ -225,6 +227,14 @@ export const SyncWatch = () => {
                     {progress.phase === 'error' && (
                         <Text c="red" size="sm">
                             Error uploading: {progress.currentFile || 'Unknown error'}
+                        </Text>
+                    )}
+                    {progress.incompleteFiles && progress.incompleteFiles.length > 0 && (
+                        <Text c="yellow" data-testid="watch-incomplete" size="sm">
+                            {progress.incompleteFiles.length === 1
+                                ? '1 file looks only partly downloaded. It will be uploaded once it is complete: '
+                                : `${progress.incompleteFiles.length} files look only partly downloaded. They will be uploaded once they are complete: `}
+                            {progress.incompleteFiles.join(', ')}
                         </Text>
                     )}
                     {/* Not a phase — an unreadable file stays in the folder and is

@@ -11,6 +11,7 @@ import * as unzipper from 'unzipper';
 import { appConfig } from '/@/main/config/app-config';
 import { beatsSupported, startUploadBeats } from '/@/main/features/core/beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
+import { isCutShort } from '/@/main/features/core/sync/cut-short';
 import {
     alreadyDownloaded,
     destinationFor,
@@ -1921,6 +1922,11 @@ const AUDIO_EXTENSIONS = new Set(AUDIO_FILE_EXTENSIONS.map((ext) => `.${ext}`));
 
 export interface WatchProgress {
     currentFile: string;
+    /**
+     * Basenames of files that stop before their end (`isCutShort`): a download that
+     * stalled. Not tagged or uploaded until they change and are whole (#112).
+     */
+    incompleteFiles: string[];
     phase: 'error' | 'idle' | 'scanning' | 'uploading';
     /**
      * Basenames of files sitting in the watch dir that TagLib could not open, so
@@ -2251,6 +2257,7 @@ ipcMain.handle(
             try {
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles: [],
                     phase: 'scanning',
                     skippedFiles: [],
                     total: 0,
@@ -2261,6 +2268,7 @@ ipcMain.handle(
                 if (audioFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles: [],
                         phase: 'idle',
                         skippedFiles: [],
                         total: 0,
@@ -2288,6 +2296,7 @@ ipcMain.handle(
                 if (stableFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles: [],
                         phase: 'idle',
                         skippedFiles: [],
                         total: 0,
@@ -2307,8 +2316,11 @@ ipcMain.handle(
                 // vanish from the counts.
                 const fileTagMap = new Map<string, null | string>(); // filePath → its tag
                 const skippedFiles: string[] = [];
+                const incompleteFiles: string[] = [];
                 for (const filePath of stableFiles) {
                     if (canOpenTags(filePath)) fileTagMap.set(filePath, readSubboxId(filePath));
+                    // Half an M4A often can't be opened at all.
+                    else if (isCutShort(filePath)) incompleteFiles.push(path.basename(filePath));
                     else skippedFiles.push(path.basename(filePath));
                 }
 
@@ -2316,6 +2328,7 @@ ipcMain.handle(
                 if (validFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles,
                         phase: 'idle',
                         skippedFiles,
                         total: 0,
@@ -2384,6 +2397,13 @@ ipcMain.handle(
                 const fileIdMap = new Map<string, string>(); // filePath → subboxId
                 for (const filePath of validFiles) {
                     if (isAccountedFor(filePath)) continue;
+                    // Before the tag: writing one moves the bytes a resumed download
+                    // carries on from. Looked at again every pass, so it goes up once
+                    // the rest has arrived.
+                    if (isCutShort(filePath)) {
+                        incompleteFiles.push(path.basename(filePath));
+                        continue;
+                    }
                     const id = fileTagMap.get(filePath) ?? getOrCreateSubboxId(filePath);
                     if (id !== null) fileIdMap.set(filePath, id);
                     else skippedFiles.push(path.basename(filePath));
@@ -2393,6 +2413,7 @@ ipcMain.handle(
                 if (missingFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles,
                         phase: 'idle',
                         skippedFiles,
                         total: 0,
@@ -2483,6 +2504,7 @@ ipcMain.handle(
 
                     sendProgress({
                         currentFile: fileName,
+                        incompleteFiles,
                         phase: 'uploading',
                         skippedFiles,
                         total: missingFiles.length,
@@ -2506,6 +2528,7 @@ ipcMain.handle(
                                 failed++;
                                 sendProgress({
                                     currentFile: fileName,
+                                    incompleteFiles,
                                     phase: 'error',
                                     skippedFiles,
                                     total: missingFiles.length,
@@ -2536,6 +2559,7 @@ ipcMain.handle(
 
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles,
                     phase: 'idle',
                     skippedFiles,
                     total: missingFiles.length,
@@ -2563,6 +2587,7 @@ ipcMain.handle(
 
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles: [],
                     phase: 'error',
                     skippedFiles: [],
                     total: 0,
@@ -2590,6 +2615,7 @@ ipcMain.handle(
         // on screen — which is indistinguishable from a dropped click.
         sendProgress({
             currentFile: '',
+            incompleteFiles: [],
             phase: 'scanning',
             skippedFiles: [],
             total: 0,
