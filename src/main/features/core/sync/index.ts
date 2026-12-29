@@ -64,6 +64,7 @@ import {
     recordTrackLocations,
 } from '/@/main/features/core/sync/record-locations';
 import {
+    matchedElsewhere,
     rekordboxFileKey,
     type TrackMatch,
     tracksToSend,
@@ -140,6 +141,9 @@ export interface UploadResult {
     /** Tracks whose upload failed server-side (e.g. a TUS create rejection) rather
      *  than being skipped for a known local reason (missing file, already uploaded). */
     failed: Array<{ reason: string; trackName: string }>;
+    /** The tracks not sent because the library has them, uploaded from another path, for
+     *  `rbImport`'s `matched_tracks`: path on this computer to the library's id. */
+    matchedTracks: Record<string, string>;
     /** Tracks the selection lists whose file isn't where the XML says, so they were
      *  never sent (#338). Counted in `skipped` too, for an older renderer. */
     missing: MissingTrack[];
@@ -905,6 +909,7 @@ handleKeepingAwake(
         return {
             dropped: droppedTracks,
             failed: failedTracks.map(({ reason, trackName }) => ({ reason, trackName })),
+            matchedTracks: matchedElsewhere(allTracks, matchedTracks, toSend, fs.existsSync),
             missing: missingFiles,
             skipped: skippedCount,
             totalTracksInXml: totalTracks,

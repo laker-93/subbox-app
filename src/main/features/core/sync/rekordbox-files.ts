@@ -10,22 +10,6 @@ export interface TrackMatch {
 }
 
 /**
- * One file of a Rekordbox collection, however many entries list it.
- *
- * Two tracks can share an artist and a title: "[untitled]", or a song on an album and on
- * a compilation. Keyed on the name, only the first was uploaded and nobody was told
- * (#297). But Rekordbox also lists one file many times over ("X.wav" and "X-1.wav", the
- * copy on a USB export), and those are one upload: same name, artist, size in bytes and
- * length. pymix gives the others their playlist slots by this same rule
- * (laker-93/pymix#368), so the two have to agree.
- */
-export function rekordboxFileKey(track: ParsedTrack): string {
-    const { artist, location, name, size, totalTime } = track;
-    if (!(Number(size) > 0) || !(Number(totalTime) > 0)) return location;
-    return JSON.stringify([artist?.trim() ?? '', name?.trim() ?? '', size, totalTime]);
-}
-
-/**
  * Which of `sent` still have to be uploaded: `matched[i]` is `sent[i]`'s answer.
  *
  * A name match can be another file with the same artist and title. It is when the library's
@@ -46,4 +30,41 @@ export function tracksToSend(
         const ours = fileSize(location);
         return theirs !== null && ours !== null && theirs !== ours;
     });
+}
+
+/**
+ * {path: the library's id} for the tracks that aren't sent because pymix found them, uploaded
+ * from another path. The import finds a track by its path, so without this it dropped a file
+ * renamed since from every playlist it rewrote. Not for a file that isn't here: the user
+ * can't have meant that one by a track they have.
+ */
+export function matchedElsewhere(
+    sent: ParsedTrack[],
+    matched: TrackMatch[],
+    toSend: boolean[],
+    exists: (path: string) => boolean,
+): Record<string, string> {
+    const found: Record<string, string> = {};
+    sent.forEach(({ location }, i) => {
+        const { subboxId, uploadedFrom } = matched[i] ?? {};
+        if (toSend[i] || !subboxId || !uploadedFrom || uploadedFrom === location) return;
+        if (exists(location)) found[location] = subboxId;
+    });
+    return found;
+}
+
+/**
+ * One file of a Rekordbox collection, however many entries list it.
+ *
+ * Two tracks can share an artist and a title: "[untitled]", or a song on an album and on
+ * a compilation. Keyed on the name, only the first was uploaded and nobody was told
+ * (#297). But Rekordbox also lists one file many times over ("X.wav" and "X-1.wav", the
+ * copy on a USB export), and those are one upload: same name, artist, size in bytes and
+ * length. pymix gives the others their playlist slots by this same rule
+ * (laker-93/pymix#368), so the two have to agree.
+ */
+export function rekordboxFileKey(track: ParsedTrack): string {
+    const { artist, location, name, size, totalTime } = track;
+    if (!(Number(size) > 0) || !(Number(totalTime) > 0)) return location;
+    return JSON.stringify([artist?.trim() ?? '', name?.trim() ?? '', size, totalTime]);
 }

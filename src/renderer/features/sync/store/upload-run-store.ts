@@ -88,6 +88,8 @@ export interface RekordboxUploadRequest {
 export interface RekordboxUploadResult {
     dropped?: TrackProblem[];
     failed?: TrackProblem[];
+    /** Not sent, as the library has them from another path; the import is told (`rbImport`). */
+    matchedTracks?: Record<string, string>;
     /** Listed in the selection but not on disk where the XML says, so never sent
      *  (#338). Also counted in `skipped`. */
     missing?: MissingTrack[];
@@ -556,6 +558,7 @@ export const startRekordboxUpload = async (
     // The name the XML was uploaded under, so pymix imports this run's XML and not a
     // leftover of an earlier one beside it (laker-93/pymix#192).
     let xmlFileName: string;
+    let matchedTracks: Record<string, string> | undefined;
     const stopListening = listenForProgress(token, 'sync:upload-progress', reporter);
     try {
         if (request.metadataOnly) {
@@ -604,6 +607,7 @@ export const startRekordboxUpload = async (
             console.log('Upload result:', result);
             update(token, { uploadResult: result });
             xmlFileName = result.xmlFileName;
+            matchedTracks = result.matchedTracks;
 
             // Every upload failed, so there is nothing of this run's to import. pymix
             // imports whatever is sitting in the user's uploads/ directory, not just
@@ -641,7 +645,11 @@ export const startRekordboxUpload = async (
     const imported = await runImport(token, server.id, () =>
         PymixController.rbImport({
             baseUrl: urlConfig.pymix,
-            body: { playlistNames: request.selectedPlaylistPaths, xmlName: xmlFileName },
+            body: {
+                matched_tracks: matchedTracks,
+                playlistNames: request.selectedPlaylistPaths,
+                xmlName: xmlFileName,
+            },
         }),
     );
     if (imported) await addRekordboxArtwork(token, server, request);

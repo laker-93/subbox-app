@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
-import { rekordboxFileKey, tracksToSend } from '../src/main/features/core/sync/rekordbox-files';
+import {
+    matchedElsewhere,
+    rekordboxFileKey,
+    tracksToSend,
+} from '../src/main/features/core/sync/rekordbox-files';
 import { ParsedTrack } from '../src/main/features/core/sync/rekordbox-xml';
 
 // Which entries of a Rekordbox collection are one file, and which of them still have to be
@@ -50,5 +54,24 @@ assert.equal(
     'the user moved their music: go by the name',
 );
 assert.equal(send('/m/a.mp3', { matched: true, uploadedFrom: '/m/a.mp3' }), false);
+
+// What the import is told: the tracks taken for ones uploaded from another path.
+const paths = ['/new/a.mp3', '/m/b.mp3', '/new/c.mp3', '/new/d.mp3', '/gone/e.mp3', '/new/f.mp3'];
+assert.deepEqual(
+    matchedElsewhere(
+        paths.map((p) => track(p, '')),
+        [
+            { matched: true, subboxId: 'sid-a', uploadedFrom: '/old/a.mp3' },
+            { matched: true, subboxId: 'sid-b', uploadedFrom: '/m/b.mp3' }, // found by its path
+            { matched: true, subboxId: 'sid-c', uploadedFrom: '/old/c.mp3' }, // sent after all
+            { matched: false },
+            { matched: true, subboxId: 'sid-e', uploadedFrom: '/old/e.mp3' }, // not on this computer
+            { matched: true }, // an older pymix
+        ],
+        [false, false, true, true, false, false],
+        (p) => !p.startsWith('/gone/'),
+    ),
+    { '/new/a.mp3': 'sid-a' },
+);
 
 console.log('rekordbox files: all checks passed');
