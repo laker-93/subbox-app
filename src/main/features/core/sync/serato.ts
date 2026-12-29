@@ -7,6 +7,7 @@ import * as path from 'path';
 
 import { startUploadBeats } from '/@/main/features/core/beats';
 import { cachedPathsBySubboxId, getLibraryRoot, getMusicPath } from '/@/main/features/core/sync';
+import { isCutShort } from '/@/main/features/core/sync/cut-short';
 import { withRootRelativePath } from '/@/main/features/core/sync/library-root';
 import { findWhollyStaged, runMapMeta } from '/@/main/features/core/sync/map-meta';
 import {
@@ -349,7 +350,7 @@ handleKeepingAwake(
                 // The commonest state of a real Serato library: crates outlive the
                 // files they point at.
                 dropped.push({
-                    reason: 'file is not on this computer any more',
+                    reason: 'the file is no longer on this computer',
                     trackName: describeCrateTrack(trackPath),
                 });
                 continue;
@@ -357,7 +358,7 @@ handleKeepingAwake(
             const identity = identifyCrateTrack(localPath, username);
             if (!identity) {
                 dropped.push({
-                    reason: 'tags could not be read, so it cannot be identified',
+                    reason: whyUnreadable(localPath),
                     trackName: describeCrateTrack(trackPath),
                 });
                 continue;
@@ -990,3 +991,19 @@ ipcMain.handle(
         return { ...written, beatgrid, cues, seratoFolder };
     },
 );
+
+/** Why a crate track's tags can't be opened, for its owner: locked, empty, half there or not music. */
+function whyUnreadable(filePath: string): string {
+    try {
+        const fd = fs.openSync(filePath, 'r');
+        try {
+            if (fs.fstatSync(fd).size === 0) return 'the file is empty';
+        } finally {
+            fs.closeSync(fd);
+        }
+    } catch (err) {
+        return plainReason(err);
+    }
+    if (isCutShort(filePath)) return 'it looks only partly downloaded';
+    return 'Sub-box couldn’t read it as an audio file';
+}
