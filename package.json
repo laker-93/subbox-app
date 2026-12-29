@@ -57,6 +57,7 @@
         "check:rekordbox-files": "tsx scripts/check-rekordbox-files.ts",
         "check:rekordbox-paths": "tsx scripts/check-rekordbox-path-resolution.ts",
         "check:rekordbox-playlist-names": "tsx scripts/check-rekordbox-playlist-names.ts",
+        "check:rekordbox-xml-bad-file": "tsx scripts/check-rekordbox-xml-bad-file.ts",
         "check:export-zip-extraction": "tsx scripts/check-export-zip-extraction.ts",
         "check:serato-crates": "tsx scripts/check-serato-crates.ts",
         "check:serato-no-write": "tsx scripts/check-serato-no-write.ts",
