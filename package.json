@@ -89,6 +89,7 @@
         "check:list-range": "tsx scripts/check-list-range.ts",
         "check:order-win-feed": "node scripts/check-order-win-feed.mjs",
         "check:playlist-order": "tsx scripts/check-playlist-order.ts",
+        "check:transfer-reporter": "tsx scripts/check-transfer-reporter.ts",
         "check:upload-outcome": "tsx scripts/check-upload-outcome.ts",
         "beats:fetch-model": "node scripts/beats/fetch-model.mjs",
         "postinstall": "electron-builder install-app-deps",
