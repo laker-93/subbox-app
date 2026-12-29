@@ -3,7 +3,7 @@ import { JellyfinController } from '/@/renderer/api/jellyfin/jellyfin-controller
 import { NavidromeController } from '/@/renderer/api/navidrome/navidrome-controller';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
 import { mergeMusicFolderId } from '/@/renderer/api/utils-music-folder';
-import { withoutHiddenPlaylists } from '/@/renderer/features/playlist-tree/utils/hidden-playlists';
+import { visiblePlaylists } from '/@/renderer/features/playlist-tree/utils/hidden-playlists';
 import { getServerById, useAuthStore, useSettingsStore } from '/@/renderer/store';
 import { toast } from '/@/shared/components/toast/toast';
 import {
@@ -545,26 +545,25 @@ export const controller: GeneralController = {
             );
         }
 
-        const list = apiController(
-            'getPlaylistList',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const getList = apiController('getPlaylistList', server.type);
         // Subbox: leave out playlists hidden in the trash (#150).
-        return list && withoutHiddenPlaylists(server.id, list);
+        return (
+            getList &&
+            visiblePlaylists(server.id, args.query, (query) =>
+                getList(
+                    addContext({
+                        ...args,
+                        apiClientProps: { ...args.apiClientProps, server },
+                        query,
+                    }),
+                ),
+            )
+        );
     },
-    getPlaylistListCount(args) {
-        const server = getServerById(args.apiClientProps.serverId);
-
-        if (!server) {
-            throw new Error(
-                `${i18n.t('error.apiRouteError', { postProcess: 'sentenceCase' })}: getPlaylistListCount`,
-            );
-        }
-
-        return apiController(
-            'getPlaylistListCount',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+    async getPlaylistListCount(args) {
+        // Subbox: the total of the list above, which leaves out the trash.
+        const query = { ...args.query, limit: 1, startIndex: 0 };
+        return (await controller.getPlaylistList({ ...args, query })).totalRecordCount ?? 0;
     },
     getPlaylistSongList(args) {
         const server = getServerById(args.apiClientProps.serverId);
