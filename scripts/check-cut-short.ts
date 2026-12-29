@@ -13,7 +13,9 @@ import { isCutShort } from '../src/main/features/core/sync/cut-short';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-short-check-'));
 const ffmpeg = (...args: string[]) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
-const noise = ['-f', 'lavfi', '-i', 'anoisesrc=d=20:a=0.3:r=44100', '-ac', '2'];
+// Seeded: an Opus file cut exactly between two pages reads as whole, and with new noise each run
+// a cut landed there now and then.
+const noise = ['-f', 'lavfi', '-i', 'anoisesrc=d=20:a=0.3:r=44100:seed=1', '-ac', '2'];
 const tags = ['-metadata', 'title=Low Tide', '-metadata', 'artist=Ada Kern'];
 
 const cutAt = (file: string, bytes: number): string => {
