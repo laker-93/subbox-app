@@ -6,13 +6,16 @@ import { useSortByFilter } from '/@/renderer/features/shared/hooks/use-sort-by-f
 import { useSortOrderFilter } from '/@/renderer/features/shared/hooks/use-sort-order-filter';
 import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
 import { setMultipleSearchParams } from '/@/renderer/utils/query-params';
-import { AlbumArtistListSort } from '/@/shared/types/domain-types';
+import { AlbumArtistListSort, SortOrder } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
 export const useAlbumArtistListFilters = () => {
-    const { sortBy } = useSortByFilter<AlbumArtistListSort>(null, ItemListKey.ALBUM_ARTIST);
+    const { sortBy } = useSortByFilter<AlbumArtistListSort>(
+        AlbumArtistListSort.NAME,
+        ItemListKey.ALBUM_ARTIST,
+    );
 
-    const { sortOrder } = useSortOrderFilter(null, ItemListKey.ALBUM_ARTIST);
+    const { sortOrder } = useSortOrderFilter(SortOrder.ASC, ItemListKey.ALBUM_ARTIST);
 
     const { searchTerm, setSearchTerm } = useSearchTermFilter('');
 
