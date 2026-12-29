@@ -280,6 +280,37 @@ const writeDir = path.join(workDir, 'write');
 const writeSerato = path.join(writeDir, '_Serato_');
 const musicRoot = path.join(writeDir, 'music');
 
+/** tserato writes half of an emoji under a length that counts all of it, which put the
+ *  rest of the crate out of step: Serato lost that track and what came after it. */
+function checkAnEmojiInATrackPathIsKept(): void {
+    const names = ['Artist/a.mp3', 'Artist/Café 夜 🔥.mp3', 'Artist 🎧/b.mp3', 'Artist/z.mp3'];
+    const library = path.join(writeDir, 'emoji', '_Serato_');
+    writeCrates(library, [
+        { pathComponents: ['Set'], tracks: names.map((n) => ({ localPath: localTrack(n) })) },
+    ]);
+
+    // Read by its lengths, as Serato does, and not by looking for the next 'otrk'.
+    const file = fs.readFileSync(path.join(library, 'SubCrates', 'Set.crate'));
+    const stored: string[] = [];
+    let at = 0;
+    while (at < file.length) {
+        const [tag, length] = [file.toString('latin1', at, at + 4), file.readUInt32BE(at + 4)];
+        assert.ok(['otrk', 'ovct', 'vrsn'].includes(tag), `a chunk starts at ${at}, not "${tag}"`);
+        if (tag === 'otrk') {
+            assert.equal(file.toString('latin1', at + 8, at + 12), 'ptrk');
+            const body = Buffer.from(file.subarray(at + 16, at + 8 + length));
+            stored.push(body.swap16().toString('utf16le'));
+        }
+        at += 8 + length;
+    }
+    assert.equal(at, file.length, 'the last chunk ends the file');
+    assert.deepEqual(
+        stored.map((p) => path.relative(musicRoot, `/${p}`)),
+        names,
+    );
+    console.log('  writing: an emoji in a track path, and the tracks after it — OK');
+}
+
 function checkAnExistingParentCrateSurvives(): void {
     // The damaging case. Writing "Sets / Deep" also writes "Sets.crate", and a
     // user who keeps tracks directly in "Sets" would lose all of them to an empty
@@ -901,37 +932,6 @@ function checkNamesWithPunctuationAreKept(): void {
         assert.ok(fs.existsSync(path.join(again.backupFolder, file)), `${file} is backed up`);
     }
     console.log('  writing: punctuation, accents and emoji in a name are kept — OK');
-}
-
-/** tserato writes half of an emoji under a length that counts all of it, which put the
- *  rest of the crate out of step: Serato lost that track and what came after it. */
-function checkAnEmojiInATrackPathIsKept(): void {
-    const names = ['Artist/a.mp3', 'Artist/Café 夜 🔥.mp3', 'Artist 🎧/b.mp3', 'Artist/z.mp3'];
-    const library = path.join(writeDir, 'emoji', '_Serato_');
-    writeCrates(library, [
-        { pathComponents: ['Set'], tracks: names.map((n) => ({ localPath: localTrack(n) })) },
-    ]);
-
-    // Read by its lengths, as Serato does, and not by looking for the next 'otrk'.
-    const file = fs.readFileSync(path.join(library, 'SubCrates', 'Set.crate'));
-    const stored: string[] = [];
-    let at = 0;
-    while (at < file.length) {
-        const [tag, length] = [file.toString('latin1', at, at + 4), file.readUInt32BE(at + 4)];
-        assert.ok(['otrk', 'ovct', 'vrsn'].includes(tag), `a chunk starts at ${at}, not "${tag}"`);
-        if (tag === 'otrk') {
-            assert.equal(file.toString('latin1', at + 8, at + 12), 'ptrk');
-            const body = Buffer.from(file.subarray(at + 16, at + 8 + length));
-            stored.push(body.swap16().toString('utf16le'));
-        }
-        at += 8 + length;
-    }
-    assert.equal(at, file.length, 'the last chunk ends the file');
-    assert.deepEqual(
-        stored.map((p) => path.relative(musicRoot, `/${p}`)),
-        names,
-    );
-    console.log('  writing: an emoji in a track path, and the tracks after it — OK');
 }
 
 /**
