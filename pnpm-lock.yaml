@@ -8,6 +8,9 @@ patchedDependencies:
   better-sqlite3-multiple-ciphers@13.2.0:
     hash: a546f30b902f0966c8f087eb44f8d79c8fb6b8cfa2b468af62fc8982ce39f60b
     path: patches/better-sqlite3-multiple-ciphers@13.2.0.patch
+  node-taglib-sharp@6.0.3:
+    hash: dc028ba65d2a02c8210fd8cd1948f5f39470fd3fb17756af6b97fad557d3b7dc
+    path: patches/node-taglib-sharp@6.0.3.patch
 
 importers:
 
@@ -171,7 +174,7 @@ importers:
         version: https://codeload.github.com/jeffvli/Node-MPV/tar.gz/32b4d64395289ad710c41d481d2707a7acfc228f
       node-taglib-sharp:
         specifier: ^6.0.3
-        version: 6.0.3
+        version: 6.0.3(patch_hash=dc028ba65d2a02c8210fd8cd1948f5f39470fd3fb17756af6b97fad557d3b7dc)
       nuqs:
         specifier: ^2.7.1
         version: 2.7.1(react-router-dom@7.9.4(react-dom@19.1.0(react@19.1.0))(react@19.1.0))(react-router@7.13.1(react-dom@19.1.0(react@19.1.0))(react@19.1.0))(react@19.1.0)
@@ -11017,7 +11020,7 @@ snapshots:
 
   node-releases@2.0.27: {}
 
-  node-taglib-sharp@6.0.3:
+  node-taglib-sharp@6.0.3(patch_hash=dc028ba65d2a02c8210fd8cd1948f5f39470fd3fb17756af6b97fad557d3b7dc):
     dependencies:
       iconv-lite: 0.6.3
       os-locale: 6.0.2

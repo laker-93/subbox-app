@@ -1,0 +1,73 @@
+diff --git a/dist/aiff/aiffFile.js b/dist/aiff/aiffFile.js
+index 45359374f170db04b8b3aecdfcd22222b39ebb81..bcd1f5198ebd437284f5b02700f3556eda84fb3f 100644
+--- a/dist/aiff/aiffFile.js
++++ b/dist/aiff/aiffFile.js
+@@ -83,9 +83,15 @@ class AiffFile extends file_1.File {
+             const readResult = this.read(false, file_1.ReadStyle.None);
+             // If tagging info cannot be found, place it at the end of the file
+             if (readResult.tagStart < 0 || readResult.tagEnd < 0) {
++                // subbox: the last chunk may lack its pad byte, being the last.
++                if (id3Chunk.length > 0 && this._lastChunkUnpadded) {
++                    this.insert(byteVector_1.ByteVector.fromSize(1, 0), this.length);
++                }
+                 readResult.tagStart = readResult.tagEnd = this.length;
+             }
+-            const originalTagChunkLength = readResult.tagEnd - readResult.tagStart + 8;
++            // subbox: tagEnd is already past the chunk's 8-byte header. Adding 8 again ate the
++            // header of the chunk after it, which is the sound when the tags come first.
++            const originalTagChunkLength = readResult.tagEnd - readResult.tagStart;
+             // Insert the tagging data
+             this.insert(id3Chunk, readResult.tagStart, originalTagChunkLength);
+             // Update the AIFF size
+@@ -117,6 +123,7 @@ class AiffFile extends file_1.File {
+                     // Continue the search, seeking over the chunk
+                     const chunkSize = this.readBlock(4).toUint();
+                     this.seek(chunkSize, stream_1.SeekOrigin.Current);
++                    this.skipPad(chunkSize);
+                 }
+             }
+             // We did not find the chunk
+@@ -127,6 +134,17 @@ class AiffFile extends file_1.File {
+             this.seek(initialPosition);
+         }
+     }
++    // subbox: a chunk of odd length is followed by a zero byte that its length doesn't count.
++    // Not every writer adds it (Logic doesn't), and no chunk's name starts with a zero.
++    skipPad(chunkSize) {
++        if (chunkSize % 2 === 0) {
++            return;
++        }
++        this._lastChunkUnpadded = this.position === this.length;
++        if (this.position < this.length && this.readBlock(1).get(0) !== 0) {
++            this.seek(-1, stream_1.SeekOrigin.Current);
++        }
++    }
+     read(readTags, style) {
+         this.seek(0);
+         if (!this.readBlock(4).equals(AiffFile.FILE_IDENTIFIER)) {
+@@ -155,19 +173,20 @@ class AiffFile extends file_1.File {
+         if (soundChunkPos === -1) {
+             throw new errors_1.CorruptFileError("No sound chunk available in this AIFF file");
+         }
+-        this.seek(this.position + 4);
+-        const soundChunkLength = this.readBlock(4).toUint();
+         // Search for the ID3 chunk
+-        const id3ChunkPos = this.findChunk(AiffFile.ID3_IDENTIFIER, this.position + soundChunkLength);
++        // subbox: from the first chunk on, as it can come before the sound.
++        const id3ChunkPos = this.findChunk(AiffFile.ID3_IDENTIFIER, 12);
+         if (id3ChunkPos >= 0) {
+             if (readTags && !this._tag) {
+                 this._tag = id3v2Tag_1.default.fromFileStart(this, id3ChunkPos + 8, style);
+             }
+             // Get the length of the tag from the ID3 chunk
+             this.seek(id3ChunkPos + 4);
+-            const tagSize = this.readBlock(4).toUint(true) + 8;
++            const tagSize = this.readBlock(4).toUint(true);
++            this.seek(id3ChunkPos + 8 + tagSize);
++            this.skipPad(tagSize);
+             tagStart = id3ChunkPos;
+-            tagEnd = tagStart + tagSize;
++            tagEnd = this.position;
+         }
+         return {
+             fileSize: this.length,

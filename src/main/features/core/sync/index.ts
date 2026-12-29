@@ -79,7 +79,7 @@ import {
     sanitizePathSegment,
     stagingFileName,
 } from '/@/main/features/core/sync/rekordbox-xml';
-import { identifyCrateTrack } from '/@/main/features/core/sync/serato-identity';
+import { identifyCrateTrack, mintWatchId } from '/@/main/features/core/sync/serato-identity';
 import {
     canOpenTags,
     getOrCreateSubboxId,
@@ -2333,10 +2333,15 @@ ipcMain.handle(
                 // every progress event for the rest of this pass rather than letting it
                 // vanish from the counts.
                 const fileTagMap = new Map<string, null | string>(); // filePath → its tag
+                const unwrittenIds = new Map<string, string>(); // filePath → the id it would get
                 const skippedFiles: string[] = [];
                 const incompleteFiles: string[] = [];
                 for (const filePath of stableFiles) {
-                    if (canOpenTags(filePath)) fileTagMap.set(filePath, readSubboxId(filePath));
+                    if (canOpenTags(filePath)) {
+                        const tag = readSubboxId(filePath);
+                        fileTagMap.set(filePath, tag);
+                        if (!tag) unwrittenIds.set(filePath, mintWatchId(username, filePath));
+                    }
                     // Half an M4A often can't be opened at all.
                     else if (isCutShort(filePath)) incompleteFiles.push(path.basename(filePath));
                     else skippedFiles.push(path.basename(filePath));
@@ -2357,9 +2362,11 @@ ipcMain.handle(
 
                 // A file is accounted for once it is confirmed on the server or is
                 // already being uploaded — either way this pass must not re-send it.
+                // A file that couldn't be tagged (read-only, say) has no id to be known by
+                // but the one it was sent under. Without it, it went up again every pass.
                 const isAccountedFor = (filePath: string) => {
                     if (knownPresentPaths.has(filePath)) return true;
-                    const tag = fileTagMap.get(filePath);
+                    const tag = fileTagMap.get(filePath) ?? unwrittenIds.get(filePath);
                     return !!tag && (knownPresentIds.has(tag) || inFlightUploadIds.has(tag));
                 };
 
@@ -2372,7 +2379,7 @@ ipcMain.handle(
                 // returns, so future polls skip them.
                 const uncheckedTags = validFiles
                     .filter((f) => !isAccountedFor(f))
-                    .map((f) => fileTagMap.get(f))
+                    .map((f) => fileTagMap.get(f) ?? unwrittenIds.get(f))
                     .filter((tag): tag is string => !!tag);
                 if (uncheckedTags.length > 0) {
                     await fetchPresentIds(pymixAuth, pymixUrl, uncheckedTags, (presentIds) => {
@@ -2422,7 +2429,9 @@ ipcMain.handle(
                         incompleteFiles.push(path.basename(filePath));
                         continue;
                     }
-                    const id = fileTagMap.get(filePath) ?? getOrCreateSubboxId(filePath);
+                    const id =
+                        fileTagMap.get(filePath) ??
+                        getOrCreateSubboxId(filePath, () => unwrittenIds.get(filePath)!);
                     if (id !== null) fileIdMap.set(filePath, id);
                     else skippedFiles.push(path.basename(filePath));
                 }

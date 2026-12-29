@@ -123,6 +123,19 @@ export function mintSubboxId(
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * The id a watched file gets when it has none. Its size and time count too, as a watch folder
+ * sees names again: a new recording saved as `Audio 1.wav` is another track. Until an id can be
+ * written into the file this one stays the same, over a restart as well.
+ */
+export function mintWatchId(username: string, filePath: string): string {
+    const { mtimeMs, size } = fs.statSync(filePath);
+    return mintSubboxId(username, filePath, (p) => {
+        const real = fs.realpathSync.native(p);
+        return `${real}\n${size}\n${Math.floor(mtimeMs)}`;
+    });
+}
+
 /** Whether the bytes to upload must come from a tagged copy: the file doesn't carry this id. */
 export function needsTaggedCopy(identity: CrateTrackIdentity): boolean {
     return identity.fileTag !== identity.subboxId;

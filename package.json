@@ -68,6 +68,7 @@
         "dev:serato-reimport": "tsx scripts/dev-serato-reimport.ts",
         "dev:serato-ui": "tsx scripts/dev-serato-ui.ts",
         "dev:serato-dmg": "tsx scripts/dev-serato-dmg.ts",
+        "check:own-files": "tsx scripts/check-own-files.ts",
         "check:taglib-tagging": "tsx scripts/check-taglib-tagging.ts",
         "check:create-account": "tsx scripts/check-create-account.ts",
         "check:login-failure": "tsx scripts/check-login-failure.ts",
@@ -274,7 +275,8 @@
             "ffmpeg-static"
         ],
         "patchedDependencies": {
-            "better-sqlite3-multiple-ciphers@13.2.0": "patches/better-sqlite3-multiple-ciphers@13.2.0.patch"
+            "better-sqlite3-multiple-ciphers@13.2.0": "patches/better-sqlite3-multiple-ciphers@13.2.0.patch",
+            "node-taglib-sharp@6.0.3": "patches/node-taglib-sharp@6.0.3.patch"
         }
     },
     "productName": "subbox"
