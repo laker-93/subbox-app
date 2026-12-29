@@ -51,4 +51,10 @@ assert.equal(
 );
 assert.equal(send('/m/a.mp3', { matched: true, uploadedFrom: '/m/a.mp3' }), false);
 
+const moved = (location: string, uploadedFrom: string) =>
+    send(location, { matched: true, uploadedFrom });
+assert.equal(moved('C:\\new\\b.aif', 'D:\\old\\b.wav'), true, 'an AIFF is not the WAV of its name');
+assert.equal(moved('/new/b.aiff', '/old/b.AIF'), false, 'aif and aiff are one format');
+assert.equal(moved('/new/b.MP3', '/old/b.mp3'), false, "an extension's case doesn't count");
+
 console.log('rekordbox files: all checks passed');

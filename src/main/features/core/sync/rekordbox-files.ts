@@ -25,6 +25,11 @@ export function rekordboxFileKey(track: ParsedTrack): string {
     return JSON.stringify([artist?.trim() ?? '', name?.trim() ?? '', size, totalTime]);
 }
 
+const formatOf = (path: string): string => {
+    const extension = /\.([^./\\]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+    return extension === 'aiff' ? 'aif' : extension;
+};
+
 /**
  * Which of `sent` still have to be uploaded: `matched[i]` is `sent[i]`'s answer.
  *
@@ -32,6 +37,10 @@ export function rekordboxFileKey(track: ParsedTrack): string {
  * track came from a file that is still here and isn't the same size: that one is there
  * already, and this one never arrived. When that file is gone from here (the user moved
  * their music, or this is another computer) the name is all there is to go on.
+ *
+ * Unless the two are in different formats: an AIFF is never the WAV the library has, wherever
+ * that WAV is now. Taken for it, the AIFF wasn't sent, and pymix, which finds an import's
+ * tracks by path, then skipped it: the import failed with nothing added.
  */
 export function tracksToSend(
     sent: ParsedTrack[],
@@ -42,6 +51,7 @@ export function tracksToSend(
         const answer = matched[i];
         if (!answer?.matched) return true;
         if (!answer.uploadedFrom || answer.uploadedFrom === location) return false;
+        if (formatOf(answer.uploadedFrom) !== formatOf(location)) return true;
         const theirs = fileSize(answer.uploadedFrom);
         const ours = fileSize(location);
         return theirs !== null && ours !== null && theirs !== ours;
