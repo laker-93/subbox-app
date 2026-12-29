@@ -562,9 +562,11 @@ export const startRekordboxUpload = async (
     const stopListening = listenForProgress(token, 'sync:upload-progress', reporter);
     try {
         if (request.metadataOnly) {
-            ({ xmlFileName } = await ipc.invoke('sync:upload-xml', {
+            ({ matchedTracks, xmlFileName } = await ipc.invoke('sync:upload-xml', {
                 filebrowserToken: server.fbToken,
                 filebrowserUrl: urlConfig.filebrowser,
+                playlistNames: request.playlistNames,
+                pymixUrl: urlConfig.pymix,
                 // serverId/username let the main process re-login for a fresh
                 // filebrowser token if this upload outlives the current one.
                 serverId: server.id,

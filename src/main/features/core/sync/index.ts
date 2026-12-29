@@ -303,20 +303,22 @@ ipcMain.handle(
 
 const NOPLAYLIST_NAME = 'NOPLAYLIST';
 
+/** Null: every playlist. */
 function collectPlaylistsByName(
     result: ReturnType<typeof extractPlaylists>,
-    selectedNames: Set<string>,
+    selectedNames: null | Set<string>,
 ): ParsedPlaylist[] {
     const matched: ParsedPlaylist[] = [];
+    const wanted = (pl: ParsedPlaylist) => !selectedNames || selectedNames.has(pl.name);
 
     for (const pl of result.playlists) {
-        if (selectedNames.has(pl.name)) matched.push(pl);
+        if (wanted(pl)) matched.push(pl);
     }
 
     function walkFolders(folders: any[]) {
         for (const folder of folders) {
             for (const pl of folder.playlists) {
-                if (selectedNames.has(pl.name)) matched.push(pl);
+                if (wanted(pl)) matched.push(pl);
             }
             walkFolders(folder.subfolders);
         }
@@ -324,7 +326,7 @@ function collectPlaylistsByName(
 
     walkFolders(result.folders);
 
-    if (selectedNames.has(NOPLAYLIST_NAME)) {
+    if (!selectedNames || selectedNames.has(NOPLAYLIST_NAME)) {
         const orphanTracks = collectTracksNotInAnyPlaylist(result);
         if (orphanTracks.length > 0) {
             matched.push({
@@ -359,6 +361,93 @@ function collectTracksNotInAnyPlaylist(result: ReturnType<typeof extractPlaylist
     walkFolders(result.folders);
 
     return result.tracks.filter((t) => !inPlaylist.has(t.location));
+}
+
+/**
+ * For an import that sends no audio: {path: the library's id} for the files here that pymix
+ * doesn't know by path but finds by name, such as one renamed since it was uploaded. A full
+ * upload learns this as it decides what to send; without it the import took such a track out
+ * of every playlist it rewrote. Only the files pymix doesn't know are asked about, so for
+ * most libraries this is one quick lookup.
+ */
+async function matchedByName(
+    pymixAuth: PymixAuth,
+    pymixUrl: string,
+    xmlPath: string,
+    playlistNames: string[],
+): Promise<Record<string, string>> {
+    const result = extractPlaylists(xmlPath);
+    const chosen = collectPlaylistsByName(
+        result,
+        playlistNames.length > 0 ? new Set(playlistNames) : null,
+    );
+    const byPath = new Map<string, ParsedTrack>();
+    for (const track of chosen.flatMap((pl) => pl.tracks)) {
+        if (byPath.has(track.location) || !fs.existsSync(track.location)) continue;
+        const eligibility = trackEligibility(track);
+        if (!eligibility.uploadable) continue;
+        track.artist = eligibility.artist;
+        track.cleanName = eligibility.cleanName;
+        byPath.set(track.location, track);
+    }
+    const known = await libraryIdsByLocation(
+        pymixAuth,
+        pymixUrl,
+        Array.from(byPath.keys()),
+        getLibraryRoot(),
+    );
+    const unknown = Array.from(byPath.values()).filter((t) => !known[t.location]);
+    if (unknown.length === 0) return {};
+    const { matched, toSend } = await matchTracks(pymixAuth, pymixUrl, unknown);
+    return matchedElsewhere(unknown, matched, toSend, fs.existsSync);
+}
+
+/**
+ * Ask pymix which of these tracks the library has. `matched[i]` and `toSend[i]` are
+ * `tracks[i]`'s: pymix answers in request order.
+ */
+async function matchTracks(pymixAuth: PymixAuth, pymixUrl: string, tracks: ParsedTrack[]) {
+    const clientTracks = tracks.map((t) => ({
+        album: t.album,
+        artist: t.artist,
+        fileExtension: t.fileExtension,
+        fromTag: true,
+        title: t.cleanName,
+        // The same path sent to /sync/map_meta as userLocation below. pymix answers
+        // `matched` for a file an earlier upload already put in the library, so a
+        // retry doesn't re-send one whose tags differ from its Rekordbox name
+        // (pymix#239). A pymix without the field ignores it.
+        userLocation: t.location,
+    }));
+
+    // Chunk the match request so no single call can exceed Cloudflare's ~100s edge
+    // timeout (the 524 seen on large libraries). Each chunk matches its tracks
+    // server-side concurrently, so a chunk of this size stays well within the limit
+    // regardless of total library size; the server also preserves per-chunk order.
+    const MATCH_CHUNK_SIZE = 500;
+    const matched: TrackMatch[] = [];
+    for (let i = 0; i < clientTracks.length; i += MATCH_CHUNK_SIZE) {
+        const chunk = clientTracks.slice(i, i + MATCH_CHUNK_SIZE);
+        const matchResponse = await withPymixAuth<{
+            tracks: TrackMatch[];
+        }>(pymixAuth, (cookie) =>
+            axios.post(
+                `${pymixUrl}/sync/match_tracks`,
+                { tracks: chunk },
+                { headers: { Cookie: cookie }, httpsAgent },
+            ),
+        );
+        matched.push(...matchResponse.data.tracks);
+    }
+
+    const toSend = tracksToSend(tracks, matched, (file) => {
+        try {
+            return fs.statSync(file).size;
+        } catch {
+            return null;
+        }
+    });
+    return { clientTracks, matched, toSend };
 }
 
 handleKeepingAwake(
@@ -483,47 +572,11 @@ handleKeepingAwake(
         // Step 2: Match tracks with pymix
         sendProgress({ currentTrack: '', phase: 'matching', total: totalTracks, uploaded: 0 });
 
-        const clientTracks = allTracks.map((t) => ({
-            album: t.album,
-            artist: t.artist,
-            fileExtension: t.fileExtension,
-            fromTag: true,
-            title: t.cleanName,
-            // The same path sent to /sync/map_meta as userLocation below. pymix answers
-            // `matched` for a file an earlier upload already put in the library, so a
-            // retry doesn't re-send one whose tags differ from its Rekordbox name
-            // (pymix#239). A pymix without the field ignores it.
-            userLocation: t.location,
-        }));
-
-        // Chunk the match request so no single call can exceed Cloudflare's ~100s edge
-        // timeout (the 524 seen on large libraries). Each chunk matches its tracks
-        // server-side concurrently, so a chunk of this size stays well within the limit
-        // regardless of total library size; the server also preserves per-chunk order.
-        const MATCH_CHUNK_SIZE = 500;
-        const matchedTracks: TrackMatch[] = [];
-        for (let i = 0; i < clientTracks.length; i += MATCH_CHUNK_SIZE) {
-            const chunk = clientTracks.slice(i, i + MATCH_CHUNK_SIZE);
-            const matchResponse = await withPymixAuth<{
-                tracks: TrackMatch[];
-            }>(pymixAuth, (cookie) =>
-                axios.post(
-                    `${pymixUrl}/sync/match_tracks`,
-                    { tracks: chunk },
-                    { headers: { Cookie: cookie }, httpsAgent },
-                ),
-            );
-            matchedTracks.push(...matchResponse.data.tracks);
-        }
-
-        // pymix answers in request order.
-        const toSend = tracksToSend(allTracks, matchedTracks, (file) => {
-            try {
-                return fs.statSync(file).size;
-            } catch {
-                return null;
-            }
-        });
+        const {
+            clientTracks,
+            matched: matchedTracks,
+            toSend,
+        } = await matchTracks(pymixAuth, pymixUrl, allTracks);
         const missingTracks = allTracks.filter((_, i) => toSend[i]);
 
         // A matched track isn't sent, so /sync/map_meta never records where it is on
@@ -932,12 +985,23 @@ ipcMain.handle(
         args: {
             filebrowserToken: string;
             filebrowserUrl: string;
+            /** Empty: the whole XML. */
+            playlistNames: string[];
+            pymixUrl: string;
             serverId?: string;
             username?: string;
             xmlPath: string;
         },
-    ): Promise<{ xmlFileName: string }> => {
-        const { filebrowserToken, filebrowserUrl, serverId, username, xmlPath } = args;
+    ): Promise<{ matchedTracks: Record<string, string>; xmlFileName: string }> => {
+        const {
+            filebrowserToken,
+            filebrowserUrl,
+            playlistNames,
+            pymixUrl,
+            serverId,
+            username,
+            xmlPath,
+        } = args;
         const xmlFileName = path.basename(xmlPath);
         const xmlResourcePath = `${filebrowserUrl}/api/resources/uploads/${xmlFileName}?override=true`;
         const xmlContents = fs.readFileSync(xmlPath);
@@ -960,7 +1024,17 @@ ipcMain.handle(
             url: xmlResourcePath,
         });
 
-        return { xmlFileName };
+        // Best effort: without it the import places tracks by path alone, as it always did.
+        const matchedTracks = await matchedByName(
+            createPymixAuth({ pymixUrl, serverId, username }),
+            pymixUrl,
+            xmlPath,
+            playlistNames,
+        ).catch((err) => {
+            console.warn('[sync] could not look for renamed files:', err);
+            return {};
+        });
+        return { matchedTracks, xmlFileName };
     },
 );
 
