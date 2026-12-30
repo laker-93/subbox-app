@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useListContext } from '/@/renderer/context/list-context';
 import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
+import { EmptyListNote } from '/@/renderer/features/shared/components/empty-list-note';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
     setSyncTab,
@@ -60,7 +61,12 @@ export const EmptyLibraryGate = ({
     if (isEmpty) return <EmptyLibrary />;
     if (wait && isLoading) return <Spinner container />;
 
-    return children;
+    return (
+        <>
+            {children}
+            <EmptyListNote />
+        </>
+    );
 };
 
 const EmptyLibrary = () => {

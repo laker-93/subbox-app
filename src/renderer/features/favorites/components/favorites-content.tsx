@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useListContext } from '/@/renderer/context/list-context';
 import {
@@ -10,6 +11,8 @@ import {
     OverrideAlbumArtistListQuery,
 } from '/@/renderer/features/artists/components/album-artist-list-content';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyListNote } from '/@/renderer/features/shared/components/empty-list-note';
+import { useSearchTermFilter } from '/@/renderer/features/shared/hooks/use-search-term-filter';
 import {
     OverrideSongListQuery,
     SongListView,
@@ -24,6 +27,9 @@ interface FavoritesContentProps {
 }
 
 export const FavoritesContent = ({ itemType }: FavoritesContentProps) => {
+    const { t } = useTranslation();
+    const { searchTerm } = useSearchTermFilter();
+
     return (
         <AnimatedPage>
             <Suspense fallback={<Spinner container />}>
@@ -31,6 +37,16 @@ export const FavoritesContent = ({ itemType }: FavoritesContentProps) => {
                 {itemType === LibraryItem.SONG && <SongFavorites />}
                 {itemType === LibraryItem.ALBUM_ARTIST && <ArtistFavorites />}
             </Suspense>
+            <EmptyListNote
+                message={
+                    searchTerm
+                        ? undefined
+                        : t('page.favorites.empty', {
+                              defaultValue:
+                                  'No favorites here yet. Click the heart beside a track, album or artist to add it.',
+                          })
+                }
+            />
         </AnimatedPage>
     );
 };
