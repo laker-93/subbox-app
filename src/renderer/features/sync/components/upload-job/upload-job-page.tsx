@@ -352,7 +352,15 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
     if (query.data === undefined && !run && !drop) {
         return <SyncLoading label="Loading the import…" />;
     }
-    const job = query.data ?? pendingJob(uploadId, run, drop ? 'files' : undefined);
+    const pending = pendingJob(uploadId, run, drop ? 'files' : undefined);
+    // pymix takes an upload it hasn't heard from for three minutes for one that stopped. After
+    // the computer has slept, or a long time offline, this app is sending it all the same.
+    const sending =
+        run?.step === 'uploading' || drop?.phase === 'uploading' || drop?.phase === 'checking';
+    const givenUp = sending && query.data?.stages.upload.error_kind === 'stopped';
+    const job = givenUp
+        ? { ...query.data!, stages: pending.stages, state: pending.state }
+        : (query.data ?? pending);
     const { beats, grids, library, upload } = job.stages;
 
     // ── Upload row: the app's own counts while it is sending.
