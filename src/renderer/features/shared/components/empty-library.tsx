@@ -6,6 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { useListContext } from '/@/renderer/context/list-context';
 import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { EmptyListNote } from '/@/renderer/features/shared/components/empty-list-note';
+import {
+    GetDesktopApp,
+    SendToComputer,
+} from '/@/renderer/features/signup/components/get-desktop-app';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
     setSyncTab,
@@ -72,12 +76,15 @@ export const EmptyLibraryGate = ({
 const EmptyLibrary = () => {
     const { t } = useTranslation();
     const isMobile = useIsMobile();
+    const electron = isElectron();
     const uploading = useRunningUploadJobs().length > 0;
     const { setAppMode } = useAppStoreActions();
 
     // The list that would have counted itself isn't there to fill in the header's count.
     const { setItemCount } = useListContext();
     useEffect(() => setItemCount?.(0), [setItemCount]);
+
+    const offerApp = !electron && !isMobile && !uploading;
 
     const openUpload = () => {
         setSyncTab('upload');
@@ -93,9 +100,14 @@ const EmptyLibrary = () => {
                 defaultValue:
                     'Open Sub-box on a computer to add your music. To listen on your phone, use a music app.',
             })
-          : t('page.emptyLibrary.description', {
-                defaultValue: 'Add music from Rekordbox, Serato or a folder of audio files.',
-            });
+          : electron
+            ? t('page.emptyLibrary.description', {
+                  defaultValue: 'Add music from Rekordbox, Serato or a folder of audio files.',
+              })
+            : t('page.emptyLibrary.web', {
+                  defaultValue:
+                      'Get the desktop app to bring in your Rekordbox or Serato playlists, with their cue points and beat grids.',
+              });
 
     return (
         <Center style={{ height: '100%', minHeight: '50vh', padding: 'var(--theme-spacing-lg)' }}>
@@ -111,16 +123,26 @@ const EmptyLibrary = () => {
                 <Text c="dimmed" size="sm" ta="center">
                     {description}
                 </Text>
-                {isMobile && !uploading && !isElectron() && (
-                    <Button component="a" href={GUIDE_URLS.phone} size="sm" variant="filled">
-                        {t('page.emptyLibrary.setUpPhone', { defaultValue: 'Set up your phone' })}
-                    </Button>
+                {isMobile && !uploading && !electron && (
+                    <>
+                        <SendToComputer />
+                        <Button component="a" href={GUIDE_URLS.phone} size="sm" variant="subtle">
+                            {t('page.emptyLibrary.setUpPhone', {
+                                defaultValue: 'Set up your phone',
+                            })}
+                        </Button>
+                    </>
                 )}
+                {offerApp && <GetDesktopApp align="center" />}
                 {!isMobile && (
-                    <Button onClick={openUpload} size="sm" variant="filled">
+                    <Button onClick={openUpload} size="sm" variant={offerApp ? 'subtle' : 'filled'}>
                         {uploading
                             ? t('page.emptyLibrary.seeUpload', { defaultValue: 'See the upload' })
-                            : t('page.emptyLibrary.addMusic', { defaultValue: 'Add music' })}
+                            : offerApp
+                              ? t('page.emptyLibrary.addFiles', {
+                                    defaultValue: 'Add music files in the browser',
+                                })
+                              : t('page.emptyLibrary.addMusic', { defaultValue: 'Add music' })}
                     </Button>
                 )}
             </Stack>

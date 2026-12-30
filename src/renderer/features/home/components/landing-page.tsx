@@ -1,6 +1,7 @@
 import isElectron from 'is-electron';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FaDiscord } from 'react-icons/fa6';
 
 // The Subbox app icon — the same artwork electron-builder ships as the desktop
 // icon (`assets/icons/icon.png`). `src/renderer/assets/icons/` still holds the
@@ -39,6 +40,7 @@ import { urlConfig } from '/@/renderer/config/url-config';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { useLegalLinks } from '/@/renderer/features/shared/hooks/use-legal-links';
 import { useSignupStatus } from '/@/renderer/features/signup/hooks/use-signup';
+import { thisComputer } from '/@/renderer/features/signup/utils/computer';
 import { countSiteEvent } from '/@/renderer/features/signup/utils/site-visit';
 import { Button } from '/@/shared/components/button/button';
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
@@ -91,7 +93,10 @@ export const LandingPage = (props: LandingPageProps) => {
     const { open, storage } = useSignupStatus();
     const signup = { open: open !== false, storage };
 
-    useEffect(() => countSiteEvent('visit'), []);
+    useEffect(() => {
+        countSiteEvent('visit');
+        if (thisComputer() === 'phone') countSiteEvent('phone_visit');
+    }, []);
 
     return (
         <div className={styles.page} data-rich={rich || undefined}>
@@ -148,6 +153,16 @@ const TopBar = ({ demoLoading, onLogin, onTryDemo }: LandingPageProps) => (
                         {link.label}
                     </button>
                 ))}
+                <a
+                    aria-label={COPY.nav.discord}
+                    className={`${styles['top-nav-link']} ${styles['top-nav-discord']}`}
+                    href={urlConfig.discord}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                >
+                    <FaDiscord aria-hidden size="1.25rem" />
+                    <span>{COPY.nav.discord}</span>
+                </a>
             </nav>
             <div className={styles['top-bar-actions']}>
                 <Button onClick={onLogin} size="sm" variant="subtle">
@@ -556,6 +571,17 @@ const Guides = () => {
     );
 };
 
+const withDiscordLink = (text: string) =>
+    text.split(/(\{discord\})/).map((part, index) =>
+        part === '{discord}' ? (
+            <ExternalLink href={urlConfig.discord} key={index}>
+                {COPY.nav.discord}
+            </ExternalLink>
+        ) : (
+            part
+        ),
+    );
+
 const Faq = ({ signup }: JoinProps) => (
     <section className={styles.section}>
         <SectionHead eyebrow={COPY.faq.eyebrow} id="landing-faq" title={COPY.faq.title} />
@@ -569,7 +595,7 @@ const Faq = ({ signup }: JoinProps) => (
                     <p className={styles['faq-a']}>
                         {signup.open && item.id === 'account'
                             ? withStorage(COPY.signup.faqAnswer, signup.storage)
-                            : item.a}
+                            : withDiscordLink(item.a)}
                     </p>
                 </details>
             ))}
@@ -618,7 +644,12 @@ const Footer = ({ onCreateAccount, onTryDemo, signup }: JoinProps & LandingPageP
                 </div>
                 <FooterGroup title={c.getSubboxTitle}>
                     {DOWNLOADS.map((d) => (
-                        <a className={styles['footer-link']} href={d.href} key={d.href}>
+                        <a
+                            className={styles['footer-link']}
+                            href={d.href}
+                            key={d.href}
+                            onClick={() => countSiteEvent('download')}
+                        >
                             {c.downloadPrefix} {d.label}
                         </a>
                     ))}

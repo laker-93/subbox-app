@@ -36,11 +36,13 @@ const loadedFrom = isElectron()
 /** Where this person came from, to send with the account they make. */
 export const signupSource = (): string | undefined => loadedFrom;
 
-const sent = new Set<'demo' | 'visit'>();
+type SiteEvent = 'demo' | 'download' | 'phone_visit' | 'visit';
 
-/** Count the visit, or the demo session, once per page load. The desktop app isn't a visit. */
-export const countSiteEvent = (event: 'demo' | 'visit') => {
-    if (sent.has(event) || (event === 'visit' && isElectron())) return;
+const sent = new Set<SiteEvent>();
+
+/** Count each of these once per page load. The desktop app isn't a visit. */
+export const countSiteEvent = (event: SiteEvent) => {
+    if (sent.has(event) || (event !== 'demo' && isElectron())) return;
     sent.add(event);
     PymixController.countSiteEvent({
         baseUrl: urlConfig.pymix,

@@ -43,9 +43,9 @@
     backdrop-filter: blur(10px);
 }
 
+/* No gap: the links and buttons bring their own padding, which spaces them evenly. */
 .top-bar-inner {
     display: flex;
-    gap: 1rem 1.5rem;
     align-items: center;
     max-width: var(--landing-max);
     padding: 0.75rem var(--landing-pad);
@@ -68,11 +68,18 @@
     font-size: 1.25rem;
     font-weight: 700;
     line-height: 1;
+    white-space: nowrap;
 }
 
 .top-nav {
-    display: none;
+    display: flex;
     gap: 0.25rem;
+}
+
+/* A phone's bar has room for the Discord logo and nothing else of the menu. */
+.top-nav button,
+.top-nav-discord span {
+    display: none;
 }
 
 .top-nav-link {
@@ -80,10 +87,25 @@
     font: inherit;
     font-size: 0.9rem;
     color: var(--theme-colors-foreground-muted);
+    white-space: nowrap;
     cursor: pointer;
     background: none;
     border: none;
     border-radius: 6px;
+}
+
+.top-nav-discord {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--theme-colors-foreground);
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.top-nav-discord svg {
+    flex: none;
+    color: #5865f2;
 }
 
 .top-nav-link:hover {
@@ -727,6 +749,19 @@
 
 /* ---------- Wider screens ---------- */
 
+@media (width >= 560px) {
+    .top-nav-discord span {
+        display: inline;
+    }
+}
+
+/* The whole menu, on one line. */
+@media (width >= 960px) {
+    .top-nav button {
+        display: inline;
+    }
+}
+
 @media (width >= 720px) {
     .steps {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -783,10 +818,6 @@
     .link-row,
     .legal-row {
         justify-content: flex-start;
-    }
-
-    .top-nav {
-        display: flex;
     }
 
     .showcase {
