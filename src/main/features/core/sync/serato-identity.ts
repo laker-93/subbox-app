@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { rootRelative } from './library-root';
+import { isAnotherRecording } from './same-length';
 import { canOpenTags, readSubboxId, writeSubboxId } from './subbox-id-tags';
 
 // ── The Serato import never writes into the user's files (#214 point 12, #221) ──
@@ -143,18 +144,25 @@ export function needsTaggedCopy(identity: CrateTrackIdentity): boolean {
 
 /**
  * pymix's answer without the files that only look moved: the one the library's track was
- * uploaded from is still here, and isn't the same size, so these are two tracks and this
- * one has still to be sent. The Rekordbox upload's rule too (`tracksToSend`).
+ * uploaded from is still here, and isn't the same size, or the library's track isn't as long
+ * as this one. So these are two tracks and this one has still to be sent. The Rekordbox
+ * upload's rule too (`tracksToSend`).
  */
 export function withoutLookalikes(
     subboxIds: Record<string, null | string>,
     movedFrom: Record<string, string>,
     fileSize: (path: string) => null | number,
+    lengths: { library: Record<string, number>; seconds: (path: string) => null | number },
 ): Record<string, null | string> {
     const kept = { ...subboxIds };
     for (const [location, uploadedFrom] of Object.entries(movedFrom)) {
         const theirs = fileSize(uploadedFrom);
-        if (theirs !== null && theirs !== fileSize(location)) kept[location] = null;
+        if (
+            (theirs !== null && theirs !== fileSize(location)) ||
+            isAnotherRecording(lengths.library[location], null, () => lengths.seconds(location))
+        ) {
+            kept[location] = null;
+        }
     }
     return kept;
 }

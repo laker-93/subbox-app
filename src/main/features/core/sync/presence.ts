@@ -7,6 +7,7 @@ import {
     TrackNames,
     withoutLookalikes,
 } from '/@/main/features/core/sync/serato-identity';
+import { readSeconds } from '/@/main/features/core/sync/subbox-id-tags';
 
 /**
  * pymix's /tracks/presence (and /tracks/by_location) reject a batch larger than
@@ -78,6 +79,8 @@ export async function libraryIdsByLocation(
     const result: Record<string, null | string> = {};
     for (const chunk of chunked(Array.from(new Set(paths)))) {
         const res = await withPymixAuth<{
+            // Seconds, for the moved ones. Absent from an older pymix.
+            durations?: Record<string, number>;
             // Absent from a pymix that doesn't look for moved files.
             moved_from?: Record<string, string>;
             subbox_ids: Record<string, null | string>;
@@ -90,13 +93,18 @@ export async function libraryIdsByLocation(
         );
         Object.assign(
             result,
-            withoutLookalikes(res.data.subbox_ids, res.data.moved_from ?? {}, (p) => {
-                try {
-                    return fs.statSync(p).size;
-                } catch {
-                    return null;
-                }
-            }),
+            withoutLookalikes(
+                res.data.subbox_ids,
+                res.data.moved_from ?? {},
+                (p) => {
+                    try {
+                        return fs.statSync(p).size;
+                    } catch {
+                        return null;
+                    }
+                },
+                { library: res.data.durations ?? {}, seconds: readSeconds },
+            ),
         );
     }
     return result;

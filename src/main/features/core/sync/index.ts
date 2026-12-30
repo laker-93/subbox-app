@@ -83,6 +83,7 @@ import { identifyCrateTrack, mintWatchId } from '/@/main/features/core/sync/sera
 import {
     canOpenTags,
     getOrCreateSubboxId,
+    readSeconds,
     readSubboxId,
 } from '/@/main/features/core/sync/subbox-id-tags';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
@@ -443,13 +444,18 @@ async function matchTracks(pymixAuth: PymixAuth, pymixUrl: string, tracks: Parse
         matched.push(...matchResponse.data.tracks);
     }
 
-    const toSend = tracksToSend(tracks, matched, (file) => {
-        try {
-            return fs.statSync(file).size;
-        } catch {
-            return null;
-        }
-    });
+    const toSend = tracksToSend(
+        tracks,
+        matched,
+        (file) => {
+            try {
+                return fs.statSync(file).size;
+            } catch {
+                return null;
+            }
+        },
+        readSeconds,
+    );
     return { clientTracks, matched, toSend };
 }
 

@@ -148,6 +148,19 @@ export function openTagFile(filePath: string): TagLib.File {
     }
 }
 
+/** How long a file plays, in seconds, or null when it can't be read. */
+export function readSeconds(filePath: string): null | number {
+    let file: null | TagLib.File = null;
+    try {
+        file = openTagFile(filePath);
+        return file.properties.durationMilliseconds / 1000 || null;
+    } catch {
+        return null;
+    } finally {
+        file?.dispose();
+    }
+}
+
 /**
  * Read the SUBBOX_ID custom tag from any audio file via node-taglib-sharp.
  * Tries each tag type present on the file in priority order:

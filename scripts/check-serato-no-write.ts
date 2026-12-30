@@ -127,14 +127,23 @@ async function main(): Promise<void> {
         '/old/c': 10,
     };
     sizes['/new/c'] = 10;
+    const lasts: Record<string, number> = { '/new/a': 200.4, '/new/d': 340 };
     assert.deepEqual(
         withoutLookalikes(
-            { '/kept': 'sid-k', '/new/a': 'sid-a', '/new/b': 'sid-b', '/new/c': 'sid-c' },
-            { '/new/a': '/old/a', '/new/b': '/old/b', '/new/c': '/old/c' },
+            {
+                '/kept': 'sid-k',
+                '/new/a': 'sid-a',
+                '/new/b': 'sid-b',
+                '/new/c': 'sid-c',
+                '/new/d': 'sid-d',
+            },
+            { '/new/a': '/old/a', '/new/b': '/old/b', '/new/c': '/old/c', '/new/d': '/old/d' },
             (p) => sizes[p] ?? null,
+            { library: { '/new/a': 200, '/new/d': 200 }, seconds: (p) => lasts[p] ?? null },
         ),
-        // a's old file is gone; b's is still there and is another file; c is a copy.
-        { '/kept': 'sid-k', '/new/a': 'sid-a', '/new/b': null, '/new/c': 'sid-c' },
+        // a's old file is gone; b's is still there and is another file; c is a copy; d's is
+        // gone and d isn't as long as the library's track.
+        { '/kept': 'sid-k', '/new/a': 'sid-a', '/new/b': null, '/new/c': 'sid-c', '/new/d': null },
     );
 
     // ── withTaggedFile: a tagged temp copy, deleted afterwards ────────────────

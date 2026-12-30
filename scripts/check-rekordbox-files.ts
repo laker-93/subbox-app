@@ -33,8 +33,15 @@ assert(!same(track('/m/a.mp3', ''), track('/m/b.mp3', '')), 'with no size, go by
 assert(!same(track('/m/a.mp3', '0'), track('/m/b.mp3', '0')), 'nor with a size of 0');
 
 const sizes: Record<string, number> = { '/m/a-1.mp3': 9000, '/m/a.mp3': 9000, '/m/b.mp3': 9001 };
+// What the files say; Rekordbox says 300 for every one.
+const seconds: Record<string, number> = { '/new/no-length-in-header.mp3': 512.3 };
 const send = (location: string, answer: Parameters<typeof tracksToSend>[1][number]) =>
-    tracksToSend([track(location, '')], [answer], (p) => sizes[p] ?? null)[0];
+    tracksToSend(
+        [track(location, '')],
+        [answer],
+        (p) => sizes[p] ?? null,
+        (p) => seconds[p] ?? null,
+    )[0];
 
 assert.equal(send('/m/b.mp3', { matched: false }), true, 'not in the library');
 assert.equal(send('/m/b.mp3', { matched: true }), false, 'an older pymix: its word stands');
@@ -79,5 +86,18 @@ const moved = (location: string, uploadedFrom: string) =>
 assert.equal(moved('C:\\new\\b.aif', 'D:\\old\\b.wav'), true, 'an AIFF is not the WAV of its name');
 assert.equal(moved('/new/b.aiff', '/old/b.AIF'), false, 'aif and aiff are one format');
 assert.equal(moved('/new/b.MP3', '/old/b.mp3'), false, "an extension's case doesn't count");
+
+// The old file is gone, so only the length tells another recording from a moved one.
+const lasting = (location: string, durationS: null | number, uploadedFrom?: string) =>
+    send(location, { durationS, matched: true, uploadedFrom });
+assert.equal(lasting('/new/b.mp3', 300.9, '/old/b.mp3'), false, 'as long: the user moved it');
+assert.equal(lasting('/new/b.mp3', 421, '/old/b.mp3'), true, 'the long version is another track');
+assert.equal(lasting('/new/b.mp3', 421), true, 'also when pymix has no path for the first');
+assert.equal(lasting('/new/b.mp3', null, '/old/b.mp3'), false, 'no length: the name stands');
+assert.equal(
+    lasting('/new/no-length-in-header.mp3', 512, '/old/no-length-in-header.mp3'),
+    false,
+    'the server and Rekordbox read one file differently, but the file agrees with the server',
+);
 
 console.log('rekordbox files: all checks passed');
