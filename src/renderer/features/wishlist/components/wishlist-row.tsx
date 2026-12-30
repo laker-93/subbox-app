@@ -67,17 +67,17 @@ export const WishlistRow = ({ item, onToggleSelect, selected }: WishlistRowProps
                     />
                 </Table.Td>
                 <Table.Td>
-                    <Text fw={500} size="sm" truncate>
+                    <Text fw={500} size="sm" title={primaryText ?? undefined} truncate>
                         {primaryText}
                     </Text>
                 </Table.Td>
                 <Table.Td>
-                    <Text isMuted size="sm" truncate>
+                    <Text isMuted size="sm" title={secondaryText} truncate>
                         {secondaryText}
                     </Text>
                 </Table.Td>
                 <Table.Td>
-                    <Text isMuted size="sm" truncate>
+                    <Text isMuted size="sm" title={item.album ?? undefined} truncate>
                         {item.album ?? ''}
                     </Text>
                 </Table.Td>

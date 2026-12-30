@@ -856,6 +856,7 @@
             "inboxRawNote": "raw note",
             "openInLibrary": "go to track in library",
             "resolving": "resolving…",
+            "loadFailed": "couldn't load your wishlist",
             "trackNotFound": "couldn't find this track in your library. It may still be scanning, or it was deleted",
             "noStatusMatches": "no items match this status",
             "status": {
