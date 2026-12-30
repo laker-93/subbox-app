@@ -1,10 +1,11 @@
 {
-    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go. The 'signup' texts replace the invite ones while accounts can be made without an invite; {storage} is the free account's storage, from the server.",
+    "_howToEdit": "Every word on the web landing page (www.sub-box.net) is in this file. Change any text value and save: with the dev server running, the page updates as you save. Keep the keys (the names before each colon) as they are. 'icon' values are names from AppIcon in src/shared/components/icon/icon.tsx; 'to' values are names from GUIDE_URLS in landing-content.ts. In hero.signInLine, {logIn} and {createAccount} mark where those two links go; {discord} in an FAQ answer is a link to our Discord. The 'signup' texts replace the invite ones while accounts can be made without an invite; {storage} is the free account's storage, from the server.",
     "nav": {
         "howItWorks": "How it works",
         "features": "Features",
         "guides": "Guides",
         "faq": "FAQ",
+        "discord": "Discord",
         "login": "Login",
         "tryDemo": "Demo"
     },
@@ -244,7 +245,7 @@
             },
             {
                 "q": "Where do I get help?",
-                "a": "The guides cover installing, uploading and each feature step by step. For anything else, ask on Discord: you’ll be talking to the people who build sub-box."
+                "a": "The guides cover installing, uploading and each feature step by step. For anything else, ask on {discord}: you’ll be talking to the people who build sub-box."
             }
         ]
     },

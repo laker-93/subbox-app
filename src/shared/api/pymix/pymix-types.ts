@@ -214,7 +214,7 @@ const createParameters = z.object({
 const signupStatus = z.object({ max_library_size: z.number(), open: z.boolean() });
 
 const siteEventParameters = z.object({
-    event: z.enum(['demo', 'visit']),
+    event: z.enum(['demo', 'download', 'phone_visit', 'visit']),
     source: z.string().optional(),
 });
 

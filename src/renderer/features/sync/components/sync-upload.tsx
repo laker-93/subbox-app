@@ -1,7 +1,7 @@
 import isElectron from 'is-electron';
 
-import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { InviteLockedPanel } from '/@/renderer/features/invite/components/invite-locked-panel';
+import { GetDesktopApp } from '/@/renderer/features/signup/components/get-desktop-app';
 import { TrialStorageNote } from '/@/renderer/features/signup/components/more-storage';
 import { SyncFlow, SyncFlowFill } from '/@/renderer/features/sync/components/shared';
 import { SyncDropzone } from '/@/renderer/features/sync/components/sync-dropzone';
@@ -77,19 +77,13 @@ export const SyncUpload = () => {
                 w="fit-content"
             />
             {!electron && (
-                <Text c="dimmed" size="xs">
-                    Rekordbox and Serato need the{' '}
-                    <Text
-                        component="a"
-                        href={GUIDE_URLS.gettingStarted}
-                        size="xs"
-                        style={{ textDecoration: 'underline' }}
-                        target="_blank"
-                    >
-                        desktop app
+                <Stack gap="xs" mt="xs">
+                    <Text size="sm">
+                        The desktop app brings in your Rekordbox or Serato playlists, with their cue
+                        points and beat grids. In the browser you can add audio files.
                     </Text>
-                    .
-                </Text>
+                    <GetDesktopApp />
+                </Stack>
             )}
         </Stack>
     );

@@ -34,10 +34,16 @@ export const GUIDE_URLS = {
 // Release assets carry no version in their names (subbox-app#276), so `latest` always
 // resolves. If `artifactName` in electron-builder.yml changes, these break.
 const RELEASES = 'https://github.com/laker-93/subbox-app/releases/latest/download';
+export const DOWNLOAD_URLS = {
+    linux: `${RELEASES}/Subbox-linux-x86_64.AppImage`,
+    macArm: `${RELEASES}/Subbox-mac-arm64.dmg`,
+    macIntel: `${RELEASES}/Subbox-mac-x64.dmg`,
+    windows: `${RELEASES}/Subbox-win.exe`,
+} as const;
 export const DOWNLOADS = [
-    { href: `${RELEASES}/Subbox-mac-arm64.dmg`, label: 'Mac (Apple silicon)' },
-    { href: `${RELEASES}/Subbox-mac-x64.dmg`, label: 'Mac (Intel)' },
-    { href: `${RELEASES}/Subbox-win.exe`, label: 'Windows' },
+    { href: DOWNLOAD_URLS.macArm, label: 'Mac (Apple silicon)' },
+    { href: DOWNLOAD_URLS.macIntel, label: 'Mac (Intel)' },
+    { href: DOWNLOAD_URLS.windows, label: 'Windows' },
 ] as const;
 
 // The overview video, on the subbox YouTube channel. `youtube-nocookie.com` is YouTube's
@@ -114,6 +120,7 @@ export interface LandingCopy {
         title: string;
     };
     nav: {
+        discord: string;
         faq: string;
         features: string;
         guides: string;
