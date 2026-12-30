@@ -251,6 +251,8 @@
         "noNetworkDescription": "couldn't connect to this server",
         "notificationDenied": "permissions for notifications were denied. this setting has no effect",
         "openError": "could not open file",
+        "pageFileMissing": "This page couldn't be loaded",
+        "pageFileMissingDescription": "Subbox has probably been updated since you opened it, or your connection dropped. Refresh to carry on.",
         "playbackError": "an error occurred when trying to play the media",
         "playbackPausedDueToError": "playback was paused due to an error",
         "remoteDisableError": "an error occurred when trying to $t(common.disable) the remote server",
