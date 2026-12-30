@@ -32,7 +32,18 @@ export const SearchInput = ({
 }: SearchInputProps) => {
     const ref = useRef<HTMLInputElement>(null);
     const binding = useSettingsStore((state) => state.hotkeys.bindings.localSearch, shallow);
-    const [isInputMode, setIsInputMode] = useState(false);
+    const { defaultValue } = props;
+    // Open from the start on a page that arrives with a search.
+    const [isInputMode, setIsInputMode] = useState(Boolean(defaultValue));
+
+    // A search changed from elsewhere (Back, the command palette) shows here too. While the
+    // user is typing, what they type is ahead of the search, so it is left alone.
+    useEffect(() => {
+        const input = ref.current;
+        if (!input || defaultValue === undefined || document.activeElement === input) return;
+        input.value = String(defaultValue);
+        setIsInputMode(Boolean(defaultValue));
+    }, [defaultValue]);
 
     useHotkeys([
         [
