@@ -1985,6 +1985,8 @@ const fileStabilityHistory = new Map<string, { mtimeMs: number; size: number }>(
  * previous watcher's pass uploading — and reporting progress — alongside it.
  */
 let watchGeneration = 0;
+/** What the watcher last told the Watch page, for a page that opens after it was said. */
+let lastWatchProgress: null | WatchProgress = null;
 
 // On while a bulk download (download-playlists) is streaming from the same
 // host the watch poller uploads to. The poller skips its cycle, and a batch waits
@@ -2216,6 +2218,7 @@ ipcMain.handle(
 
         const sendProgress = (progress: WatchProgress) => {
             if (!isCurrent()) return;
+            lastWatchProgress = progress;
             event.sender.send('sync:watch-progress', progress);
         };
 
@@ -2754,10 +2757,13 @@ ipcMain.handle('sync:stop-watch', async (): Promise<void> => {
     // Retire any pass still in flight — it stops at its next file boundary
     // rather than uploading on after the user pressed Stop Watching.
     watchGeneration++;
+    lastWatchProgress = null;
     knownPresentIds.clear();
     knownPresentPaths.clear();
     inFlightUploadIds.clear();
 });
+
+ipcMain.handle('sync:last-watch-progress', (): null | WatchProgress => lastWatchProgress);
 
 // ── Checking a drive (Download, #314) ───────────────────────────────────────
 

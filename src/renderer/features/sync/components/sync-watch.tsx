@@ -71,6 +71,10 @@ export const SyncWatch = () => {
             setProgress(prog);
         };
         ipc.on('sync:watch-progress', handler);
+        // The next event can be a whole file away, so begin with the last one.
+        ipc.invoke('sync:last-watch-progress').then((last: null | WatchProgress) => {
+            if (last) setProgress((heard) => heard ?? last);
+        });
         return () => {
             ipc.removeListener('sync:watch-progress', handler);
         };
