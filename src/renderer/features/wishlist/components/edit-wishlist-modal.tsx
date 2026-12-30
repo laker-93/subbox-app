@@ -101,7 +101,7 @@ const EditWishlistForm = ({ item, onCancel }: { item: WishlistItem; onCancel: ()
         mutation.mutate(
             {
                 body: {
-                    album: values.album || undefined,
+                    album: values.album.trim(),
                     artist: values.artist,
                     status: item.status === 'inbox' ? 'wishlist' : undefined,
                     title: values.title,
