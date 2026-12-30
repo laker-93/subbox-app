@@ -61,7 +61,7 @@ export const WishlistHeader = () => {
                         tooltip={{
                             label: t('action.addToWishlistTooltip', {
                                 defaultValue:
-                                    'Add a track to your wishlist. Paste a YouTube/streaming link or type an artist and title, and Sub-box finds it and adds it to your library.',
+                                    "Add a track you want but don't have yet. Paste a YouTube, SoundCloud or Bandcamp link, or type an artist and title. It is marked available once the track is in your library.",
                             }),
                             multiline: true,
                             openDelay: 300,

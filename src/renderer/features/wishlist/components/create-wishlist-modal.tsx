@@ -215,6 +215,17 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
             return;
         }
 
+        // Some links name only the title (Bandcamp's), and without both nothing can ever tell
+        // that the track has arrived.
+        const missing = (['artist', 'title'] as const).find((field) => !values[field].trim());
+        if (url && missing) {
+            form.setFieldError(
+                missing,
+                t('form.matchMetadata.needsArtistAndTitle', { postProcess: 'sentenceCase' }),
+            );
+            return;
+        }
+
         mutation.mutate(
             {
                 album: values.album || metadata?.album || undefined,
