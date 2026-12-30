@@ -5,6 +5,8 @@ import { createWithEqualityFn } from 'zustand/traditional';
 import { PymixController } from '/@/renderer/api/pymix/pymix-controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { urlConfig } from '/@/renderer/config/url-config';
+import { holdTransfer, settleLostTransfers } from '/@/renderer/features/sync/store/open-transfers';
+import { createTransferReporter } from '/@/renderer/features/sync/store/transfer-reporter';
 import { connectionWait, serverAnswers } from '/@/renderer/features/sync/utils/ride-out';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useAppStore, useAuthStore, useCurrentServerId } from '/@/renderer/store';
@@ -175,44 +177,34 @@ export const nameUploadJobTracks = async (
     }
 };
 
-/** Only the fields given: an undefined one must not wipe the last count sent. */
-const defined = (t: UploadJobTransfer): UploadJobTransfer =>
-    Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined));
-
-/** How often a running transfer is reported: pymix reads one silent for 3 minutes as stopped. */
-const REPORT_EVERY_MS = 3_000;
-const HEARTBEAT_MS = 30_000;
-
-/**
- * Reports a running transfer to its job: the latest counts at most every few seconds, and
- * a heartbeat while nothing moves (matching, tagging), so pymix can tell a transfer that is
- * slow from one whose app has gone. `stop()` sends the last state.
- */
+/** Reports a running transfer to its job (see transfer-reporter.ts). */
 export const transferReporter = (uploadId: null | string) => {
-    let latest: UploadJobTransfer = {};
-    let sentAt = 0;
-    let timer: null | ReturnType<typeof setTimeout> = null;
-    const send = () => {
-        timer = null;
-        sentAt = Date.now();
-        void updateUploadJob(uploadId, { transfer: latest });
-    };
-    const heartbeat = uploadId ? setInterval(send, HEARTBEAT_MS) : null;
+    const reporter = createTransferReporter(
+        uploadId ? (body, options) => updateUploadJob(uploadId, body, options) : null,
+    );
+    const ended = uploadId ? holdTransfer(uploadId, serverId()) : () => {};
     return {
-        stop: async (last: UploadJobTransfer, summary?: Record<string, unknown>) => {
-            if (heartbeat) clearInterval(heartbeat);
-            if (timer) clearTimeout(timer);
-            latest = { ...latest, ...defined(last) };
-            await updateUploadJob(uploadId, { summary, transfer: latest }, { mustArrive: true });
-        },
-        update: (transfer: UploadJobTransfer) => {
-            latest = { ...latest, ...defined(transfer) };
-            if (!uploadId || timer) return;
-            const wait = Math.max(0, REPORT_EVERY_MS - (Date.now() - sentAt));
-            timer = setTimeout(send, wait);
+        ...reporter,
+        stop: async (...last: Parameters<typeof reporter.stop>) => {
+            await reporter.stop(...last);
+            ended();
         },
     };
 };
+
+/** Tell pymix about an upload this app was sending when it was quit, in pymix's own words. */
+const reportCutOff = (uploadId: string) =>
+    PymixController.updateUploadJob({
+        baseUrl: urlConfig.pymix,
+        body: {
+            transfer: {
+                error: 'The upload stopped before it finished. Start it again: files already sent are skipped.',
+                error_kind: 'stopped',
+                state: 'failed',
+            },
+        },
+        uploadId,
+    });
 
 const isRunning = (job: null | undefined | UploadJob) => job?.state === 'running';
 
@@ -221,8 +213,10 @@ export const useUploadJobs = () => {
     const id = useCurrentServerId();
     return useQuery({
         enabled: Boolean(id),
-        queryFn: ({ signal }) =>
-            PymixController.getUploadJobs({ baseUrl: urlConfig.pymix, limit: 20, signal }),
+        queryFn: async ({ signal }) => {
+            await settleLostTransfers(id, reportCutOff);
+            return PymixController.getUploadJobs({ baseUrl: urlConfig.pymix, limit: 20, signal });
+        },
         queryKey: queryKeys.uploadJobs.list(id),
         refetchInterval: (query) => ((query.state.data ?? []).some(isRunning) ? 3_000 : 30_000),
     });

@@ -15,7 +15,14 @@ const localSettings = isElectron() ? window.api.localSettings : null;
 
 interface WatchProgress {
     currentFile: string;
-    phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /** Files that stop before their end, held back until they are whole. */
+    incompleteFiles?: string[];
+    /** With `error`: the server can't be reached. */
+    offline?: boolean;
+    /** `paused`: a download is running, and goes first. */
+    phase: 'error' | 'idle' | 'paused' | 'scanning' | 'uploading';
+    /** With `error`: why `currentFile` wasn't sent. */
+    reason?: string;
     /** Files the watcher could not tag, and so could not upload. Absent on older payloads. */
     skippedFiles?: string[];
     total: number;
@@ -64,6 +71,10 @@ export const SyncWatch = () => {
             setProgress(prog);
         };
         ipc.on('sync:watch-progress', handler);
+        // The next event can be a whole file away, so begin with the last one.
+        ipc.invoke('sync:last-watch-progress').then((last: null | WatchProgress) => {
+            if (last) setProgress((heard) => heard ?? last);
+        });
         return () => {
             ipc.removeListener('sync:watch-progress', handler);
         };
@@ -222,9 +233,31 @@ export const SyncWatch = () => {
                             Uploading {progress.uploaded}/{progress.total}: {progress.currentFile}
                         </Text>
                     )}
-                    {progress.phase === 'error' && (
-                        <Text c="red" size="sm">
-                            Error uploading: {progress.currentFile || 'Unknown error'}
+                    {progress.phase === 'paused' && (
+                        <Text c="dimmed" data-testid="watch-paused" size="sm">
+                            Waiting for your download to finish. Uploaded {progress.uploaded} of{' '}
+                            {progress.total} so far.
+                        </Text>
+                    )}
+                    {progress.phase === 'error' &&
+                        (progress.offline ? (
+                            <Text c="yellow" data-testid="watch-offline" size="sm">
+                                Can’t reach Sub-box. Check your internet connection. Uploading
+                                carries on by itself when it’s back.
+                            </Text>
+                        ) : (
+                            <Text c="red" size="sm">
+                                {progress.currentFile
+                                    ? `Couldn’t upload ${progress.currentFile}: ${progress.reason ?? 'it couldn’t be read or sent'}. Sub-box will try it again.`
+                                    : 'Something went wrong while checking the folder. Sub-box will try again.'}
+                            </Text>
+                        ))}
+                    {progress.incompleteFiles && progress.incompleteFiles.length > 0 && (
+                        <Text c="yellow" data-testid="watch-incomplete" size="sm">
+                            {progress.incompleteFiles.length === 1
+                                ? '1 file looks only partly downloaded. It will be uploaded once it is complete: '
+                                : `${progress.incompleteFiles.length} files look only partly downloaded. They will be uploaded once they are complete: `}
+                            {progress.incompleteFiles.join(', ')}
                         </Text>
                     )}
                     {/* Not a phase — an unreadable file stays in the folder and is

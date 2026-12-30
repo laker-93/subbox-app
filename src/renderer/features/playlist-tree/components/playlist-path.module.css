@@ -8,3 +8,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* As wide as the title under it, or a little more, so the header doesn't grow and push
+   the search button out of a narrow window. */
+.folders {
+    width: 0;
+    min-width: max(100%, 10rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+    white-space: nowrap;
+}

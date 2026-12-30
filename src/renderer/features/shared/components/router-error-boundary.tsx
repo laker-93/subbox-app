@@ -1,6 +1,7 @@
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
+import { isPageFileMissing } from '/@/renderer/features/shared/utils/page-file-missing';
 import { ServerSelector } from '/@/renderer/features/sidebar/components/server-selector';
 import { Box } from '/@/shared/components/box/box';
 import { Button } from '/@/shared/components/button/button';
@@ -19,6 +20,7 @@ interface RouterErrorFallbackProps {
 
 const RouterErrorFallback = ({ error, resetErrorBoundary }: RouterErrorFallbackProps) => {
     const { t } = useTranslation();
+    const isFileMissing = isPageFileMissing(error);
 
     const handleRefresh = () => {
         window.location.reload();
@@ -48,11 +50,16 @@ const RouterErrorFallback = ({ error, resetErrorBoundary }: RouterErrorFallbackP
                     <Group gap="xs">
                         <Icon fill="error" icon="error" size="lg" />
                         <TextTitle fw={700} order={3}>
-                            {t('error.genericError', { postProcess: 'sentenceCase' })}
+                            {isFileMissing
+                                ? t('error.pageFileMissing')
+                                : t('error.genericError', { postProcess: 'sentenceCase' })}
                         </TextTitle>
                     </Group>
                     <Text style={{ wordBreak: 'break-word' }}>
-                        {error?.message || t('error.genericError', { postProcess: 'sentenceCase' })}
+                        {isFileMissing
+                            ? t('error.pageFileMissingDescription')
+                            : error?.message ||
+                              t('error.genericError', { postProcess: 'sentenceCase' })}
                     </Text>
                     {process.env.NODE_ENV === 'development' && error?.stack && (
                         <Code
@@ -69,9 +76,11 @@ const RouterErrorFallback = ({ error, resetErrorBoundary }: RouterErrorFallbackP
                         </Code>
                     )}
                     <Group grow>
-                        <Button onClick={resetErrorBoundary} size="md" variant="default">
-                            {t('common.reload', { postProcess: 'sentenceCase' })}
-                        </Button>
+                        {!isFileMissing && (
+                            <Button onClick={resetErrorBoundary} size="md" variant="default">
+                                {t('common.reload', { postProcess: 'sentenceCase' })}
+                            </Button>
+                        )}
                         <Button onClick={handleRefresh} size="md" variant="filled">
                             {t('common.refresh', { postProcess: 'sentenceCase' })}
                         </Button>

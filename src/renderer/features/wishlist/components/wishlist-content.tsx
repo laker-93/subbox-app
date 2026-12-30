@@ -6,6 +6,7 @@ import { WishlistListControls } from '/@/renderer/features/wishlist/components/w
 import { WishlistRow } from '/@/renderer/features/wishlist/components/wishlist-row';
 import { useWishlist } from '/@/renderer/features/wishlist/hooks/use-wishlist';
 import { useWishlistSort, useWishlistStatusFilter } from '/@/renderer/store/app.store';
+import { Button } from '/@/shared/components/button/button';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Spinner } from '/@/shared/components/spinner/spinner';
@@ -60,14 +61,33 @@ export const WishlistContent = () => {
     }, [items, statusFilter, sort.sortBy, sort.sortOrder]);
 
     // Keep the selection in sync with what's actually on screen — an item removed by a
-    // background refetch (e.g. a bulk delete) shouldn't linger as a phantom selection.
+    // background refetch (e.g. a bulk delete), or hidden by the status filter, must not be
+    // deleted along with the ones the user can see.
     const selected = useMemo(() => {
-        const present = new Set(items.map((item) => item.wishlist_id));
+        const present = new Set(visibleItems.map((item) => item.wishlist_id));
         return [...selectedIds].filter((id) => present.has(id));
-    }, [items, selectedIds]);
+    }, [visibleItems, selectedIds]);
 
     if (wishlistQuery.isLoading) {
         return <Spinner container />;
+    }
+
+    if (wishlistQuery.isError && !wishlistQuery.data) {
+        return (
+            <Stack align="center" gap="sm" p="md">
+                <Text isMuted>
+                    {t('page.wishlist.loadFailed', { postProcess: 'sentenceCase' })}
+                </Text>
+                <Button
+                    loading={wishlistQuery.isFetching}
+                    onClick={() => wishlistQuery.refetch()}
+                    size="sm"
+                    variant="default"
+                >
+                    {t('common.retry', { postProcess: 'sentenceCase' })}
+                </Button>
+            </Stack>
+        );
     }
 
     const toggleSelect = (id: string) => {
@@ -120,7 +140,7 @@ export const WishlistContent = () => {
                         {t('page.wishlist.noStatusMatches', { postProcess: 'sentenceCase' })}
                     </Text>
                 ) : (
-                    <Table highlightOnHover verticalSpacing="xs">
+                    <Table highlightOnHover layout="fixed" verticalSpacing="xs">
                         <Table.Thead>
                             <Table.Tr>
                                 <Table.Th style={{ width: 40 }}>
@@ -135,7 +155,7 @@ export const WishlistContent = () => {
                                         onChange={toggleSelectAll}
                                     />
                                 </Table.Th>
-                                <Table.Th>
+                                <Table.Th style={{ width: '35%' }}>
                                     {t('page.wishlist.columns.title', { postProcess: 'titleCase' })}
                                 </Table.Th>
                                 <Table.Th>
@@ -146,7 +166,7 @@ export const WishlistContent = () => {
                                 <Table.Th>
                                     {t('page.wishlist.columns.album', { postProcess: 'titleCase' })}
                                 </Table.Th>
-                                <Table.Th>
+                                <Table.Th style={{ width: 200 }}>
                                     {t('page.wishlist.columns.status', {
                                         postProcess: 'titleCase',
                                     })}

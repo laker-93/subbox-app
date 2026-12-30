@@ -1,7 +1,13 @@
 import axios from 'axios';
+import * as fs from 'fs';
 
 import { httpsAgent, PymixAuth, withPymixAuth } from '/@/main/features/core/sync/pymix-auth';
-import { byLocationBody } from '/@/main/features/core/sync/serato-identity';
+import {
+    byLocationBody,
+    TrackNames,
+    withoutLookalikes,
+} from '/@/main/features/core/sync/serato-identity';
+import { readSeconds } from '/@/main/features/core/sync/subbox-id-tags';
 
 /**
  * pymix's /tracks/presence (and /tracks/by_location) reject a batch larger than
@@ -59,7 +65,8 @@ export async function fetchPresentIds(
  * A Rekordbox upload tags only the server's copy, never the user's own file, so a
  * file it uploaded has no SUBBOX_ID locally: the caller mints one, pymix doesn't
  * know it, and only the path the upload recorded says the library already has the
- * track (laker-93/pymix#231). Throws when pymix can't answer; the caller decides
+ * track (laker-93/pymix#231). With `names`, a file that has moved since then is found
+ * too, by its filename, artist and title. Throws when pymix can't answer; the caller decides
  * whether to go ahead without it.
  */
 export async function libraryIdsByLocation(
@@ -67,18 +74,38 @@ export async function libraryIdsByLocation(
     pymixUrl: string,
     paths: string[],
     libraryRoot: null | string,
+    names?: Map<string, TrackNames>,
 ): Promise<Record<string, null | string>> {
     const result: Record<string, null | string> = {};
     for (const chunk of chunked(Array.from(new Set(paths)))) {
-        const res = await withPymixAuth<{ subbox_ids: Record<string, null | string> }>(
-            pymixAuth,
-            (cookie) =>
-                axios.post(`${pymixUrl}/tracks/by_location`, byLocationBody(chunk, libraryRoot), {
-                    headers: { Cookie: cookie },
-                    httpsAgent,
-                }),
+        const res = await withPymixAuth<{
+            // Seconds, for the moved ones. Absent from an older pymix.
+            durations?: Record<string, number>;
+            // Absent from a pymix that doesn't look for moved files.
+            moved_from?: Record<string, string>;
+            subbox_ids: Record<string, null | string>;
+        }>(pymixAuth, (cookie) =>
+            axios.post(
+                `${pymixUrl}/tracks/by_location`,
+                byLocationBody(chunk, libraryRoot, process.platform, names),
+                { headers: { Cookie: cookie }, httpsAgent },
+            ),
         );
-        Object.assign(result, res.data.subbox_ids);
+        Object.assign(
+            result,
+            withoutLookalikes(
+                res.data.subbox_ids,
+                res.data.moved_from ?? {},
+                (p) => {
+                    try {
+                        return fs.statSync(p).size;
+                    } catch {
+                        return null;
+                    }
+                },
+                { library: res.data.durations ?? {}, seconds: readSeconds },
+            ),
+        );
     }
     return result;
 }

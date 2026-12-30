@@ -88,6 +88,8 @@ export interface RekordboxUploadRequest {
 export interface RekordboxUploadResult {
     dropped?: TrackProblem[];
     failed?: TrackProblem[];
+    /** Not sent, as the library has them from another path; the import is told (`rbImport`). */
+    matchedTracks?: Record<string, string>;
     /** Listed in the selection but not on disk where the XML says, so never sent
      *  (#338). Also counted in `skipped`. */
     missing?: MissingTrack[];
@@ -556,12 +558,15 @@ export const startRekordboxUpload = async (
     // The name the XML was uploaded under, so pymix imports this run's XML and not a
     // leftover of an earlier one beside it (laker-93/pymix#192).
     let xmlFileName: string;
+    let matchedTracks: Record<string, string> | undefined;
     const stopListening = listenForProgress(token, 'sync:upload-progress', reporter);
     try {
         if (request.metadataOnly) {
-            ({ xmlFileName } = await ipc.invoke('sync:upload-xml', {
+            ({ matchedTracks, xmlFileName } = await ipc.invoke('sync:upload-xml', {
                 filebrowserToken: server.fbToken,
                 filebrowserUrl: urlConfig.filebrowser,
+                playlistNames: request.playlistNames,
+                pymixUrl: urlConfig.pymix,
                 // serverId/username let the main process re-login for a fresh
                 // filebrowser token if this upload outlives the current one.
                 serverId: server.id,
@@ -604,6 +609,7 @@ export const startRekordboxUpload = async (
             console.log('Upload result:', result);
             update(token, { uploadResult: result });
             xmlFileName = result.xmlFileName;
+            matchedTracks = result.matchedTracks;
 
             // Every upload failed, so there is nothing of this run's to import. pymix
             // imports whatever is sitting in the user's uploads/ directory, not just
@@ -611,7 +617,8 @@ export const startRekordboxUpload = async (
             // earlier run, untagged, while this run's playlists matched nothing
             // (laker-93/subbox-app#138).
             const allFailed = result.uploaded === 0 && result.failed.length > 0;
-            const sent = useUploadRunStore.getState().run?.progress;
+            // What it set out to send: files an earlier try had sent aren't in it.
+            const sent = useUploadRunStore.getState().run?.sent;
             await reporter.stop(
                 {
                     bytes_sent: sent?.bytesSent,
@@ -641,7 +648,11 @@ export const startRekordboxUpload = async (
     const imported = await runImport(token, server.id, () =>
         PymixController.rbImport({
             baseUrl: urlConfig.pymix,
-            body: { playlistNames: request.selectedPlaylistPaths, xmlName: xmlFileName },
+            body: {
+                matched_tracks: matchedTracks,
+                playlistNames: request.selectedPlaylistPaths,
+                xmlName: xmlFileName,
+            },
         }),
     );
     if (imported) await addRekordboxArtwork(token, server, request);
@@ -738,7 +749,8 @@ export const startSeratoUpload = async (
         // Every upload failed: see the Rekordbox path. "Playlists only" uploads no
         // audio, so `failed` is always empty there and it still imports.
         const allFailed = result.uploaded === 0 && (result.failed?.length ?? 0) > 0;
-        const sent = useUploadRunStore.getState().run?.progress;
+        // What it set out to send: files an earlier try had sent aren't in it.
+        const sent = useUploadRunStore.getState().run?.sent;
         await reporter.stop(
             {
                 bytes_sent: sent?.bytesSent,

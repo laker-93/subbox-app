@@ -22,15 +22,34 @@ const hiddenPlaylistIds = async (serverId: string): Promise<Set<string>> => {
     return new Set(tree?.hidden_playlist_ids ?? []);
 };
 
+type Page = { limit?: number; startIndex: number };
+
 /**
- * The list without the playlists in the trash. A page may come back a few rows short
- * and its total still counts them: only a handful are ever hidden.
+ * The page of playlists asked for, without those in the trash, and a total that doesn't
+ * count them: a list draws a loading row for every playlist its total promises, so one
+ * that counted them kept a blank row for each until the trash emptied.
+ *
+ * Navidrome can't leave them out itself, so while anything is in the trash the whole list
+ * is read and the page cut from it here.
  */
-export const withoutHiddenPlaylists = async <T extends { items: { id: string }[] }>(
+export const visiblePlaylists = async <
+    Q extends Page,
+    T extends { items: { id: string }[]; totalRecordCount: null | number },
+>(
     serverId: string,
-    list: Promise<T>,
+    query: Q,
+    getList: (query: Q) => Promise<T>,
 ): Promise<T> => {
-    const [result, hidden] = await Promise.all([list, hiddenPlaylistIds(serverId)]);
-    if (!hidden.size) return result;
-    return { ...result, items: result.items.filter((item) => !hidden.has(item.id)) };
+    const hidden = await hiddenPlaylistIds(serverId);
+    if (!hidden.size) return getList(query);
+
+    const all = await getList({ ...query, limit: 0, startIndex: 0 });
+    const items = all.items.filter((item) => !hidden.has(item.id));
+    const { limit, startIndex } = query;
+    return {
+        ...all,
+        items: items.slice(startIndex, limit ? startIndex + limit : undefined),
+        startIndex,
+        totalRecordCount: items.length,
+    };
 };

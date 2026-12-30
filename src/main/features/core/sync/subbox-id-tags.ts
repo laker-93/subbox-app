@@ -1,6 +1,7 @@
 import * as TagLib from 'node-taglib-sharp';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 // ── SUBBOX_ID tag helpers ────────────────────────────────────────────────────
 //
@@ -15,6 +16,34 @@ const SUBBOX_ID_FIELD = 'SUBBOX_ID';
 // pymix backend writes via mutagen ("----:com.apple.iTunes:SUBBOX_ID"), so a
 // SUBBOX_ID written by either side is readable by the other.
 const APPLE_ITUNES_MEAN = 'com.apple.iTunes';
+
+// A WAV gets an ID3 tag for the id, and nothing else. By default TagLib adds two kinds of tag
+// meant for films as well.
+TagLib.WaveFileSettings.defaultTagTypes = TagLib.TagTypes.Id3v2;
+
+type Container = 'aac' | 'aiff' | 'flac' | 'mp4' | 'mpeg' | 'ogg' | 'wav' | 'webm';
+
+/** What a file under each extension should hold. */
+const EXTENSION_HOLDS: Record<string, Container> = {
+    '.aac': 'aac',
+    '.aif': 'aiff',
+    '.aiff': 'aiff',
+    '.flac': 'flac',
+    '.m4a': 'mp4',
+    '.mp3': 'mpeg',
+    '.ogg': 'ogg',
+    '.opus': 'ogg',
+    '.wav': 'wav',
+};
+
+/** The ones pymix gives the right extension when they are mixed up (`fix_extension`). */
+const MIME_TYPES: Partial<Record<Container, string>> = {
+    aiff: 'audio/aiff',
+    flac: 'audio/x-flac',
+    mp4: 'audio/mp4',
+    mpeg: 'audio/mpeg',
+    wav: 'audio/wav',
+};
 
 /**
  * Whether TagLib can open this file's tags at all; logged when it can't. Opens
@@ -44,10 +73,13 @@ export function canOpenTags(filePath: string): boolean {
  * `isFileSizeStable`): TagLib only needs the header at the front of the file,
  * which a partial download already has, so it cannot by itself tell "still
  * downloading" from "complete".
- * If the file is valid but writing the tag fails, the UUID is still returned so
- * the upload can proceed.
+ * If the file is valid but writing the tag fails, the id is still returned so
+ * the upload can proceed. `mint` makes the new id.
  */
-export function getOrCreateSubboxId(filePath: string): null | string {
+export function getOrCreateSubboxId(
+    filePath: string,
+    mint: () => string = randomUUID,
+): null | string {
     // Validate the file is parseable before proceeding. This is not a
     // completeness check (a truncated file with an intact header parses fine);
     // that's handled by the caller via isFileSizeStable before this is ever
@@ -58,7 +90,7 @@ export function getOrCreateSubboxId(filePath: string): null | string {
     const existing = readSubboxId(filePath);
     if (existing) return existing;
 
-    const newId = randomUUID();
+    const newId = mint();
     try {
         writeSubboxId(filePath, newId);
     } catch (err) {
@@ -83,8 +115,23 @@ export function getOrCreateSubboxId(filePath: string): null | string {
  * in: `ReadStyle.None` parses nothing, so without that gate the properties read —
  * buggy as it is for mp3 — would stop being any kind of "is this really audio"
  * check, and arbitrary junk with a .mp3 extension would sail through to the server.
+ *
+ * TagLib goes by the extension, so audio saved under another one is opened as what it is. An
+ * MP4 or a WAV named .mp3 used to get an ID3 tag in front, after which nothing could play it,
+ * the user's own file included (#341).
  */
 export function openTagFile(filePath: string): TagLib.File {
+    const holds = containerOf(filePath);
+    if (holds === 'wrapped') {
+        return TagLib.File.createFromPath(filePath, undefined, TagLib.ReadStyle.None);
+    }
+    const named = EXTENSION_HOLDS[path.extname(filePath).toLowerCase()];
+    if (holds && named && holds !== named && !(holds === 'mpeg' && named === 'aac')) {
+        const mimeType = MIME_TYPES[named] && MIME_TYPES[holds];
+        if (!mimeType) throw new Error(`${path.basename(filePath)} holds ${holds} audio`);
+        return TagLib.File.createFromPath(filePath, mimeType);
+    }
+
     try {
         return TagLib.File.createFromPath(filePath);
     } catch (err) {
@@ -98,6 +145,19 @@ export function openTagFile(filePath: string): TagLib.File {
         }
         file.dispose();
         throw err;
+    }
+}
+
+/** How long a file plays, in seconds, or null when it can't be read. */
+export function readSeconds(filePath: string): null | number {
+    let file: null | TagLib.File = null;
+    try {
+        file = openTagFile(filePath);
+        return file.properties.durationMilliseconds / 1000 || null;
+    } catch {
+        return null;
+    } finally {
+        file?.dispose();
     }
 }
 
@@ -175,8 +235,12 @@ export function readSubboxId(filePath: string): null | string {
 export function writeSubboxId(filePath: string, id: string): void {
     let file: null | TagLib.File = null;
     try {
+        if (hasAbsoluteFragments(filePath)) {
+            throw new Error('a longer tag would move the audio this MP4 points at');
+        }
         file = openTagFile(filePath);
         const types = file.tagTypes;
+        const newId3 = !(file.tagTypesOnDisk & TagLib.TagTypes.Id3v2);
 
         if (types & TagLib.TagTypes.Xiph) {
             const xiph = file.getTag(TagLib.TagTypes.Xiph, true) as TagLib.XiphComment;
@@ -219,7 +283,14 @@ export function writeSubboxId(filePath: string, id: string): void {
         }
 
         if (file.tagTypes & TagLib.TagTypes.Id3v2) {
-            dropUnparsedUfidFrames(file.getTag(TagLib.TagTypes.Id3v2, false) as TagLib.Id3v2Tag);
+            const id3 = file.getTag(TagLib.TagTypes.Id3v2, false) as TagLib.Id3v2Tag;
+            dropUnparsedUfidFrames(id3);
+            // The new ID3 tag of a WAV starts as a copy of its INFO tag, but TagLib files the
+            // artist under album artist. Players read the ID3 tag first and would show none.
+            if (newId3 && types & TagLib.TagTypes.RiffInfo && !id3.performers.length) {
+                id3.performers = id3.albumArtists;
+                id3.albumArtists = [];
+            }
         }
         file.save();
     } finally {
@@ -247,7 +318,9 @@ function dropUnparsedUfidFrames(id3: TagLib.Id3v2Tag): void {
 }
 
 /**
- * True if an MPEG audio frame starts anywhere at or after `searchStart`.
+ * True if MPEG audio starts anywhere at or after `searchStart`: a frame, with another where
+ * the first one's length says it is. One alone proves nothing, as any 40 KB of noise or of
+ * another codec has bytes that look like a frame header (#341).
  *
  * This is the same sync-word hunt TagLib does, without its 0x400-byte budget. It
  * exists purely so `openTagFile`'s fallback can still tell "valid audio TagLib
@@ -257,38 +330,122 @@ function dropUnparsedUfidFrames(id3: TagLib.Id3v2Tag): void {
  */
 function hasMpegAudioFrame(filePath: string, searchStart: number): boolean {
     const CHUNK = 64 * 1024;
-    const buffer = Buffer.alloc(CHUNK);
+    // The longest frame there is, and the header after it.
+    const OVERLAP = 2881 + 4;
     let fd: null | number = null;
     try {
         fd = fs.openSync(filePath, 'r');
-        let position = searchStart;
-        // Carry the last 3 bytes of each chunk forward so a header straddling a
-        // chunk boundary is still seen whole.
-        let carry = Buffer.alloc(0);
-
-        for (;;) {
-            const read = fs.readSync(fd, buffer, 0, CHUNK, position);
-            if (read === 0) return false;
-            const window = Buffer.concat([carry, buffer.subarray(0, read)]);
-
-            for (let i = 0; i + 3 < window.length; i++) {
-                if (window[i] !== 0xff) continue;
-                const [b1, b2] = [window[i + 1], window[i + 2]];
-                if ((b1 & 0xe0) !== 0xe0) continue; // remaining sync bits
-                if (((b1 >> 3) & 0x03) === 0x01) continue; // reserved MPEG version
-                if (((b1 >> 1) & 0x03) === 0x00) continue; // reserved layer
-                const bitrate = (b2 >> 4) & 0x0f;
-                if (bitrate === 0x00 || bitrate === 0x0f) continue; // free/bad bitrate
-                if (((b2 >> 2) & 0x03) === 0x03) continue; // reserved sample rate
-                return true;
+        for (let position = searchStart; ; position += CHUNK) {
+            const window = readAt(fd, position, CHUNK + OVERLAP);
+            for (let i = 0; i < Math.min(window.length, CHUNK); i++) {
+                if (startsMpegAudio(window, i)) return true;
             }
-
-            carry = window.subarray(Math.max(0, window.length - 3));
-            position += read;
+            if (window.length < CHUNK + OVERLAP) return false;
         }
     } catch {
         return false;
     } finally {
         if (fd !== null) fs.closeSync(fd);
     }
+}
+
+const MPEG_KBPS = {
+    // By MPEG version (1, or 2 and 2.5), then by layer
+    1: {
+        2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+    },
+    2: {
+        2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+        3: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+    },
+};
+const MPEG_HZ = [44100, 48000, 32000];
+
+/**
+ * What a file holds, by its first bytes, or null when they don't say. 'wrapped' is a file with
+ * an ID3 tag in front that its container doesn't allow: what this app made of an MP4 named
+ * .mp3 before #341. Its id is in that tag.
+ */
+function containerOf(filePath: string): 'wrapped' | Container | null {
+    let fd: null | number = null;
+    try {
+        fd = fs.openSync(filePath, 'r');
+        let head = readAt(fd, 0, 3000);
+        const hasId3 = head.toString('latin1', 0, 3) === 'ID3';
+        if (hasId3) {
+            const size = head.subarray(6, 10).reduce((sum, b) => sum * 128 + (b & 0x7f), 0);
+            head = readAt(fd, 10 + size + (head[5] & 0x10 ? 10 : 0), 3000);
+        }
+        const text = (from: number, to: number) => head.toString('latin1', from, to);
+        if (text(0, 4) === 'fLaC') return 'flac'; // may have an ID3 tag in front
+        if (startsMpegAudio(head, 0)) return 'mpeg';
+        const container =
+            text(4, 8) === 'ftyp'
+                ? 'mp4'
+                : text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE'
+                  ? 'wav'
+                  : text(0, 4) === 'FORM' && text(8, 11) === 'AIF'
+                    ? 'aiff'
+                    : text(0, 4) === 'OggS'
+                      ? 'ogg'
+                      : head.readUInt32BE(0) === 0x1a45dfa3
+                        ? 'webm'
+                        : null;
+        return container && hasId3 ? 'wrapped' : container;
+    } catch {
+        return null;
+    } finally {
+        if (fd !== null) fs.closeSync(fd);
+    }
+}
+
+/**
+ * Whether an MP4 is in fragments that say where their audio is by its place in the file.
+ * TagLib moves the audio when the tag grows, and corrects only an unfragmented file's index.
+ */
+function hasAbsoluteFragments(filePath: string): boolean {
+    if (containerOf(filePath) !== 'mp4') return false;
+    const fd = fs.openSync(filePath, 'r');
+    try {
+        for (let at = 0; ; ) {
+            const head = readAt(fd, at, 16);
+            if (head.length < 8) return false;
+            let size = head.readUInt32BE(0);
+            if (size === 1 && head.length === 16) size = Number(head.readBigUInt64BE(8));
+            if (size < 8) return false; // 0: up to the end of the file
+            if (head.toString('latin1', 4, 8) === 'moof') {
+                const moof = readAt(fd, at, Math.min(size, 65536));
+                const tfhd = moof.indexOf('tfhd', 0, 'latin1');
+                return tfhd > 0 && (moof[tfhd + 7] & 1) === 1;
+            }
+            at += size;
+        }
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+/** The length of the layer 2 or 3 frame starting at `at`, or 0 if none does. */
+function mpegFrameLength(b: Buffer, at: number): number {
+    if (at + 4 > b.length || b[at] !== 0xff || (b[at + 1] & 0xe0) !== 0xe0) return 0;
+    const version = (b[at + 1] >> 3) & 3; // 0 is 2.5, 2 is 2, 3 is 1
+    const layer = 4 - ((b[at + 1] >> 1) & 3);
+    const rate = (b[at + 2] >> 2) & 3;
+    if (version === 1 || rate === 3 || (layer !== 2 && layer !== 3)) return 0;
+    const kbps = MPEG_KBPS[version === 3 ? 1 : 2][layer][b[at + 2] >> 4];
+    if (!kbps) return 0;
+    const hz = MPEG_HZ[rate] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+    const samples = layer === 3 && version !== 3 ? 576 : 1152;
+    return Math.floor((samples * kbps * 125) / hz) + ((b[at + 2] >> 1) & 1);
+}
+
+function readAt(fd: number, position: number, length: number): Buffer {
+    const buffer = Buffer.alloc(length);
+    return buffer.subarray(0, fs.readSync(fd, buffer, 0, length, position));
+}
+
+function startsMpegAudio(b: Buffer, at: number): boolean {
+    const length = mpegFrameLength(b, at);
+    return length > 0 && mpegFrameLength(b, at + length) > 0;
 }

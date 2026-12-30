@@ -1,7 +1,7 @@
 import { closeAllModals, openModal } from '@mantine/modals';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { useDeletePlaylist } from '/@/renderer/features/playlists/mutations/delete-playlist-mutation';
 import { useDeletesToTrash } from '/@/renderer/features/trash/components/delete-confirm-text';
@@ -21,6 +21,7 @@ interface DeletePlaylistActionProps {
 export const DeletePlaylistAction = ({ disabled, items }: DeletePlaylistActionProps) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const serverId = useCurrentServerId();
     const deletePlaylistMutation = useDeletePlaylist({});
     const deletesToTrash = useDeletesToTrash();
@@ -38,7 +39,11 @@ export const DeletePlaylistAction = ({ disabled, items }: DeletePlaylistActionPr
                 ),
             );
 
-            navigate(AppRoute.PLAYLISTS, { replace: true });
+            // Only off the page of a playlist that is gone. From anywhere else it would take
+            // the user away from what they were doing, and drop the Playlists page's filter.
+            if (items.some((playlist) => pathname.split('/').includes(playlist.id))) {
+                navigate(AppRoute.PLAYLISTS, { replace: true });
+            }
             // Subbox: a delete into the trash has already shown its own toast, with Undo.
             if (!results.some(Boolean)) {
                 toast.success({
@@ -53,7 +58,7 @@ export const DeletePlaylistAction = ({ disabled, items }: DeletePlaylistActionPr
         }
 
         closeAllModals();
-    }, [deletePlaylistMutation, items, navigate, serverId, t]);
+    }, [deletePlaylistMutation, items, navigate, pathname, serverId, t]);
 
     const openDeletePlaylistModal = useCallback(() => {
         if (items.length === 0) return;

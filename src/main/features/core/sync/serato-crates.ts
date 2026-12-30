@@ -419,6 +419,7 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
     // child branch re-wrote its parent's `.crate` file as an empty stub, since
     // tserato's save writes every level of whatever branch it's given.
     const nodeByKey = new Map<string, Crate>();
+    const nodeByFile = new Map<string, Crate>();
     const roots = new Map<string, Crate>();
     const written = new Set<string>();
 
@@ -451,6 +452,7 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
                 nodeByKey.set(key, node);
                 if (parent) parent.children.set(node.name, node);
             }
+            nodeByFile.set(files[i], node);
             parent = node;
         }
         const leaf = parent as Crate;
@@ -491,12 +493,17 @@ export function writeCrates(seratoFolder: string, crates: CrateToWrite[]): Write
         builder.save(root, seratoFolder, true);
     }
 
-    // Serato's own path form, applied to what tserato just wrote — before the
+    // Serato's own path form, in place of what tserato just wrote — before the
     // untouched parents go back, so the user's own crates are never rewritten.
-    for (const file of new Set([...leafFiles, ...parentFiles])) {
+    for (const [file, node] of nodeByFile) {
         const written = path.join(subcrates, file);
         if (fs.existsSync(written)) {
-            rewriteCrateTrackPaths(written, (stored) => storedTrackPath(seratoFolder, stored));
+            rewriteCrateTracks(
+                written,
+                [...node.tracks].map((track) =>
+                    storedTrackPath(seratoFolder, path.resolve(track.path)),
+                ),
+            );
         }
     }
 
@@ -547,35 +554,28 @@ function encodeCrateChunks(list: Array<{ body: Buffer; tag: string }>): Buffer {
 }
 
 /**
- * Rewrite every track path in a crate file, leaving every other byte alone.
+ * Replace the tracks of a crate file tserato wrote, leaving every other byte alone.
  *
- * tserato has no say in what it writes into `ptrk` — it resolves the path it is
- * given — so the correction happens on the file after it is saved rather than by
- * lying to `Track.fromPath`, which would break the existence check above it.
+ * tserato resolves each path it is given, which isn't the form Serato stores. It also
+ * writes an emoji as half of itself under a length that counts both halves, so the
+ * chunks after that track no longer line up and Serato loses them. So the paths come
+ * from the tracks, not from the file.
  */
-function rewriteCrateTrackPaths(file: string, rewrite: (stored: string) => string): void {
-    const rewritten = encodeCrateChunks(
-        crateChunks(fs.readFileSync(file)).map((chunk) => {
-            if (chunk.tag !== 'otrk') return chunk;
-            return {
-                body: encodeCrateChunks(
-                    crateChunks(chunk.body).map((inner) =>
-                        inner.tag === 'ptrk'
-                            ? {
-                                  body: Buffer.from(
-                                      rewrite(Buffer.from(inner.body).swap16().toString('utf16le')),
-                                      'utf16le',
-                                  ).swap16(),
-                                  tag: 'ptrk',
-                              }
-                            : inner,
-                    ),
-                ),
+function rewriteCrateTracks(file: string, storedPaths: string[]): void {
+    const chunks = crateChunks(fs.readFileSync(file));
+    const firstTrack = chunks.findIndex((chunk) => chunk.tag === 'otrk');
+    fs.writeFileSync(
+        file,
+        encodeCrateChunks([
+            ...(firstTrack < 0 ? chunks : chunks.slice(0, firstTrack)),
+            ...storedPaths.map((stored) => ({
+                body: encodeCrateChunks([
+                    { body: Buffer.from(stored, 'utf16le').swap16(), tag: 'ptrk' },
+                ]),
                 tag: 'otrk',
-            };
-        }),
+            })),
+        ]),
     );
-    fs.writeFileSync(file, rewritten);
 }
 
 /** Serato's own limits. Past these tserato throws and Serato ignores the rest. */

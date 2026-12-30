@@ -1,6 +1,7 @@
-import { Suspense } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
+import { ListContext } from '/@/renderer/context/list-context';
 import {
     AlbumListView,
     OverrideAlbumListQuery,
@@ -10,6 +11,7 @@ import {
     OverrideAlbumArtistListQuery,
 } from '/@/renderer/features/artists/components/album-artist-list-content';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyListNote } from '/@/renderer/features/shared/components/empty-list-note';
 import {
     OverrideSongListQuery,
     SongListView,
@@ -28,13 +30,19 @@ import { ItemListKey } from '/@/shared/types/types';
 export const SearchContent = () => {
     const { itemType } = useParams() as { itemType: LibraryItem };
 
+    const [itemCount, setItemCount] = useState<number | undefined>(undefined);
+    const listContext = useMemo(() => ({ itemCount, pageKey: '', setItemCount }), [itemCount]);
+
     return (
         <AnimatedPage>
-            <Suspense fallback={<Spinner container />}>
-                {itemType === LibraryItem.ALBUM && <AlbumSearch />}
-                {itemType === LibraryItem.SONG && <SongSearch />}
-                {itemType === LibraryItem.ALBUM_ARTIST && <ArtistSearch />}
-            </Suspense>
+            <ListContext.Provider value={listContext}>
+                <Suspense fallback={<Spinner container />}>
+                    {itemType === LibraryItem.ALBUM && <AlbumSearch />}
+                    {itemType === LibraryItem.SONG && <SongSearch />}
+                    {itemType === LibraryItem.ALBUM_ARTIST && <ArtistSearch />}
+                </Suspense>
+                <EmptyListNote />
+            </ListContext.Provider>
         </AnimatedPage>
     );
 };

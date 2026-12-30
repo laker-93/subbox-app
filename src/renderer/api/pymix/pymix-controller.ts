@@ -216,6 +216,13 @@ const djWriteResult = (res: { body: unknown; status: number }, fallback: string)
     throw new Error(typeof detail === 'string' ? detail : fallback);
 };
 
+/** pymix's own reason for refusing, when it gave one. */
+const refusal = (res: { body: unknown }, fallback: string): Error => {
+    const data = (res.body as null | { data?: unknown })?.data;
+    const detail = (data as null | { detail?: unknown })?.detail;
+    return new Error(typeof detail === 'string' ? detail : fallback);
+};
+
 /** What to set a track's cover to: an image the user picked, a URL pymix fetches, or none. */
 export type ArtworkSource =
     | { file: Blob; filename?: string; kind: 'file' }
@@ -1434,7 +1441,7 @@ export const PymixController = {
         });
 
         if (res.status !== 200) {
-            throw new Error('Failed to match metadata');
+            throw refusal(res, 'Failed to match metadata');
         }
 
         return res.body.data;
@@ -1458,7 +1465,7 @@ export const PymixController = {
         const res = await pymixApiClient({ baseUrl, signal, token }).wishlistParseLink({ body });
 
         if (res.status !== 200) {
-            throw new Error('Failed to parse link');
+            throw refusal(res, 'Failed to parse link');
         }
 
         return res.body.data;

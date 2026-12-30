@@ -1,5 +1,5 @@
 import { t } from 'i18next';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCreateWishlistItem } from '/@/renderer/features/wishlist/hooks/use-create-wishlist-item';
@@ -24,8 +24,8 @@ interface CreateWishlistFormValues {
     title: string;
 }
 
-type ResolvedLink = {
-    metadata: WishlistLinkMetadata;
+type LinkLookup = {
+    result: Promise<WishlistLinkMetadata>;
     url: string;
 };
 
@@ -35,7 +35,17 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
     const bulkMutation = useCreateWishlistItemsBulk({});
     const parseLinkMutation = useParseWishlistLink({});
     const matchMutation = useMatchMetadata({});
-    const resolvedLinkRef = useRef<null | ResolvedLink>(null);
+    const lookupRef = useRef<LinkLookup | null>(null);
+    // What the last link put in the fields, to tell it from what the user typed.
+    const filledRef = useRef({ album: '', artist: '', title: '' });
+    const openRef = useRef(true);
+
+    useEffect(() => {
+        openRef.current = true;
+        return () => {
+            openRef.current = false;
+        };
+    }, []);
 
     const form = useForm<CreateWishlistFormValues>({
         initialValues: {
@@ -60,33 +70,47 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
         },
     });
 
-    // Resolves and caches link metadata. Both the blur-time prefetch (for UX
-    // auto-fill) and submit (the only place that *must* resolve, since Enter-key
-    // submission never fires onBlur on the focused input) share this cache.
-    const resolveLink = async (url: string): Promise<WishlistLinkMetadata> => {
-        if (resolvedLinkRef.current?.url === url) {
-            return resolvedLinkRef.current.metadata;
+    // A lookup takes seconds, so the user may have typed in the meantime: only an empty field,
+    // or one an earlier link filled, is written to.
+    const fillFields = (metadata: WishlistLinkMetadata) => {
+        for (const field of ['album', 'artist', 'title'] as const) {
+            const found = metadata.is_collection ? '' : (metadata[field] ?? '');
+            const current = form.getValues()[field];
+            if (current.trim() && current !== filledRef.current[field]) continue;
+            form.setFieldValue(field, found);
+            filledRef.current[field] = found;
         }
-
-        const metadata = await parseLinkMutation.mutateAsync({ url });
-        resolvedLinkRef.current = { metadata, url };
-        return metadata;
     };
 
-    const handleLinkBlur = async () => {
-        const url = form.values.link.trim();
-        if (!url || resolvedLinkRef.current?.url === url) return;
+    // One lookup per link, shared by leaving the field (for the auto-fill) and submitting,
+    // which can come while it is still running, or without it: Enter never leaves the field.
+    const resolveLink = (url: string): Promise<WishlistLinkMetadata> => {
+        if (lookupRef.current?.url === url) return lookupRef.current.result;
 
-        try {
-            const metadata = await resolveLink(url);
-            if (!metadata.is_collection) {
-                if (metadata.artist) form.setFieldValue('artist', metadata.artist);
-                if (metadata.title) form.setFieldValue('title', metadata.title);
-                if (metadata.album) form.setFieldValue('album', metadata.album);
-            }
-        } catch {
-            // Best-effort prefill only — submit re-resolves and surfaces any error.
-        }
+        const lookup: LinkLookup = {
+            result: parseLinkMutation.mutateAsync({ url }).then(
+                (metadata) => {
+                    if (lookupRef.current === lookup) fillFields(metadata);
+                    return metadata;
+                },
+                (error: Error) => {
+                    if (lookupRef.current === lookup) {
+                        lookupRef.current = null;
+                        form.setFieldError('link', error.message);
+                    }
+                    throw error;
+                },
+            ),
+            url,
+        };
+        lookupRef.current = lookup;
+        return lookup.result;
+    };
+
+    const handleLinkBlur = () => {
+        const url = form.getValues().link.trim();
+        // The field says what went wrong.
+        if (url) resolveLink(url).catch(() => {});
     };
 
     // Runs the MusicBrainz matcher on the typed artist/title and fills in the result —
@@ -141,21 +165,20 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
         );
     };
 
-    const handleSubmit = form.onSubmit(async (values) => {
-        const url = values.link.trim();
+    const handleSubmit = form.onSubmit(async ({ link }) => {
+        const url = link.trim();
 
         let metadata: undefined | WishlistLinkMetadata;
         if (url) {
             try {
                 metadata = await resolveLink(url);
-            } catch (error) {
-                toast.error({
-                    message: (error as Error).message,
-                    title: t('error.genericError', { postProcess: 'sentenceCase' }) as string,
-                });
-                return;
+            } catch {
+                return; // The field says what went wrong.
             }
+            // Cancelled while it was looking.
+            if (!openRef.current) return;
         }
+        const values = form.getValues();
 
         if (metadata?.is_collection) {
             bulkMutation.mutate(
@@ -192,6 +215,17 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
             return;
         }
 
+        // Some links name only the title (Bandcamp's), and without both nothing can ever tell
+        // that the track has arrived.
+        const missing = (['artist', 'title'] as const).find((field) => !values[field].trim());
+        if (url && missing) {
+            form.setFieldError(
+                missing,
+                t('form.matchMetadata.needsArtistAndTitle', { postProcess: 'sentenceCase' }),
+            );
+            return;
+        }
+
         mutation.mutate(
             {
                 album: values.album || metadata?.album || undefined,
@@ -222,9 +256,12 @@ const CreateWishlistForm = ({ onCancel }: { onCancel: () => void }) => {
         <form onSubmit={handleSubmit}>
             <Stack gap="md">
                 <TextInput
-                    description={t('form.createWishlistItem.linkDescription', {
-                        postProcess: 'sentenceCase',
-                    })}
+                    description={t(
+                        parseLinkMutation.isPending
+                            ? 'form.createWishlistItem.lookingUpLink'
+                            : 'form.createWishlistItem.linkDescription',
+                        { postProcess: 'sentenceCase' },
+                    )}
                     label={t('form.createWishlistItem.input', {
                         context: 'link',
                         postProcess: 'titleCase',

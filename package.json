@@ -1,6 +1,6 @@
 {
     "name": "subbox",
-    "version": "1.10.91",
+    "version": "1.10.92",
     "description": "A modern self-hosted music player.",
     "keywords": [
         "subsonic",
@@ -53,9 +53,11 @@
         "ui:snapshot": "node scripts/ui-snapshot.mjs",
         "check:rekordbox-library": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/tsx/dist/cli.mjs scripts/check-rekordbox-library.ts",
         "rekordbox-db-parity": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/tsx/dist/cli.mjs scripts/rekordbox-db-parity.ts",
+        "check:cut-short": "tsx scripts/check-cut-short.ts",
         "check:rekordbox-files": "tsx scripts/check-rekordbox-files.ts",
         "check:rekordbox-paths": "tsx scripts/check-rekordbox-path-resolution.ts",
         "check:rekordbox-playlist-names": "tsx scripts/check-rekordbox-playlist-names.ts",
+        "check:rekordbox-xml-bad-file": "tsx scripts/check-rekordbox-xml-bad-file.ts",
         "check:export-zip-extraction": "tsx scripts/check-export-zip-extraction.ts",
         "check:serato-crates": "tsx scripts/check-serato-crates.ts",
         "check:serato-no-write": "tsx scripts/check-serato-no-write.ts",
@@ -66,10 +68,12 @@
         "dev:serato-reimport": "tsx scripts/dev-serato-reimport.ts",
         "dev:serato-ui": "tsx scripts/dev-serato-ui.ts",
         "dev:serato-dmg": "tsx scripts/dev-serato-dmg.ts",
+        "check:own-files": "tsx scripts/check-own-files.ts",
         "check:taglib-tagging": "tsx scripts/check-taglib-tagging.ts",
         "check:create-account": "tsx scripts/check-create-account.ts",
         "check:login-failure": "tsx scripts/check-login-failure.ts",
         "check:ride-out": "tsx scripts/check-ride-out.ts",
+        "check:file-id": "tsx scripts/check-file-id.ts",
         "check:job-outcome": "tsx scripts/check-job-outcome.ts",
         "check:library-root": "tsx scripts/check-library-root.ts",
         "check:moved-tracks": "tsx scripts/check-moved-tracks.ts",
@@ -87,9 +91,12 @@
         "check:beats-pool": "tsx scripts/check-beats-pool.ts",
         "check:upload-beats": "tsx scripts/check-upload-beats.ts",
         "check:list-range": "tsx scripts/check-list-range.ts",
+        "check:open-transfers": "tsx scripts/check-open-transfers.ts",
         "check:order-win-feed": "node scripts/check-order-win-feed.mjs",
         "check:playlist-order": "tsx scripts/check-playlist-order.ts",
+        "check:transfer-reporter": "tsx scripts/check-transfer-reporter.ts",
         "check:upload-outcome": "tsx scripts/check-upload-outcome.ts",
+        "check:watch-pause": "tsx scripts/check-watch-pause.ts",
         "beats:fetch-model": "node scripts/beats/fetch-model.mjs",
         "postinstall": "electron-builder install-app-deps",
         "lint": "pnpm run typecheck && pnpm run lint-code && pnpm run lint-styles",
@@ -269,7 +276,8 @@
             "ffmpeg-static"
         ],
         "patchedDependencies": {
-            "better-sqlite3-multiple-ciphers@13.2.0": "patches/better-sqlite3-multiple-ciphers@13.2.0.patch"
+            "better-sqlite3-multiple-ciphers@13.2.0": "patches/better-sqlite3-multiple-ciphers@13.2.0.patch",
+            "node-taglib-sharp@6.0.3": "patches/node-taglib-sharp@6.0.3.patch"
         }
     },
     "productName": "subbox"

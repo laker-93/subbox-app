@@ -11,6 +11,7 @@ import {
     mintSubboxId,
     needsTaggedCopy,
     sendableSize,
+    withoutLookalikes,
     withTaggedFile,
 } from '../src/main/features/core/sync/serato-identity';
 import { readSubboxId, writeSubboxId } from '../src/main/features/core/sync/subbox-id-tags';
@@ -112,6 +113,38 @@ async function main(): Promise<void> {
         root_relative_paths: ['House/a.mp3'],
         user_locations: ['C:\\Lib\\House\\a.mp3'],
     });
+
+    // ── A file that moved since its upload is found by name, not sent again ──
+    const names = new Map([[paths[0], { album: null, artist: 'Ada', title: 'Low Tide' }]]);
+    assert.deepEqual(byLocationBody(paths, null, 'darwin', names), {
+        names: [{ album: null, artist: 'Ada', title: 'Low Tide' }, {}],
+        user_locations: paths,
+    });
+    const sizes: Record<string, number> = {
+        '/new/a': 10,
+        '/new/b': 10,
+        '/old/b': 11,
+        '/old/c': 10,
+    };
+    sizes['/new/c'] = 10;
+    const lasts: Record<string, number> = { '/new/a': 200.4, '/new/d': 340 };
+    assert.deepEqual(
+        withoutLookalikes(
+            {
+                '/kept': 'sid-k',
+                '/new/a': 'sid-a',
+                '/new/b': 'sid-b',
+                '/new/c': 'sid-c',
+                '/new/d': 'sid-d',
+            },
+            { '/new/a': '/old/a', '/new/b': '/old/b', '/new/c': '/old/c', '/new/d': '/old/d' },
+            (p) => sizes[p] ?? null,
+            { library: { '/new/a': 200, '/new/d': 200 }, seconds: (p) => lasts[p] ?? null },
+        ),
+        // a's old file is gone; b's is still there and is another file; c is a copy; d's is
+        // gone and d isn't as long as the library's track.
+        { '/kept': 'sid-k', '/new/a': 'sid-a', '/new/b': null, '/new/c': 'sid-c', '/new/d': null },
+    );
 
     // ── withTaggedFile: a tagged temp copy, deleted afterwards ────────────────
     const tmpDir = fs.mkdtempSync(path.join(workDir, 'tmp-'));

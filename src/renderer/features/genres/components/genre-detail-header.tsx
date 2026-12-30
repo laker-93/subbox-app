@@ -33,7 +33,7 @@ export const GenreDetailHeader = ({ title }: GenreDetailHeaderProps) => {
                 <LibraryHeaderBar ignoreMaxWidth>
                     <PlayButton />
                     <LibraryHeaderBar.Title>{pageTitle}</LibraryHeaderBar.Title>
-                    <LibraryHeaderBar.Badge isLoading={!itemCount}>
+                    <LibraryHeaderBar.Badge isLoading={itemCount === undefined}>
                         {itemCount}
                     </LibraryHeaderBar.Badge>
                 </LibraryHeaderBar>

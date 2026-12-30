@@ -10,17 +10,30 @@ import { QueryCache, QueryClient } from '@tanstack/react-query';
 
 import { toast } from '/@/shared/components/toast/toast';
 
+/** The error message each failing query put up, by the query's hash. */
+const shownErrors = new Map<string, string>();
+
 const queryCache = new QueryCache({
     onError: (error: any, query) => {
         if (query.state.data !== undefined) {
             console.error(error);
             // By message, so polling through an outage says it once, not once per poll.
+            const id = `query-error-${error.message}`;
+            shownErrors.set(query.queryHash, id);
             toast.show({
-                id: `query-error-${error.message}`,
+                id,
                 message: `${error.message}`,
                 type: 'error',
             });
         }
+    },
+    // It works again, so the message is out of date. Left to close by itself it stays for
+    // as long as the pointer is over it, and it opens where the Upload button was clicked.
+    onSuccess: (_data, query) => {
+        const id = shownErrors.get(query.queryHash);
+        if (!id) return;
+        shownErrors.forEach((shown, hash) => shown === id && shownErrors.delete(hash));
+        toast.hide(id);
     },
 });
 

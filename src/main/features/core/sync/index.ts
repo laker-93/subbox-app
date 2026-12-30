@@ -11,6 +11,7 @@ import * as unzipper from 'unzipper';
 import { appConfig } from '/@/main/config/app-config';
 import { beatsSupported, startUploadBeats } from '/@/main/features/core/beats';
 import { getStoredPassword, store } from '/@/main/features/core/settings';
+import { isCutShort } from '/@/main/features/core/sync/cut-short';
 import {
     alreadyDownloaded,
     destinationFor,
@@ -44,8 +45,10 @@ import { findWhollyStaged, runMapMeta, TrackMetaToMap } from '/@/main/features/c
 import {
     connectionLostError,
     handleKeepingAwake,
+    isNetworkError,
     plainReason,
     runUploadQueue,
+    waitForServer,
 } from '/@/main/features/core/sync/network-retry';
 import { fetchPresentIds, libraryIdsByLocation } from '/@/main/features/core/sync/presence';
 import {
@@ -64,6 +67,7 @@ import {
     recordTrackLocations,
 } from '/@/main/features/core/sync/record-locations';
 import {
+    matchedElsewhere,
     rekordboxFileKey,
     type TrackMatch,
     tracksToSend,
@@ -75,10 +79,11 @@ import {
     sanitizePathSegment,
     stagingFileName,
 } from '/@/main/features/core/sync/rekordbox-xml';
-import { identifyCrateTrack } from '/@/main/features/core/sync/serato-identity';
+import { identifyCrateTrack, mintWatchId } from '/@/main/features/core/sync/serato-identity';
 import {
     canOpenTags,
     getOrCreateSubboxId,
+    readSeconds,
     readSubboxId,
 } from '/@/main/features/core/sync/subbox-id-tags';
 import { uploadFileViaTus } from '/@/main/features/core/sync/tus-upload';
@@ -88,6 +93,7 @@ import {
     reportUploadJob,
 } from '/@/main/features/core/sync/upload-jobs';
 import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
+import { createWatchPause } from '/@/main/features/core/sync/watch-pause';
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
 import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
@@ -140,6 +146,9 @@ export interface UploadResult {
     /** Tracks whose upload failed server-side (e.g. a TUS create rejection) rather
      *  than being skipped for a known local reason (missing file, already uploaded). */
     failed: Array<{ reason: string; trackName: string }>;
+    /** The tracks not sent because the library has them, uploaded from another path, for
+     *  `rbImport`'s `matched_tracks`: path on this computer to the library's id. */
+    matchedTracks: Record<string, string>;
     /** Tracks the selection lists whose file isn't where the XML says, so they were
      *  never sent (#338). Counted in `skipped` too, for an older renderer. */
     missing: MissingTrack[];
@@ -299,20 +308,22 @@ ipcMain.handle(
 
 const NOPLAYLIST_NAME = 'NOPLAYLIST';
 
+/** Null: every playlist. */
 function collectPlaylistsByName(
     result: ReturnType<typeof extractPlaylists>,
-    selectedNames: Set<string>,
+    selectedNames: null | Set<string>,
 ): ParsedPlaylist[] {
     const matched: ParsedPlaylist[] = [];
+    const wanted = (pl: ParsedPlaylist) => !selectedNames || selectedNames.has(pl.name);
 
     for (const pl of result.playlists) {
-        if (selectedNames.has(pl.name)) matched.push(pl);
+        if (wanted(pl)) matched.push(pl);
     }
 
     function walkFolders(folders: any[]) {
         for (const folder of folders) {
             for (const pl of folder.playlists) {
-                if (selectedNames.has(pl.name)) matched.push(pl);
+                if (wanted(pl)) matched.push(pl);
             }
             walkFolders(folder.subfolders);
         }
@@ -320,7 +331,7 @@ function collectPlaylistsByName(
 
     walkFolders(result.folders);
 
-    if (selectedNames.has(NOPLAYLIST_NAME)) {
+    if (!selectedNames || selectedNames.has(NOPLAYLIST_NAME)) {
         const orphanTracks = collectTracksNotInAnyPlaylist(result);
         if (orphanTracks.length > 0) {
             matched.push({
@@ -355,6 +366,98 @@ function collectTracksNotInAnyPlaylist(result: ReturnType<typeof extractPlaylist
     walkFolders(result.folders);
 
     return result.tracks.filter((t) => !inPlaylist.has(t.location));
+}
+
+/**
+ * For an import that sends no audio: {path: the library's id} for the files here that pymix
+ * doesn't know by path but finds by name, such as one renamed since it was uploaded. A full
+ * upload learns this as it decides what to send; without it the import took such a track out
+ * of every playlist it rewrote. Only the files pymix doesn't know are asked about, so for
+ * most libraries this is one quick lookup.
+ */
+async function matchedByName(
+    pymixAuth: PymixAuth,
+    pymixUrl: string,
+    xmlPath: string,
+    playlistNames: string[],
+): Promise<Record<string, string>> {
+    const result = extractPlaylists(xmlPath);
+    const chosen = collectPlaylistsByName(
+        result,
+        playlistNames.length > 0 ? new Set(playlistNames) : null,
+    );
+    const byPath = new Map<string, ParsedTrack>();
+    for (const track of chosen.flatMap((pl) => pl.tracks)) {
+        if (byPath.has(track.location) || !fs.existsSync(track.location)) continue;
+        const eligibility = trackEligibility(track);
+        if (!eligibility.uploadable) continue;
+        track.artist = eligibility.artist;
+        track.cleanName = eligibility.cleanName;
+        byPath.set(track.location, track);
+    }
+    const known = await libraryIdsByLocation(
+        pymixAuth,
+        pymixUrl,
+        Array.from(byPath.keys()),
+        getLibraryRoot(),
+    );
+    const unknown = Array.from(byPath.values()).filter((t) => !known[t.location]);
+    if (unknown.length === 0) return {};
+    const { matched, toSend } = await matchTracks(pymixAuth, pymixUrl, unknown);
+    return matchedElsewhere(unknown, matched, toSend, fs.existsSync);
+}
+
+/**
+ * Ask pymix which of these tracks the library has. `matched[i]` and `toSend[i]` are
+ * `tracks[i]`'s: pymix answers in request order.
+ */
+async function matchTracks(pymixAuth: PymixAuth, pymixUrl: string, tracks: ParsedTrack[]) {
+    const clientTracks = tracks.map((t) => ({
+        album: t.album,
+        artist: t.artist,
+        fileExtension: t.fileExtension,
+        fromTag: true,
+        title: t.cleanName,
+        // The same path sent to /sync/map_meta as userLocation below. pymix answers
+        // `matched` for a file an earlier upload already put in the library, so a
+        // retry doesn't re-send one whose tags differ from its Rekordbox name
+        // (pymix#239). A pymix without the field ignores it.
+        userLocation: t.location,
+    }));
+
+    // Chunk the match request so no single call can exceed Cloudflare's ~100s edge
+    // timeout (the 524 seen on large libraries). Each chunk matches its tracks
+    // server-side concurrently, so a chunk of this size stays well within the limit
+    // regardless of total library size; the server also preserves per-chunk order.
+    const MATCH_CHUNK_SIZE = 500;
+    const matched: TrackMatch[] = [];
+    for (let i = 0; i < clientTracks.length; i += MATCH_CHUNK_SIZE) {
+        const chunk = clientTracks.slice(i, i + MATCH_CHUNK_SIZE);
+        const matchResponse = await withPymixAuth<{
+            tracks: TrackMatch[];
+        }>(pymixAuth, (cookie) =>
+            axios.post(
+                `${pymixUrl}/sync/match_tracks`,
+                { tracks: chunk },
+                { headers: { Cookie: cookie }, httpsAgent },
+            ),
+        );
+        matched.push(...matchResponse.data.tracks);
+    }
+
+    const toSend = tracksToSend(
+        tracks,
+        matched,
+        (file) => {
+            try {
+                return fs.statSync(file).size;
+            } catch {
+                return null;
+            }
+        },
+        readSeconds,
+    );
+    return { clientTracks, matched, toSend };
 }
 
 handleKeepingAwake(
@@ -479,47 +582,11 @@ handleKeepingAwake(
         // Step 2: Match tracks with pymix
         sendProgress({ currentTrack: '', phase: 'matching', total: totalTracks, uploaded: 0 });
 
-        const clientTracks = allTracks.map((t) => ({
-            album: t.album,
-            artist: t.artist,
-            fileExtension: t.fileExtension,
-            fromTag: true,
-            title: t.cleanName,
-            // The same path sent to /sync/map_meta as userLocation below. pymix answers
-            // `matched` for a file an earlier upload already put in the library, so a
-            // retry doesn't re-send one whose tags differ from its Rekordbox name
-            // (pymix#239). A pymix without the field ignores it.
-            userLocation: t.location,
-        }));
-
-        // Chunk the match request so no single call can exceed Cloudflare's ~100s edge
-        // timeout (the 524 seen on large libraries). Each chunk matches its tracks
-        // server-side concurrently, so a chunk of this size stays well within the limit
-        // regardless of total library size; the server also preserves per-chunk order.
-        const MATCH_CHUNK_SIZE = 500;
-        const matchedTracks: TrackMatch[] = [];
-        for (let i = 0; i < clientTracks.length; i += MATCH_CHUNK_SIZE) {
-            const chunk = clientTracks.slice(i, i + MATCH_CHUNK_SIZE);
-            const matchResponse = await withPymixAuth<{
-                tracks: TrackMatch[];
-            }>(pymixAuth, (cookie) =>
-                axios.post(
-                    `${pymixUrl}/sync/match_tracks`,
-                    { tracks: chunk },
-                    { headers: { Cookie: cookie }, httpsAgent },
-                ),
-            );
-            matchedTracks.push(...matchResponse.data.tracks);
-        }
-
-        // pymix answers in request order.
-        const toSend = tracksToSend(allTracks, matchedTracks, (file) => {
-            try {
-                return fs.statSync(file).size;
-            } catch {
-                return null;
-            }
-        });
+        const {
+            clientTracks,
+            matched: matchedTracks,
+            toSend,
+        } = await matchTracks(pymixAuth, pymixUrl, allTracks);
         const missingTracks = allTracks.filter((_, i) => toSend[i]);
 
         // A matched track isn't sent, so /sync/map_meta never records where it is on
@@ -905,6 +972,7 @@ handleKeepingAwake(
         return {
             dropped: droppedTracks,
             failed: failedTracks.map(({ reason, trackName }) => ({ reason, trackName })),
+            matchedTracks: matchedElsewhere(allTracks, matchedTracks, toSend, fs.existsSync),
             missing: missingFiles,
             skipped: skippedCount,
             totalTracksInXml: totalTracks,
@@ -927,12 +995,23 @@ ipcMain.handle(
         args: {
             filebrowserToken: string;
             filebrowserUrl: string;
+            /** Empty: the whole XML. */
+            playlistNames: string[];
+            pymixUrl: string;
             serverId?: string;
             username?: string;
             xmlPath: string;
         },
-    ): Promise<{ xmlFileName: string }> => {
-        const { filebrowserToken, filebrowserUrl, serverId, username, xmlPath } = args;
+    ): Promise<{ matchedTracks: Record<string, string>; xmlFileName: string }> => {
+        const {
+            filebrowserToken,
+            filebrowserUrl,
+            playlistNames,
+            pymixUrl,
+            serverId,
+            username,
+            xmlPath,
+        } = args;
         const xmlFileName = path.basename(xmlPath);
         const xmlResourcePath = `${filebrowserUrl}/api/resources/uploads/${xmlFileName}?override=true`;
         const xmlContents = fs.readFileSync(xmlPath);
@@ -955,7 +1034,17 @@ ipcMain.handle(
             url: xmlResourcePath,
         });
 
-        return { xmlFileName };
+        // Best effort: without it the import places tracks by path alone, as it always did.
+        const matchedTracks = await matchedByName(
+            createPymixAuth({ pymixUrl, serverId, username }),
+            pymixUrl,
+            xmlPath,
+            playlistNames,
+        ).catch((err) => {
+            console.warn('[sync] could not look for renamed files:', err);
+            return {};
+        });
+        return { matchedTracks, xmlFileName };
     },
 );
 
@@ -1314,21 +1403,15 @@ handleKeepingAwake(
 
         // Pause the watch-dir uploader for the duration of this download: its
         // concurrent uploads to the same host contend with the download stream
-        // and can drop it mid-transfer. Wait for any already-in-flight poll to
-        // finish before we start so the two don't overlap. The flag is always
-        // cleared in the finally so a failed download can't wedge the poller off.
-        watchPaused = true;
+        // and can drop it mid-transfer. A batch already being sent steps aside after
+        // the file it is on, so the two don't overlap. The pause always ends in the
+        // finally so a failed download can't wedge the poller off.
+        const folderAside = watchPause.begin(inFlightPoll);
         // From the first moment, so Cancel works before the server has answered at all.
         const abort = new AbortController();
         activeDownload = abort;
         try {
-            if (inFlightPoll) {
-                // Poll errors are handled inside pollAndUpload; ignore them here.
-                await untilCancelled(
-                    inFlightPoll.catch(() => {}),
-                    abort.signal,
-                );
-            }
+            await untilCancelled(folderAside, abort.signal);
             // Filebrowser auth that self-heals on a 401 by re-logging in with the
             // stored password — the token (~2h) can lapse before a long download.
             const fbAuth = createFbAuth({
@@ -1627,7 +1710,7 @@ handleKeepingAwake(
             };
         } finally {
             if (activeDownload === abort) activeDownload = null;
-            watchPaused = false;
+            watchPause.end();
         }
     },
 );
@@ -1842,7 +1925,17 @@ const AUDIO_EXTENSIONS = new Set(AUDIO_FILE_EXTENSIONS.map((ext) => `.${ext}`));
 
 export interface WatchProgress {
     currentFile: string;
-    phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /**
+     * Basenames of files that stop before their end (`isCutShort`): a download that
+     * stalled. Not tagged or uploaded until they change and are whole (#112).
+     */
+    incompleteFiles: string[];
+    /** With `error`: the server can't be reached. The watcher carries on once it can. */
+    offline?: boolean;
+    /** `paused`: a download is running, and goes first. */
+    phase: 'error' | 'idle' | 'paused' | 'scanning' | 'uploading';
+    /** With `error` and a `currentFile`: why that file wasn't sent, in plain words. */
+    reason?: string;
     /**
      * Basenames of files sitting in the watch dir that TagLib could not open, so
      * they could not be given a SUBBOX_ID and are absent from `total`. Re-reported
@@ -1853,6 +1946,9 @@ export interface WatchProgress {
     total: number;
     uploaded: number;
 }
+
+/** How often a watcher that lost the connection looks for it. */
+const WATCH_PROBE_MS = 5_000;
 
 let watchInterval: null | ReturnType<typeof setInterval> = null;
 /** SUBBOX_IDs confirmed present on the server — avoids redundant presence checks. */
@@ -1889,16 +1985,17 @@ const fileStabilityHistory = new Map<string, { mtimeMs: number; size: number }>(
  * previous watcher's pass uploading — and reporting progress — alongside it.
  */
 let watchGeneration = 0;
+/** What the watcher last told the Watch page, for a page that opens after it was said. */
+let lastWatchProgress: null | WatchProgress = null;
 
-// True while a bulk download (download-playlists) is streaming from the same
-// host the watch poller uploads to. The poller checks this and skips its cycle,
-// because concurrent uploads contend with the download stream and can drop it
-// mid-transfer (the socket reset that previously hung the download).
-let watchPaused = false;
+// On while a bulk download (download-playlists) is streaming from the same
+// host the watch poller uploads to. The poller skips its cycle, and a batch waits
+// between two files, because concurrent uploads contend with the download stream and
+// can drop it mid-transfer (the socket reset that previously hung the download).
+const watchPause = createWatchPause();
 /**
- * The currently-running poll cycle, if any. A download awaits this before it
- * starts streaming so an already-in-flight upload finishes first rather than
- * overlapping the download.
+ * The currently-running poll cycle, if any. A download waits for it to end or step
+ * aside before it starts streaming, so the two don't overlap.
  */
 let inFlightPoll: null | Promise<void> = null;
 
@@ -1964,6 +2061,15 @@ function isFileSizeStable(
     return (
         previous !== undefined && previous.size === stat.size && previous.mtimeMs === stat.mtimeMs
     );
+}
+
+/**
+ * A watched file's path under the server's watch/ folder: the one it has in the user's
+ * folder. Its name alone put every "01 Intro.mp3" of a folder of albums in one place, where
+ * only the first was kept and all of them were counted as uploaded (#86).
+ */
+function watchPathOf(watchDir: string, filePath: string): string {
+    return path.relative(watchDir, filePath).split(path.sep).join('/');
 }
 
 // ── SUBBOX_ID cache ──────────────────────────────────────────────────────────
@@ -2112,6 +2218,7 @@ ipcMain.handle(
 
         const sendProgress = (progress: WatchProgress) => {
             if (!isCurrent()) return;
+            lastWatchProgress = progress;
             event.sender.send('sync:watch-progress', progress);
         };
 
@@ -2167,11 +2274,12 @@ ipcMain.handle(
             // Skip while a bulk download is in progress — concurrent uploads to
             // the same host contend with the download stream and can drop it
             // mid-transfer. The next tick resumes once the download clears the flag.
-            if (watchPaused) return;
+            if (watchPause.on) return;
             if (!isCurrent()) return;
             try {
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles: [],
                     phase: 'scanning',
                     skippedFiles: [],
                     total: 0,
@@ -2182,6 +2290,7 @@ ipcMain.handle(
                 if (audioFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles: [],
                         phase: 'idle',
                         skippedFiles: [],
                         total: 0,
@@ -2209,6 +2318,7 @@ ipcMain.handle(
                 if (stableFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles: [],
                         phase: 'idle',
                         skippedFiles: [],
                         total: 0,
@@ -2227,9 +2337,17 @@ ipcMain.handle(
                 // every progress event for the rest of this pass rather than letting it
                 // vanish from the counts.
                 const fileTagMap = new Map<string, null | string>(); // filePath → its tag
+                const unwrittenIds = new Map<string, string>(); // filePath → the id it would get
                 const skippedFiles: string[] = [];
+                const incompleteFiles: string[] = [];
                 for (const filePath of stableFiles) {
-                    if (canOpenTags(filePath)) fileTagMap.set(filePath, readSubboxId(filePath));
+                    if (canOpenTags(filePath)) {
+                        const tag = readSubboxId(filePath);
+                        fileTagMap.set(filePath, tag);
+                        if (!tag) unwrittenIds.set(filePath, mintWatchId(username, filePath));
+                    }
+                    // Half an M4A often can't be opened at all.
+                    else if (isCutShort(filePath)) incompleteFiles.push(path.basename(filePath));
                     else skippedFiles.push(path.basename(filePath));
                 }
 
@@ -2237,6 +2355,7 @@ ipcMain.handle(
                 if (validFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles,
                         phase: 'idle',
                         skippedFiles,
                         total: 0,
@@ -2247,9 +2366,11 @@ ipcMain.handle(
 
                 // A file is accounted for once it is confirmed on the server or is
                 // already being uploaded — either way this pass must not re-send it.
+                // A file that couldn't be tagged (read-only, say) has no id to be known by
+                // but the one it was sent under. Without it, it went up again every pass.
                 const isAccountedFor = (filePath: string) => {
                     if (knownPresentPaths.has(filePath)) return true;
-                    const tag = fileTagMap.get(filePath);
+                    const tag = fileTagMap.get(filePath) ?? unwrittenIds.get(filePath);
                     return !!tag && (knownPresentIds.has(tag) || inFlightUploadIds.has(tag));
                 };
 
@@ -2262,7 +2383,7 @@ ipcMain.handle(
                 // returns, so future polls skip them.
                 const uncheckedTags = validFiles
                     .filter((f) => !isAccountedFor(f))
-                    .map((f) => fileTagMap.get(f))
+                    .map((f) => fileTagMap.get(f) ?? unwrittenIds.get(f))
                     .filter((tag): tag is string => !!tag);
                 if (uncheckedTags.length > 0) {
                     await fetchPresentIds(pymixAuth, pymixUrl, uncheckedTags, (presentIds) => {
@@ -2305,7 +2426,16 @@ ipcMain.handle(
                 const fileIdMap = new Map<string, string>(); // filePath → subboxId
                 for (const filePath of validFiles) {
                     if (isAccountedFor(filePath)) continue;
-                    const id = fileTagMap.get(filePath) ?? getOrCreateSubboxId(filePath);
+                    // Before the tag: writing one moves the bytes a resumed download
+                    // carries on from. Looked at again every pass, so it goes up once
+                    // the rest has arrived.
+                    if (isCutShort(filePath)) {
+                        incompleteFiles.push(path.basename(filePath));
+                        continue;
+                    }
+                    const id =
+                        fileTagMap.get(filePath) ??
+                        getOrCreateSubboxId(filePath, () => unwrittenIds.get(filePath)!);
                     if (id !== null) fileIdMap.set(filePath, id);
                     else skippedFiles.push(path.basename(filePath));
                 }
@@ -2314,6 +2444,7 @@ ipcMain.handle(
                 if (missingFiles.length === 0) {
                     sendProgress({
                         currentFile: '',
+                        incompleteFiles,
                         phase: 'idle',
                         skippedFiles,
                         total: 0,
@@ -2348,7 +2479,7 @@ ipcMain.handle(
                     pymixUrl,
                     tracks: missingFiles.map((f) => ({
                         subbox_id: fileIdMap.get(f)!,
-                        watch_path: path.basename(f),
+                        watch_path: watchPathOf(watchDir, f),
                     })),
                     uploadId,
                 });
@@ -2358,9 +2489,9 @@ ipcMain.handle(
                     pymixAuth,
                     pymixUrl,
                     tracks: missingFiles.map((f) => ({
-                        fileName: path.basename(f),
                         path: f,
                         subboxId: fileIdMap.get(f)!,
+                        watchPath: watchPathOf(watchDir, f),
                     })),
                 });
 
@@ -2390,7 +2521,39 @@ ipcMain.handle(
                     );
                     return reportChain;
                 };
+                // Wait out a dropped connection, so the batch goes on where it stopped. Failing
+                // the rest of it instead left "7 of 50" on the Uploads list for good, its last
+                // reports lost too, while a new batch sent the files. False once stopped.
+                const connectionBack = async () => {
+                    sendProgress({
+                        currentFile: '',
+                        incompleteFiles,
+                        offline: true,
+                        phase: 'error',
+                        skippedFiles,
+                        total: missingFiles.length,
+                        uploaded,
+                    });
+                    while (isCurrent()) {
+                        if (await waitForServer(filebrowserUrl, 0)) return true;
+                        await new Promise((resolve) => setTimeout(resolve, WATCH_PROBE_MS));
+                    }
+                    return false;
+                };
                 for (const filePath of missingFiles) {
+                    await watchPause.stepAside(
+                        isCurrent,
+                        () =>
+                            sendProgress({
+                                currentFile: '',
+                                incompleteFiles,
+                                phase: 'paused',
+                                skippedFiles,
+                                total: missingFiles.length,
+                                uploaded,
+                            }),
+                        () => void report('running'),
+                    );
                     // A newer watcher has taken over — leave the rest to it.
                     if (!isCurrent()) {
                         await report('failed');
@@ -2399,35 +2562,70 @@ ipcMain.handle(
 
                     const fileName = path.basename(filePath);
                     const subboxId = fileIdMap.get(filePath)!;
-                    const resourcePath = `${filebrowserUrl}/api/resources/watch/${encodeURIComponent(fileName)}?override=false`;
-                    const fileContents = fs.readFileSync(filePath);
-
-                    sendProgress({
-                        currentFile: fileName,
-                        phase: 'uploading',
-                        skippedFiles,
-                        total: missingFiles.length,
-                        uploaded,
-                    });
-
-                    inFlightUploadIds.add(subboxId);
+                    const remotePath = watchPathOf(watchDir, filePath)
+                        .split('/')
+                        .map(encodeURIComponent)
+                        .join('/');
+                    const resourceUrl = `${filebrowserUrl}/api/resources/watch/${remotePath}`;
+                    let fileContents: Buffer;
                     try {
+                        fileContents = fs.readFileSync(filePath);
+                    } catch (err) {
+                        // Moved or deleted since the folder was looked at, which can be a
+                        // whole download ago. The rest of the batch still goes up.
+                        console.error(`Failed to read ${fileName}:`, err);
+                        failed++;
+                        void report('running');
+                        continue;
+                    }
+
+                    const send = async (drops = 0): Promise<void> => {
+                        sendProgress({
+                            currentFile: fileName,
+                            incompleteFiles,
+                            phase: 'uploading',
+                            skippedFiles,
+                            total: missingFiles.length,
+                            uploaded,
+                        });
                         try {
                             await fbRequest({
                                 data: fileContents,
                                 headers: { 'Content-Type': 'application/octet-stream' },
                                 method: 'POST',
-                                url: resourcePath,
+                                url: `${resourceUrl}?override=false`,
                             });
                         } catch (err) {
-                            if (axios.isAxiosError(err) && err.response?.status === 409) {
-                                // Already on server — count as uploaded
-                            } else {
+                            // Dropped again and again with the server there: it's this file.
+                            if (!isNetworkError(err) || drops >= 3) throw err;
+                            if (!(await connectionBack())) throw err;
+                            await send(drops + 1);
+                        }
+                    };
+
+                    inFlightUploadIds.add(subboxId);
+                    try {
+                        try {
+                            await send();
+                        } catch (err) {
+                            // A 409 is a file of that name still waiting to be imported. Only
+                            // one of this size is this one, sent before a restart; any other
+                            // is an older version, and this one goes up once it has gone.
+                            const alreadySent =
+                                axios.isAxiosError(err) &&
+                                err.response?.status === 409 &&
+                                (await fbRequest({ method: 'GET', url: resourceUrl }).then(
+                                    (res) => res.data?.size === fileContents.length,
+                                    () => false,
+                                ));
+                            if (!alreadySent) {
                                 console.error(`Failed to upload ${fileName}:`, err);
                                 failed++;
                                 sendProgress({
                                     currentFile: fileName,
+                                    incompleteFiles,
                                     phase: 'error',
+                                    reason: plainReason(err),
                                     skippedFiles,
                                     total: missingFiles.length,
                                     uploaded,
@@ -2457,6 +2655,7 @@ ipcMain.handle(
 
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles,
                     phase: 'idle',
                     skippedFiles,
                     total: missingFiles.length,
@@ -2484,6 +2683,8 @@ ipcMain.handle(
 
                 sendProgress({
                     currentFile: '',
+                    incompleteFiles: [],
+                    offline: isNetworkError(err),
                     phase: 'error',
                     skippedFiles: [],
                     total: 0,
@@ -2511,6 +2712,7 @@ ipcMain.handle(
         // on screen — which is indistinguishable from a dropped click.
         sendProgress({
             currentFile: '',
+            incompleteFiles: [],
             phase: 'scanning',
             skippedFiles: [],
             total: 0,
@@ -2565,10 +2767,13 @@ ipcMain.handle('sync:stop-watch', async (): Promise<void> => {
     // Retire any pass still in flight — it stops at its next file boundary
     // rather than uploading on after the user pressed Stop Watching.
     watchGeneration++;
+    lastWatchProgress = null;
     knownPresentIds.clear();
     knownPresentPaths.clear();
     inFlightUploadIds.clear();
 });
+
+ipcMain.handle('sync:last-watch-progress', (): null | WatchProgress => lastWatchProgress);
 
 // ── Checking a drive (Download, #314) ───────────────────────────────────────
 
@@ -2731,7 +2936,7 @@ const sendWatchBeatsIntent = (args: {
     account: { serverId?: string; username?: string };
     pymixAuth: PymixAuth;
     pymixUrl: string;
-    tracks: Array<{ fileName: string; path: string; subboxId: string }>;
+    tracks: Array<{ path: string; subboxId: string; watchPath: string }>;
 }): Promise<void> => {
     if (!args.tracks.length || !beatsSupported()) return Promise.resolve();
     return new Promise<void>((resolve) => {
@@ -2745,7 +2950,7 @@ const sendWatchBeatsIntent = (args: {
             pymixAuth: args.pymixAuth,
             pymixUrl: args.pymixUrl,
             tracks: args.tracks.map(({ path: p, subboxId }) => ({ path: p, subboxId })),
-            watchPaths: Object.fromEntries(args.tracks.map((t) => [t.subboxId, t.fileName])),
+            watchPaths: Object.fromEntries(args.tracks.map((t) => [t.subboxId, t.watchPath])),
         });
     });
 };

@@ -15,6 +15,7 @@ import {
     type DroppedFile,
     type SkippedFile,
 } from '/@/renderer/features/sync/utils/collect-dropped-files';
+import { fileId } from '/@/renderer/features/sync/utils/file-id';
 import {
     connectionWait,
     sendRidingOut,
@@ -136,8 +137,9 @@ const newId = () =>
 /**
  * Name every file's subbox_id to the job, with its path under watch/, before it is sent.
  * Desktop: the main process reads the file's own SUBBOX_ID (or makes one) and starts finding
- * the beats too (subbox-workspace#119). Web: fresh ids; a file already tagged keeps its own
- * tag when staged, so that one isn't counted on the page. Returns the ids given here.
+ * the beats too (subbox-workspace#119). Web: an id from the file's contents, so pymix knows a
+ * file it already has (file-id.ts); one already tagged keeps its own tag when staged. Returns
+ * the ids given here.
  */
 const nameFiles = async (
     files: DroppedFile[],
@@ -169,7 +171,16 @@ const nameFiles = async (
             console.warn('[drop-upload] the app could not name the files; naming them here', err);
         }
     }
-    const ids = new Map(files.map((f) => [f, newId()]));
+    const ids = new Map<DroppedFile, string>();
+    const given = new Set<string>();
+    for (const f of files) {
+        let id = await fileId(server.username, f.file);
+        // The same file twice in one drop, in two folders: two tracks, as before.
+        if (id && given.has(id)) id = await fileId(`${server.username}/${f.relativePath}`, f.file);
+        if (!id || given.has(id)) id = newId();
+        given.add(id);
+        ids.set(f, id);
+    }
     await nameUploadJobTracks(
         uploadId,
         files.map((f) => ({

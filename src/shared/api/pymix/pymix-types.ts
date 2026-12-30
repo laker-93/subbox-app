@@ -263,6 +263,9 @@ const matchTracksParameters = z.object({
 });
 
 const rbImportParameters = z.object({
+    // The tracks the upload didn't send because the library has them, uploaded from another
+    // path: {path on this computer: subbox_id}. An older pymix ignores it.
+    matched_tracks: z.record(z.string(), z.string()).optional(),
     playlistNames: z.array(z.array(z.string())).nullable(),
     // The name the XML was uploaded under. pymix imports exactly that file; without
     // it, it takes the newest XML in uploads/, which may be a leftover (pymix#192).

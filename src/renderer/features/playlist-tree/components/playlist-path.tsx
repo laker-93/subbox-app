@@ -53,8 +53,29 @@ export const usePlaylistBreadcrumb = (playlistId: string | undefined) => {
 };
 
 /**
+ * `House › 2024` above the title of the collapsed header, which has no room for the
+ * breadcrumb. Without it a `path` user's title, cut to the leaf, would name no folder.
+ */
+export const PlaylistFolders = ({ playlistId }: { playlistId: string | undefined }) => {
+    const folders = usePlaylistPlace(playlistId)?.folders;
+    if (!folders?.length) return null;
+    const path = folders.join(' › ');
+    return (
+        <Text
+            className={styles.folders}
+            data-testid="playlist-folders"
+            isMuted
+            size="xs"
+            title={path}
+        >
+            {path}
+        </Text>
+    );
+};
+
+/**
  * The playlist page's title. For a `path` user Navidrome's name is the whole path
- * (`House / 2024`), which the breadcrumb already shows, so the title is the leaf
+ * (`House / 2024`), whose folders the header already shows, so the title is the leaf
  * (subbox-app#173). Otherwise Navidrome's name, as upstream shows it.
  */
 export const usePlaylistTitle = (playlistId: string | undefined, name: string | undefined) => {

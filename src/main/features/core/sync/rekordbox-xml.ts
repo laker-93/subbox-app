@@ -42,6 +42,8 @@ export interface ParsedXmlResult {
 export function extractPlaylists(filePath: string): ParsedXmlResult {
     const rbxml = fs.readFileSync(filePath, 'utf8');
     const doc = new DOMParser().parseFromString(rbxml);
+    // An empty file has no document at all, and xpath would throw its own error.
+    if (!doc) throw new Error('Invalid root node');
 
     const tracks = Array.from(
         xpath.select('/DJ_PLAYLISTS/COLLECTION/TRACK', doc) as Node[],

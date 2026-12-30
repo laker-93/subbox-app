@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useListContext } from '/@/renderer/context/list-context';
 import { GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
+import { EmptyListNote } from '/@/renderer/features/shared/components/empty-list-note';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
     setSyncTab,
@@ -15,6 +16,7 @@ import { useAppStoreActions, useCurrentServerId } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Icon } from '/@/shared/components/icon/icon';
+import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { SongListSort, SortOrder } from '/@/shared/types/domain-types';
@@ -24,10 +26,17 @@ import { SongListSort, SortOrder } from '/@/shared/types/domain-types';
  * to get blank pages, with nothing to say that music is added under Sync. A page that is
  * empty only because of a filter still shows its own list.
  */
-export const EmptyLibraryGate = ({ children }: { children: ReactNode }) => {
+export const EmptyLibraryGate = ({
+    children,
+    wait,
+}: {
+    children: ReactNode;
+    /** Hold the page back until the count is known, for one that fails on an empty library. */
+    wait?: boolean;
+}) => {
     const queryClient = useQueryClient();
     const serverId = useCurrentServerId();
-    const { data: trackCount } = useQuery({
+    const { data: trackCount, isLoading } = useQuery({
         ...songsQueries.listCount({
             query: { sortBy: SongListSort.NAME, sortOrder: SortOrder.ASC },
             serverId,
@@ -49,7 +58,15 @@ export const EmptyLibraryGate = ({ children }: { children: ReactNode }) => {
         wasEmpty.current = isEmpty;
     }, [isEmpty, queryClient, serverId]);
 
-    return isEmpty ? <EmptyLibrary /> : children;
+    if (isEmpty) return <EmptyLibrary />;
+    if (wait && isLoading) return <Spinner container />;
+
+    return (
+        <>
+            {children}
+            <EmptyListNote />
+        </>
+    );
 };
 
 const EmptyLibrary = () => {
