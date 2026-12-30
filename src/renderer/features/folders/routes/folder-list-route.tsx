@@ -4,6 +4,7 @@ import { ListContext } from '/@/renderer/context/list-context';
 import { FolderListContent } from '/@/renderer/features/folders/components/folder-list-content';
 import { FolderListHeader } from '/@/renderer/features/folders/components/folder-list-header';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { EmptyLibraryGate } from '/@/renderer/features/shared/components/empty-library';
 import { ListWithSidebarContainer } from '/@/renderer/features/shared/components/list-with-sidebar-container';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { ItemListKey } from '/@/shared/types/types';
@@ -27,7 +28,9 @@ const FolderListRoute = () => {
             <ListContext.Provider value={providerValue}>
                 <FolderListHeader />
                 <ListWithSidebarContainer useBreakpoint>
-                    <FolderListContent />
+                    <EmptyLibraryGate wait>
+                        <FolderListContent />
+                    </EmptyLibraryGate>
                 </ListWithSidebarContainer>
             </ListContext.Provider>
         </AnimatedPage>
