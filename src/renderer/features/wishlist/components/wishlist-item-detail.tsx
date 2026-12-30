@@ -320,7 +320,7 @@ export const WishlistItemDetail = ({ item }: WishlistItemDetailProps) => {
                         </Button>
                     </>
                 )}
-                {item.status === 'ignored' && (
+                {(item.status === 'ignored' || item.status === 'available') && (
                     <Button onClick={() => setStatus('wishlist')} size="sm" variant="default">
                         {t('action.markWishlist', { postProcess: 'sentenceCase' })}
                     </Button>

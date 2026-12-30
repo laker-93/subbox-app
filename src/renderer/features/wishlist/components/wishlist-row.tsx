@@ -37,11 +37,12 @@ export const WishlistRow = ({ item, onToggleSelect, selected }: WishlistRowProps
     // An available item's track is in the library, so clicking the row jumps to it (via its
     // linked_subbox_id) instead of expanding the detail. Available items without a linked id
     // (reconcile couldn't read the tag) fall back to the normal expand behaviour.
-    const canNavigate = item.status === 'available' && Boolean(item.linked_subbox_id);
+    // A track that is no longer there opens the detail too, or the row would do nothing.
+    const canNavigate = item.status === 'available' && Boolean(item.linked_subbox_id) && !expanded;
 
     const handleRowClick = () => {
         if (canNavigate) {
-            navigateToTrack(item.linked_subbox_id!);
+            navigateToTrack(item.linked_subbox_id!, () => setExpanded(true));
         } else {
             setExpanded((prev) => !prev);
         }
@@ -111,7 +112,7 @@ export const WishlistRow = ({ item, onToggleSelect, selected }: WishlistRowProps
                     )}
                 </Table.Td>
             </Table.Tr>
-            {!canNavigate && expanded && (
+            {expanded && (
                 <Table.Tr>
                     <Table.Td colSpan={6} style={{ padding: 0 }}>
                         <WishlistItemDetail item={item} />

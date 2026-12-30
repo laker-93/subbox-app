@@ -36,11 +36,10 @@ export const useNavigateToWishlistTrack = () => {
             );
             return result.items[0] ?? null;
         },
-        onError: () => {
+        onError: (error) => {
             toast.error({
-                message: t('page.wishlist.trackNotFound', {
-                    postProcess: 'sentenceCase',
-                }) as string,
+                message: error.message,
+                title: t('error.genericError', { postProcess: 'sentenceCase' }) as string,
             });
         },
         onSuccess: (song) => {
@@ -61,6 +60,11 @@ export const useNavigateToWishlistTrack = () => {
 
     return {
         isResolving: mutation.isPending,
-        navigateToTrack: (subboxId: string) => mutation.mutate(subboxId),
+        navigateToTrack: (subboxId: string, onNotFound: () => void) =>
+            mutation.mutate(subboxId, {
+                onSuccess: (song) => {
+                    if (!song?.albumId) onNotFound();
+                },
+            }),
     };
 };
