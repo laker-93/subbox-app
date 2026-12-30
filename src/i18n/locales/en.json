@@ -379,6 +379,7 @@
             "input_link": "link (youtube, bandcamp or soundcloud)",
             "input_title": "title",
             "linkDescription": "paste a track, playlist, or album link to auto-fill artist and title",
+            "lookingUpLink": "looking up the link…",
             "needsArtistOrTitle": "provide an artist, title, or link",
             "required": "this field is required",
             "success": "added to wishlist",
