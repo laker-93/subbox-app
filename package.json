@@ -96,6 +96,7 @@
         "check:playlist-order": "tsx scripts/check-playlist-order.ts",
         "check:transfer-reporter": "tsx scripts/check-transfer-reporter.ts",
         "check:upload-outcome": "tsx scripts/check-upload-outcome.ts",
+        "check:watch-pause": "tsx scripts/check-watch-pause.ts",
         "beats:fetch-model": "node scripts/beats/fetch-model.mjs",
         "postinstall": "electron-builder install-app-deps",
         "lint": "pnpm run typecheck && pnpm run lint-code && pnpm run lint-styles",

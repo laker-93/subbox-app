@@ -93,6 +93,7 @@ import {
     reportUploadJob,
 } from '/@/main/features/core/sync/upload-jobs';
 import { uploadLog, UploadRun } from '/@/main/features/core/sync/upload-telemetry';
+import { createWatchPause } from '/@/main/features/core/sync/watch-pause';
 import { BeatsTrack } from '/@/shared/beats/upload-beats';
 import { AUDIO_FILE_EXTENSIONS } from '/@/shared/constants/audio-extensions';
 import { LIBRARY_XML_PREFIX } from '/@/shared/constants/rekordbox';
@@ -1402,21 +1403,15 @@ handleKeepingAwake(
 
         // Pause the watch-dir uploader for the duration of this download: its
         // concurrent uploads to the same host contend with the download stream
-        // and can drop it mid-transfer. Wait for any already-in-flight poll to
-        // finish before we start so the two don't overlap. The flag is always
-        // cleared in the finally so a failed download can't wedge the poller off.
-        watchPaused = true;
+        // and can drop it mid-transfer. A batch already being sent steps aside after
+        // the file it is on, so the two don't overlap. The pause always ends in the
+        // finally so a failed download can't wedge the poller off.
+        const folderAside = watchPause.begin(inFlightPoll);
         // From the first moment, so Cancel works before the server has answered at all.
         const abort = new AbortController();
         activeDownload = abort;
         try {
-            if (inFlightPoll) {
-                // Poll errors are handled inside pollAndUpload; ignore them here.
-                await untilCancelled(
-                    inFlightPoll.catch(() => {}),
-                    abort.signal,
-                );
-            }
+            await untilCancelled(folderAside, abort.signal);
             // Filebrowser auth that self-heals on a 401 by re-logging in with the
             // stored password — the token (~2h) can lapse before a long download.
             const fbAuth = createFbAuth({
@@ -1715,7 +1710,7 @@ handleKeepingAwake(
             };
         } finally {
             if (activeDownload === abort) activeDownload = null;
-            watchPaused = false;
+            watchPause.end();
         }
     },
 );
@@ -1937,7 +1932,8 @@ export interface WatchProgress {
     incompleteFiles: string[];
     /** With `error`: the server can't be reached. The watcher carries on once it can. */
     offline?: boolean;
-    phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /** `paused`: a download is running, and goes first. */
+    phase: 'error' | 'idle' | 'paused' | 'scanning' | 'uploading';
     /** With `error` and a `currentFile`: why that file wasn't sent, in plain words. */
     reason?: string;
     /**
@@ -1990,15 +1986,14 @@ const fileStabilityHistory = new Map<string, { mtimeMs: number; size: number }>(
  */
 let watchGeneration = 0;
 
-// True while a bulk download (download-playlists) is streaming from the same
-// host the watch poller uploads to. The poller checks this and skips its cycle,
-// because concurrent uploads contend with the download stream and can drop it
-// mid-transfer (the socket reset that previously hung the download).
-let watchPaused = false;
+// On while a bulk download (download-playlists) is streaming from the same
+// host the watch poller uploads to. The poller skips its cycle, and a batch waits
+// between two files, because concurrent uploads contend with the download stream and
+// can drop it mid-transfer (the socket reset that previously hung the download).
+const watchPause = createWatchPause();
 /**
- * The currently-running poll cycle, if any. A download awaits this before it
- * starts streaming so an already-in-flight upload finishes first rather than
- * overlapping the download.
+ * The currently-running poll cycle, if any. A download waits for it to end or step
+ * aside before it starts streaming, so the two don't overlap.
  */
 let inFlightPoll: null | Promise<void> = null;
 
@@ -2276,7 +2271,7 @@ ipcMain.handle(
             // Skip while a bulk download is in progress — concurrent uploads to
             // the same host contend with the download stream and can drop it
             // mid-transfer. The next tick resumes once the download clears the flag.
-            if (watchPaused) return;
+            if (watchPause.on) return;
             if (!isCurrent()) return;
             try {
                 sendProgress({
@@ -2543,6 +2538,19 @@ ipcMain.handle(
                     return false;
                 };
                 for (const filePath of missingFiles) {
+                    await watchPause.stepAside(
+                        isCurrent,
+                        () =>
+                            sendProgress({
+                                currentFile: '',
+                                incompleteFiles,
+                                phase: 'paused',
+                                skippedFiles,
+                                total: missingFiles.length,
+                                uploaded,
+                            }),
+                        () => void report('running'),
+                    );
                     // A newer watcher has taken over — leave the rest to it.
                     if (!isCurrent()) {
                         await report('failed');

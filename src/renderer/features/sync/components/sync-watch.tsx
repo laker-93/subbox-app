@@ -19,7 +19,8 @@ interface WatchProgress {
     incompleteFiles?: string[];
     /** With `error`: the server can't be reached. */
     offline?: boolean;
-    phase: 'error' | 'idle' | 'scanning' | 'uploading';
+    /** `paused`: a download is running, and goes first. */
+    phase: 'error' | 'idle' | 'paused' | 'scanning' | 'uploading';
     /** With `error`: why `currentFile` wasn't sent. */
     reason?: string;
     /** Files the watcher could not tag, and so could not upload. Absent on older payloads. */
@@ -226,6 +227,12 @@ export const SyncWatch = () => {
                     {progress.phase === 'uploading' && (
                         <Text size="sm">
                             Uploading {progress.uploaded}/{progress.total}: {progress.currentFile}
+                        </Text>
+                    )}
+                    {progress.phase === 'paused' && (
+                        <Text c="dimmed" data-testid="watch-paused" size="sm">
+                            Waiting for your download to finish. Uploaded {progress.uploaded} of{' '}
+                            {progress.total} so far.
                         </Text>
                     )}
                     {progress.phase === 'error' &&
