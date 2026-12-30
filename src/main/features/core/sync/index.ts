@@ -2567,7 +2567,17 @@ ipcMain.handle(
                         .map(encodeURIComponent)
                         .join('/');
                     const resourceUrl = `${filebrowserUrl}/api/resources/watch/${remotePath}`;
-                    const fileContents = fs.readFileSync(filePath);
+                    let fileContents: Buffer;
+                    try {
+                        fileContents = fs.readFileSync(filePath);
+                    } catch (err) {
+                        // Moved or deleted since the folder was looked at, which can be a
+                        // whole download ago. The rest of the batch still goes up.
+                        console.error(`Failed to read ${fileName}:`, err);
+                        failed++;
+                        void report('running');
+                        continue;
+                    }
 
                     const send = async (drops = 0): Promise<void> => {
                         sendProgress({
