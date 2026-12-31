@@ -244,9 +244,6 @@ const WebHero = (props: JoinProps & LandingPageProps) => {
                         {signup.open ? COPY.signup.cta : COPY.hero.requestInvite}
                     </Button>
                 </Stack>
-                {signup.open && (
-                    <p className={styles.quiet}>{withStorage(COPY.signup.note, signup.storage)}</p>
-                )}
 
                 <div className={styles['hero-footer']}>
                     <SignInLine {...props} />

@@ -137,7 +137,6 @@ export interface LandingCopy {
         closingLede: string;
         cta: string;
         faqAnswer: string;
-        note: string;
         signInLine: string;
     };
     video: { play: string; title: string };
