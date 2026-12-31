@@ -26,9 +26,13 @@ export const GUIDE_URLS = {
     gettingStarted: '/setup.html',
     gridFixes: '/setup/grid-fixes.html',
     macQuickStart: '/setup/mac-quick-start.html',
+    macRekordbox: '/setup/mac-rekordbox.html',
+    macSerato: '/setup/mac-serato.html',
     overview: '/overview.html',
     phone: '/setup/phone.html',
     windowsQuickStart: '/setup/windows-quick-start.html',
+    windowsRekordbox: '/setup/windows-rekordbox.html',
+    windowsSerato: '/setup/windows-serato.html',
 } as const;
 
 // Release assets carry no version in their names (subbox-app#276), so `latest` always

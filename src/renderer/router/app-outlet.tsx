@@ -82,6 +82,14 @@ export const AppOutlet = () => {
         handleCreateAccount();
     }, [createAccountAsked, handleCreateAccount, isActionsRequired]);
 
+    // Spent on load even if they are logged in already, so logging out later doesn't open it.
+    const loginAsked = useAuthRequestStore((s) => s.login);
+    useEffect(() => {
+        if (!loginAsked) return;
+        useAuthRequestStore.setState({ login: false });
+        if (isActionsRequired) handleLogin();
+    }, [handleLogin, isActionsRequired, loginAsked]);
+
     if (isActionsRequired) {
         return (
             <>

@@ -33,6 +33,9 @@ const loadedFrom = isElectron()
     ? 'desktop-app'
     : sourceFrom(window.location.href, document.referrer);
 
+/** On the link a phone sends to its owner's computer: they have an account already. */
+export const PHONE_LINK_REF = 'phone-link';
+
 /** Where this person came from, to send with the account they make. */
 export const signupSource = (): string | undefined => loadedFrom;
 

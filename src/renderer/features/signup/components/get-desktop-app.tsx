@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DOWNLOAD_URLS, GUIDE_URLS } from '/@/renderer/features/home/components/landing-content';
 import { thisComputer } from '/@/renderer/features/signup/utils/computer';
-import { countSiteEvent } from '/@/renderer/features/signup/utils/site-visit';
+import { countSiteEvent, PHONE_LINK_REF } from '/@/renderer/features/signup/utils/site-visit';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -22,11 +22,18 @@ const BUILDS = {
     windows: [{ href: DOWNLOAD_URLS.windows, label: 'Download for Windows' }],
 };
 
-const INSTALL_GUIDES = {
-    linux: GUIDE_URLS.gettingStarted,
-    mac: GUIDE_URLS.macQuickStart,
-    windows: GUIDE_URLS.windowsQuickStart,
+// Each goes from installing the app to uploading that library. Neither runs on Linux.
+const LIBRARY_GUIDES = {
+    linux: null,
+    mac: { rekordbox: GUIDE_URLS.macRekordbox, serato: GUIDE_URLS.macSerato },
+    windows: { rekordbox: GUIDE_URLS.windowsRekordbox, serato: GUIDE_URLS.windowsSerato },
 };
+
+const GuideLink = ({ children, href }: { children: ReactNode; href: string }) => (
+    <Text component="a" href={href} size="xs" style={LINK_STYLE} target="_blank">
+        {children}
+    </Text>
+);
 
 /**
  * For the web player: the way to the desktop app, which is the only one that can read a
@@ -37,6 +44,7 @@ export const GetDesktopApp = ({ align = 'flex-start' }: { align?: 'center' | 'fl
     const username = useCurrentServer()?.username;
     const [clicked, setClicked] = useState(false);
     const computer = thisComputer();
+    const guides = computer && computer !== 'phone' ? LIBRARY_GUIDES[computer] : null;
     const ta = align === 'center' ? 'center' : 'left';
 
     if (computer === null || computer === 'phone') {
@@ -88,16 +96,20 @@ export const GetDesktopApp = ({ align = 'flex-start' }: { align?: 'center' | 'fl
                     `${t('page.getApp.warning', {
                         defaultValue: 'Your computer may warn you the first time you open it.',
                     })} `}
-                <Text
-                    component="a"
-                    href={INSTALL_GUIDES[computer]}
-                    size="xs"
-                    style={LINK_STYLE}
-                    target="_blank"
-                >
-                    {t('page.getApp.guide', { defaultValue: 'How to install' })}
-                </Text>
+                {!guides && (
+                    <GuideLink href={GUIDE_URLS.gettingStarted}>
+                        {t('page.getApp.guide', { defaultValue: 'How to install' })}
+                    </GuideLink>
+                )}
             </Text>
+            {guides && (
+                <Text c="dimmed" size="xs" ta={ta}>
+                    {t('page.getApp.guideFor', { defaultValue: 'Step-by-step guide for' })}{' '}
+                    <GuideLink href={guides.rekordbox}>Rekordbox</GuideLink>{' '}
+                    {t('page.getApp.guideOr', { defaultValue: 'or' })}{' '}
+                    <GuideLink href={guides.serato}>Serato</GuideLink>
+                </Text>
+            )}
         </Stack>
     );
 };
@@ -105,7 +117,7 @@ export const GetDesktopApp = ({ align = 'flex-start' }: { align?: 'center' | 'fl
 /** On a phone: pass the link to a computer, by the phone's share sheet or its mail app. */
 export const SendToComputer = () => {
     const { t } = useTranslation();
-    const url = `${window.location.origin}/?ref=phone-link`;
+    const url = `${window.location.origin}/?ref=${PHONE_LINK_REF}`;
     const title = t('page.getApp.shareTitle', { defaultValue: 'Set up Sub-box on your computer' });
 
     const send = async () => {
