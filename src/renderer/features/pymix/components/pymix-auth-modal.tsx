@@ -62,11 +62,12 @@ export const PymixAuthModal = ({
     const [view, setView] = useState<AuthView>(initialView ?? 'select');
     const [createStatus, setCreateStatus] = useState<CreateStatus>('idle');
 
+    // On every opening: the login form can lead to the other one, and then be closed there.
     useEffect(() => {
-        if (initialView) {
+        if (opened && initialView) {
             setView(initialView);
         }
-    }, [initialView]);
+    }, [initialView, opened]);
 
     const isBlocked = createStatus === 'loading';
 
@@ -91,7 +92,13 @@ export const PymixAuthModal = ({
                     onLogin={() => setView('login')}
                 />
             )}
-            {view === 'login' && <LoginView baseUrl={baseUrl} onSuccess={onSuccess} />}
+            {view === 'login' && (
+                <LoginView
+                    baseUrl={baseUrl}
+                    onCreateAccount={() => setView('create')}
+                    onSuccess={onSuccess}
+                />
+            )}
             {view === 'create' && (
                 <CreateAccountView
                     baseUrl={baseUrl}
@@ -478,7 +485,15 @@ function CreateAccountView({
     );
 }
 
-function LoginView({ baseUrl, onSuccess }: { baseUrl: string; onSuccess: () => void }) {
+function LoginView({
+    baseUrl,
+    onCreateAccount,
+    onSuccess,
+}: {
+    baseUrl: string;
+    onCreateAccount: () => void;
+    onSuccess: () => void;
+}) {
     const { t } = useTranslation();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -609,6 +624,15 @@ function LoginView({ baseUrl, onSuccess }: { baseUrl: string; onSuccess: () => v
                 >
                     {t('common.login', { defaultValue: 'Login', postProcess: 'titleCase' })}
                 </Button>
+                <Text c="dimmed" size="xs" ta="center">
+                    {t('page.landing.noAccount', { defaultValue: 'No account yet?' })}{' '}
+                    <TextLink onClick={onCreateAccount}>
+                        {t('page.landing.createAccount', {
+                            defaultValue: 'Create account',
+                            postProcess: 'sentenceCase',
+                        })}
+                    </TextLink>
+                </Text>
             </Stack>
         </form>
     );
