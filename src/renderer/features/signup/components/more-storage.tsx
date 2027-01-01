@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 
-import { urlConfig } from '/@/renderer/config/url-config';
 import { canBuyStorage, useBillingPlan } from '/@/renderer/features/billing/hooks/use-billing';
 import { openStoragePlan } from '/@/renderer/features/billing/store/storage-plan-store';
+import { openHelp } from '/@/renderer/features/help/utils/open-help';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { storageLabel, useUserPlan } from '/@/renderer/features/signup/hooks/use-signup';
 import { Button, ButtonProps } from '/@/shared/components/button/button';
@@ -11,7 +11,7 @@ import { Text } from '/@/shared/components/text/text';
 
 /**
  * The way to more storage from a full library: a paid plan. Where there is none to sell, a
- * self-service account asks for full access (the beta list) and anyone else on Discord.
+ * self-service account asks for full access (the beta list) and anyone else asks us.
  */
 export const MoreStorageButton = (props: Pick<ButtonProps, 'fullWidth' | 'size' | 'variant'>) => {
     const { t } = useTranslation();
@@ -50,13 +50,7 @@ export const MoreStorageButton = (props: Pick<ButtonProps, 'fullWidth' | 'size' 
         );
     }
     return (
-        <Button
-            component="a"
-            href={urlConfig.discord}
-            rel="noopener noreferrer"
-            target="_blank"
-            {...props}
-        >
+        <Button onClick={openHelp} {...props}>
             {label}
         </Button>
     );

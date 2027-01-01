@@ -1,5 +1,7 @@
 import { app, BrowserWindow, Menu, MenuItemConstructorOptions, shell } from 'electron';
 
+import { DISCORD_URL, HELP_EMAIL } from '/@/shared/constants/contact';
+
 interface DarwinMenuItemConstructorOptions extends MenuItemConstructorOptions {
     selector?: string;
     submenu?: DarwinMenuItemConstructorOptions[] | Menu;
@@ -124,6 +126,24 @@ export default class MenuBuilder {
             submenu: [
                 {
                     click() {
+                        shell.openExternal(DISCORD_URL);
+                    },
+                    label: 'Ask on Discord',
+                },
+                {
+                    click() {
+                        shell.openExternal(`mailto:${HELP_EMAIL}`);
+                    },
+                    label: 'Email Luke',
+                },
+                {
+                    click() {
+                        shell.openExternal('https://www.sub-box.net/setup.html');
+                    },
+                    label: 'Guides',
+                },
+                {
+                    click() {
                         shell.openExternal('https://github.com/laker-93/subbox-app');
                     },
                     label: 'Learn More',
@@ -223,6 +243,24 @@ export default class MenuBuilder {
             {
                 label: 'Help',
                 submenu: [
+                    {
+                        click() {
+                            shell.openExternal(DISCORD_URL);
+                        },
+                        label: 'Ask on Discord',
+                    },
+                    {
+                        click() {
+                            shell.openExternal(`mailto:${HELP_EMAIL}`);
+                        },
+                        label: 'Email Luke',
+                    },
+                    {
+                        click() {
+                            shell.openExternal('https://www.sub-box.net/setup.html');
+                        },
+                        label: 'Guides',
+                    },
                     {
                         click() {
                             shell.openExternal('https://github.com/laker-93/subbox-app');

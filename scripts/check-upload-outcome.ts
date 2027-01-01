@@ -68,11 +68,11 @@ assert.equal(nothingAdded(job({ library: refused, upload: none })), false);
 const GB = 1024 ** 3;
 assert.equal(
     storageLimitText({ fewer: 'playlists', maxBytes: 2 * GB, uploadBytes: 60 * GB, usedBytes: 0 }),
-    'This upload is 60 GB, and your 2 GB library has room for 2 GB. Choose fewer playlists, or ask for more storage.',
+    'This upload is 60 GB, and your 2 GB library has room for 2 GB. Choose fewer playlists, or get more storage.',
 );
 assert.equal(
     storageLimitText({ fewer: 'files', maxBytes: GB, uploadBytes: 1000, usedBytes: GB }),
-    'This upload is 1 MB, and your 1 GB library is full. Ask for more storage.',
+    'This upload is 1 MB, and your 1 GB library is full. Get more storage to add this.',
 );
 // Only just too big: the two sizes must not read the same.
 assert.equal(
@@ -82,7 +82,7 @@ assert.equal(
         uploadBytes: 2.02 * GB,
         usedBytes: 0.01 * GB,
     }),
-    'This upload is 2.1 GB, and your 2 GB library has room for 1.9 GB. Choose fewer crates, or ask for more storage.',
+    'This upload is 2.1 GB, and your 2 GB library has room for 1.9 GB. Choose fewer crates, or get more storage.',
 );
 
 console.log('check-upload-outcome: ok');

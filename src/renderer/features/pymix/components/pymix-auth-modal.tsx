@@ -6,6 +6,7 @@ import {
     PymixCreateError,
     PymixLoginError,
 } from '/@/renderer/api/pymix/pymix-controller';
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { authenticateServices } from '/@/renderer/features/pymix/utils/authenticate-services';
 import { isUsableUsername } from '/@/renderer/features/pymix/utils/create-account';
@@ -633,6 +634,7 @@ function LoginView({
                         })}
                     </TextLink>
                 </Text>
+                <ContactLine about="Logging in" ta="center" />
             </Stack>
         </form>
     );

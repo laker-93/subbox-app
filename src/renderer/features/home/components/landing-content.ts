@@ -82,6 +82,7 @@ export interface LandingCopy {
         createAccount: string;
         discord: string;
         downloadPrefix: string;
+        email: string;
         getSubboxTitle: string;
         guideLinks: GuideLinkCopy[];
         guidesTitle: string;

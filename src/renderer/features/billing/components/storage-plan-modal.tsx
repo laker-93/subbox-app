@@ -15,6 +15,7 @@ import {
     useStoragePlanStore,
 } from '/@/renderer/features/billing/store/storage-plan-store';
 import { formatPrice, openWhenReady } from '/@/renderer/features/billing/utils';
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { storageLabel } from '/@/renderer/features/signup/hooks/use-signup';
 import { BillingPlan } from '/@/shared/api/pymix/pymix-types';
 import { Button } from '/@/shared/components/button/button';
@@ -48,7 +49,7 @@ const useErrorText = () => {
             case 'no_room':
                 return t('page.billing.errorNoRoom', {
                     defaultValue:
-                        "We don't have room for that size right now. Try a smaller one, or ask us on Discord.",
+                        "We don't have room for that size right now. Try a smaller one, or ask for it below.",
                 });
             default:
                 return t('page.billing.errorGeneric', {
@@ -146,6 +147,7 @@ const StoragePlan = () => {
                         : t('common.loading', { defaultValue: 'Loading…' })}
                 </Text>
             )}
+            <ContactLine about="Storage plan" ta="center" />
             <Button fullWidth onClick={closeStoragePlan} variant="subtle">
                 {t('common.close', { defaultValue: 'Close', postProcess: 'titleCase' })}
             </Button>

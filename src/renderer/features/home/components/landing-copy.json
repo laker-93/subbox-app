@@ -244,7 +244,7 @@
             },
             {
                 "q": "Where do I get help?",
-                "a": "The guides cover installing, uploading and each feature step by step. For anything else, ask on {discord}: you’ll be talking to the people who build sub-box."
+                "a": "The guides cover installing, uploading and each feature step by step. For anything else, ask on {discord} or email {email}: you’ll be talking to the people who build sub-box."
             }
         ]
     },
@@ -288,8 +288,9 @@
                 "label": "iPhone and Android"
             }
         ],
-        "communityTitle": "Community",
+        "communityTitle": "Help and community",
         "discord": "Discord",
+        "email": "Email",
         "legalTitle": "Legal",
         "note": "The track list and upload screenshots show sub-box’s demo library of Creative Commons music. Its artists are credited in the app, under Settings → About."
     }
