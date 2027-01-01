@@ -1372,6 +1372,8 @@ const recipePreviewTrack = z
                 })
                 .passthrough(),
         ),
+        // How many of the user's own cues it overwrites or moves; an older pymix leaves it out.
+        replaced: z.number().optional(),
         skipped: z.array(z.object({ reason: z.string(), rule_id: z.string() })),
         subbox_id: z.string(),
         version: z.number(),

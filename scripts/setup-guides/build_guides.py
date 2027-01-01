@@ -915,7 +915,7 @@ def auto_cues():
 <li><p><strong>Choose what happens to cues you already have.</strong></p>
 <ul><li>{ui("Fill empty pads")} leaves your cues where they are and uses the free pads</li>
 <li>{ui("Skip tracks with cues")} leaves those tracks alone</li>
-<li>{ui("Replace")} overwrites the pads the recipe uses</li></ul></li>
+<li>{ui("Replace")} overwrites the pads the recipe uses. A cue you already have at the same spot moves to the recipe’s pad</li></ul></li>
 <li><p><strong>Read the summary, then click {ui("Add cues")}.</strong> It says how many cues will go on how many tracks, and why any are left out.</p></li>
 </ol>
 </section>
