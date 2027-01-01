@@ -27,6 +27,6 @@ export const storageLimitText = ({
     // Rounded apart, so an upload just over never reads "2 GB, and there is room for 2 GB".
     const upload = size(uploadBytes, Math.ceil);
     return left >= MB
-        ? `This upload is ${upload}, and your ${size(maxBytes)} library has room for ${size(left, Math.floor)}. Choose fewer ${fewer}, or ask for more storage.`
-        : `This upload is ${upload}, and your ${size(maxBytes)} library is full. Ask for more storage.`;
+        ? `This upload is ${upload}, and your ${size(maxBytes)} library has room for ${size(left, Math.floor)}. Choose fewer ${fewer}, or get more storage.`
+        : `This upload is ${upload}, and your ${size(maxBytes)} library is full. Get more storage to add this.`;
 };

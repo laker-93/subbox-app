@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 
@@ -53,8 +54,9 @@ export const ImportStalled = ({ movedAt }: ImportStalledProps) => {
                 A large import can stay on one step for a while, so it may still be running. If the
                 server restarted, this screen will show that the import stopped and let you retry.
                 You can leave this screen: the import carries on without it. If it hasn&apos;t moved
-                in an hour, contact the Sub-box team.
+                in an hour, tell us.
             </Text>
+            <ContactLine about="An import that stopped moving" ta="center" />
         </Stack>
     );
 };

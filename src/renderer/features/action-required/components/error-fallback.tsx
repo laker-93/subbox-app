@@ -5,6 +5,7 @@ import { useRouteError } from 'react-router';
 
 import styles from './error-fallback.module.css';
 
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
@@ -28,6 +29,7 @@ export const ErrorFallback = ({ resetErrorBoundary }: FallbackProps) => {
                     <Button onClick={resetErrorBoundary} variant="filled">
                         {t('common.reload')}
                     </Button>
+                    <ContactLine about={error?.message} />
                 </Stack>
             </Center>
         </div>

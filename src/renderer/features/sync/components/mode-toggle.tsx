@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './mode-toggle.module.css';
 
+import { StorageIndicator } from '/@/renderer/features/billing/components/storage-indicator';
+import { openHelp } from '/@/renderer/features/help/utils/open-help';
 import { UploadIndicator } from '/@/renderer/features/sync/components/upload-job/upload-indicator';
 import { useDownloadRunActive } from '/@/renderer/features/sync/store/download-run-store';
 import { useDownloadStep } from '/@/renderer/features/sync/store/kept-state';
@@ -9,6 +11,7 @@ import { useUploadRunActive } from '/@/renderer/features/sync/store/upload-run-s
 import { AppMenu } from '/@/renderer/features/titlebar/components/app-menu';
 import { useAppMode, useAppStoreActions } from '/@/renderer/store';
 import { AppMode } from '/@/renderer/store/app.store';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
 import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -49,6 +52,7 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
             <div style={{ alignItems: 'center', display: 'flex', gap: 8 }}>
                 {/* A running upload, clickable from anywhere (#119). */}
                 <UploadIndicator />
+                <StorageIndicator />
                 <SegmentedControl
                     data={[
                         {
@@ -123,6 +127,19 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
                     onChange={(value) => setAppMode(value as AppMode)}
                     size="xs"
                     value={appMode}
+                />
+                <ActionIcon
+                    aria-label={t('page.appMenu.help', { postProcess: 'sentenceCase' })}
+                    data-testid="help-button"
+                    icon="help"
+                    onClick={openHelp}
+                    size="sm"
+                    tooltip={{
+                        label: t('page.help.tooltip', {
+                            defaultValue: 'Help: ask on Discord, or email Luke',
+                        }),
+                    }}
+                    variant="subtle"
                 />
             </div>
         </div>

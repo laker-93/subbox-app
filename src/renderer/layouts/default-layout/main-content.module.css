@@ -72,12 +72,23 @@
 
 .main-content-body-frame[data-mode-toggle='true'] {
     /* Read by page headers, which leave this much room on their right. */
-    --mode-toggle-reserve: 120px;
+    --mode-toggle-reserve: 155px;
 }
 
 /* A running upload puts its button beside the toggle (UploadIndicator). */
 .main-content-body-frame[data-mode-toggle='true']:has([data-upload-indicator]) {
-    --mode-toggle-reserve: 260px;
+    --mode-toggle-reserve: 295px;
+}
+
+/* A library that is nearly full, likewise (StorageIndicator). */
+.main-content-body-frame[data-mode-toggle='true']:has([data-storage-indicator]) {
+    --mode-toggle-reserve: 310px;
+}
+
+.main-content-body-frame[data-mode-toggle='true']:has([data-storage-indicator]):has(
+    [data-upload-indicator]
+) {
+    --mode-toggle-reserve: 450px;
 }
 
 .main-content-body-scroll {

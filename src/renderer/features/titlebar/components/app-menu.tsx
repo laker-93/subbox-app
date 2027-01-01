@@ -1,10 +1,9 @@
-import { openModal } from '@mantine/modals';
 import isElectron from 'is-electron';
 import { Fragment, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
-import { HelpModalContent } from '/@/renderer/features/help/components/help-modal-content';
+import { openHelp } from '/@/renderer/features/help/utils/open-help';
 import { useLogOff } from '/@/renderer/features/pymix/hooks/use-log-off';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
@@ -99,13 +98,6 @@ export const AppMenu = () => {
         browser?.quit();
     };
 
-    const handleHelpModal = () => {
-        openModal({
-            children: <HelpModalContent />,
-            title: t('page.appMenu.help', { postProcess: 'sentenceCase' }),
-        });
-    };
-
     const handleSetSideQueueLayout = (sideQueueLayout: 'horizontal' | 'vertical') => {
         setSettings({
             general: {
@@ -198,7 +190,7 @@ export const AppMenu = () => {
             icon: 'info',
             id: 'help',
             label: t('page.appMenu.help', { postProcess: 'sentenceCase' }),
-            onClick: handleHelpModal,
+            onClick: openHelp,
             type: 'item',
         },
         {

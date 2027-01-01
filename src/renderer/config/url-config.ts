@@ -1,5 +1,7 @@
 import isElectron from 'is-electron';
 
+import { DISCORD_URL } from '/@/shared/constants/contact';
+
 /**
  * Base URL for the static legal pages (`src/renderer/public/legal/`, built to
  * `out/web/legal/`).
@@ -32,7 +34,7 @@ const legalBaseUrl = (): string => {
  * with the actual username via `getNavidromeUrl()`.
  */
 export const urlConfig = {
-    discord: 'https://discord.gg/mqrRbex3hs',
+    discord: DISCORD_URL,
     filebrowser: import.meta.env.VITE_FILEBROWSER_URL as string,
     legal: legalBaseUrl(),
     navidromeUser: import.meta.env.VITE_NAVIDROME_USER_URL as string,

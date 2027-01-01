@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { ContactButtons } from '/@/renderer/features/help/components/contact';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextTitle } from '/@/shared/components/text-title/text-title';
@@ -10,6 +11,19 @@ export const HelpModalContent = () => {
 
     return (
         <Stack gap="lg" p="md">
+            <Stack gap="xs">
+                <TextTitle order={4}>
+                    {t('page.help.contact', { defaultValue: 'Ask a question' })}
+                </TextTitle>
+                <Text c="dimmed" size="sm">
+                    {t('page.help.contactDescription', {
+                        defaultValue:
+                            'Questions, problems or ideas go straight to Luke, who makes Sub-box.',
+                    })}
+                </Text>
+                <ContactButtons />
+            </Stack>
+            <Divider />
             <Stack gap="xs">
                 <TextTitle order={4}>
                     {t('page.help.gettingStarted', {

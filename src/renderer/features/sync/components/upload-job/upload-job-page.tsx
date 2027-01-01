@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { MoreStorageButton } from '/@/renderer/features/signup/components/more-storage';
 import {
     formatBytes,
@@ -695,6 +696,7 @@ export const UploadJobPage = ({ onBack, uploadId }: { onBack: () => void; upload
 
             {job.report && <UploadReportCard gridsState={grids.state} report={job.report} />}
             <SummaryLines job={job} />
+            {finished && problems && <ContactLine about={`Upload ${uploadId}`} />}
             {libJob && !libJob.in_progress && (
                 <JobOutcome
                     align="start"

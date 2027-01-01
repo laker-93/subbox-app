@@ -38,7 +38,8 @@ export const SettingsHeader = ({ setSearch }: SettingsHeaderProps) => {
     };
 
     return (
-        <Flex>
+        // Clear of the Library/Sync toggle, which lies over this end (main-content.module.css).
+        <Flex style={{ paddingRight: 'var(--mode-toggle-reserve, 0px)' }}>
             <LibraryHeaderBar>
                 <Flex align="center" justify="space-between" w="100%">
                     <Group wrap="nowrap">

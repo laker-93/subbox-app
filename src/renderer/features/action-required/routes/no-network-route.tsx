@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -43,6 +44,7 @@ const NoNetworkRoute = () => {
                     >
                         {t('common.retry', { postProcess: 'sentenceCase' })}
                     </Button>
+                    <ContactLine about="Can't reach Sub-box" ta="center" />
                 </Stack>
             </Center>
         </AnimatedPage>

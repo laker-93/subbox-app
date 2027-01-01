@@ -1,6 +1,7 @@
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
+import { ContactLine } from '/@/renderer/features/help/components/contact';
 import { isPageFileMissing } from '/@/renderer/features/shared/utils/page-file-missing';
 import { ServerSelector } from '/@/renderer/features/sidebar/components/server-selector';
 import { Box } from '/@/shared/components/box/box';
@@ -79,6 +80,7 @@ const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps
                             {t('common.refresh', { postProcess: 'sentenceCase' })}
                         </Button>
                     </Group>
+                    <ContactLine about={error?.message} />
                 </Stack>
             </Center>
         </Box>

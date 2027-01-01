@@ -1943,10 +1943,14 @@ export interface WatchProgress {
      * clean `uploaded=N/N` while quietly dropping tracks (#110).
      */
     skippedFiles: string[];
+    /** With `error`: the library has no room for the new files, in plain words. */
+    storageFull?: string;
     total: number;
     uploaded: number;
 }
 
+/** How often a full library is asked about again, for files it had no room for. */
+const WATCH_STORAGE_RECHECK_MS = 60_000;
 /** How often a watcher that lost the connection looks for it. */
 const WATCH_PROBE_MS = 5_000;
 
@@ -2270,6 +2274,9 @@ ipcMain.handle(
             }
         };
 
+        // The files the library last had no room for, and what was said about them.
+        let noRoom: null | { at: number; files: string; text: string } = null;
+
         const pollAndUpload = async () => {
             // Skip while a bulk download is in progress — concurrent uploads to
             // the same host contend with the download stream and can drop it
@@ -2467,6 +2474,47 @@ ipcMain.handle(
                         return sum;
                     }
                 }, 0);
+                // pymix drops a batch that doesn't fit without a word, after the whole of it
+                // has been sent. So ask first, and say so.
+                const files = missingFiles.join('\n');
+                if (noRoom?.files !== files || Date.now() - noRoom.at > WATCH_STORAGE_RECHECK_MS) {
+                    const { data } = await withPymixAuth<{
+                        allowed?: boolean;
+                        currentUsageBytes?: number;
+                        maxStorageBytes?: number;
+                    }>(pymixAuth, (cookie) =>
+                        axios.get(`${pymixUrl}/user/storage_check`, {
+                            headers: { Cookie: cookie },
+                            httpsAgent,
+                            params: { uploadSizeBytes: batchBytes },
+                        }),
+                    );
+                    noRoom =
+                        data?.allowed === false
+                            ? {
+                                  at: Date.now(),
+                                  files,
+                                  text: storageLimitText({
+                                      fewer: 'files',
+                                      maxBytes: data.maxStorageBytes ?? 0,
+                                      uploadBytes: batchBytes,
+                                      usedBytes: data.currentUsageBytes ?? 0,
+                                  }),
+                              }
+                            : null;
+                }
+                if (noRoom) {
+                    sendProgress({
+                        currentFile: '',
+                        incompleteFiles,
+                        phase: 'error',
+                        skippedFiles,
+                        storageFull: noRoom.text,
+                        total: missingFiles.length,
+                        uploaded: 0,
+                    });
+                    return;
+                }
                 const uploadId = await createUploadJob({
                     label: `${path.basename(watchDir)}: ${missingFiles.length} file${missingFiles.length === 1 ? '' : 's'}`,
                     pymixAuth,

@@ -46,6 +46,7 @@ import { Button } from '/@/shared/components/button/button';
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+import { HELP_EMAIL } from '/@/shared/constants/contact';
 
 /** While accounts can be made without an invite, the page offers one instead of the form. */
 interface JoinProps {
@@ -568,11 +569,15 @@ const Guides = () => {
     );
 };
 
-const withDiscordLink = (text: string) =>
-    text.split(/(\{discord\})/).map((part, index) =>
+const withContactLinks = (text: string) =>
+    text.split(/(\{discord\}|\{email\})/).map((part, index) =>
         part === '{discord}' ? (
             <ExternalLink href={urlConfig.discord} key={index}>
                 {COPY.nav.discord}
+            </ExternalLink>
+        ) : part === '{email}' ? (
+            <ExternalLink href={`mailto:${HELP_EMAIL}`} key={index}>
+                {HELP_EMAIL}
             </ExternalLink>
         ) : (
             part
@@ -592,7 +597,7 @@ const Faq = ({ signup }: JoinProps) => (
                     <p className={styles['faq-a']}>
                         {signup.open && item.id === 'account'
                             ? withStorage(COPY.signup.faqAnswer, signup.storage)
-                            : withDiscordLink(item.a)}
+                            : withContactLinks(item.a)}
                     </p>
                 </details>
             ))}
@@ -677,6 +682,9 @@ const Footer = ({ onCreateAccount, onTryDemo, signup }: JoinProps & LandingPageP
                         target="_blank"
                     >
                         {c.discord}
+                    </a>
+                    <a className={styles['footer-link']} href={`mailto:${HELP_EMAIL}`}>
+                        {c.email}
                     </a>
                 </FooterGroup>
                 {/* Required, not promoted: a rightsholder or regulator must be able to

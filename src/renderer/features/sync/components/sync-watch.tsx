@@ -2,6 +2,7 @@ import isElectron from 'is-electron';
 import { useCallback, useEffect, useState } from 'react';
 
 import { urlConfig } from '/@/renderer/config/url-config';
+import { MoreStorageButton } from '/@/renderer/features/signup/components/more-storage';
 import { SyncDesktopOnly } from '/@/renderer/features/sync/components/shared';
 import { setSyncTab } from '/@/renderer/features/sync/store/upload-jobs-store';
 import { useCurrentServerWithCredential } from '/@/renderer/store';
@@ -25,6 +26,8 @@ interface WatchProgress {
     reason?: string;
     /** Files the watcher could not tag, and so could not upload. Absent on older payloads. */
     skippedFiles?: string[];
+    /** With `error`: the library has no room for the new files, in plain words. */
+    storageFull?: string;
     total: number;
     uploaded: number;
 }
@@ -240,7 +243,15 @@ export const SyncWatch = () => {
                         </Text>
                     )}
                     {progress.phase === 'error' &&
-                        (progress.offline ? (
+                        (progress.storageFull ? (
+                            <Stack align="flex-start" data-testid="watch-storage-full" gap="xs">
+                                <Text c="yellow" size="sm">
+                                    {progress.storageFull} Uploading carries on by itself once
+                                    there’s room.
+                                </Text>
+                                <MoreStorageButton size="xs" variant="filled" />
+                            </Stack>
+                        ) : progress.offline ? (
                             <Text c="yellow" data-testid="watch-offline" size="sm">
                                 Can’t reach Sub-box. Check your internet connection. Uploading
                                 carries on by itself when it’s back.
