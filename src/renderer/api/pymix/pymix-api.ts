@@ -30,6 +30,17 @@ const artworkErrorResponses = {
     500: resultWithHeaders(pymixType._response.error),
 };
 
+// Each refusal has its own status and a code in `detail` (PymixBillingError).
+const billingErrorResponses = {
+    400: resultWithHeaders(pymixType._response.error),
+    402: resultWithHeaders(pymixType._response.error),
+    404: resultWithHeaders(pymixType._response.error),
+    409: resultWithHeaders(pymixType._response.error),
+    500: resultWithHeaders(pymixType._response.error),
+    502: resultWithHeaders(pymixType._response.error),
+    503: resultWithHeaders(pymixType._response.error),
+};
+
 export const contract = c.router({
     addUploadJobTracks: {
         body: pymixType._parameters.uploadJobTracks,
@@ -49,6 +60,50 @@ export const contract = c.router({
         responses: {
             200: resultWithHeaders(pymixType._response.suggestionsApplied),
             ...artworkErrorResponses,
+        },
+    },
+    billingChange: {
+        body: pymixType._parameters.billingSize,
+        method: 'POST',
+        path: 'billing/change',
+        responses: {
+            200: resultWithHeaders(pymixType._response.billingChange),
+            ...billingErrorResponses,
+        },
+    },
+    billingCheckout: {
+        body: pymixType._parameters.billingSize,
+        method: 'POST',
+        path: 'billing/checkout',
+        responses: {
+            200: resultWithHeaders(pymixType._response.billingUrl),
+            ...billingErrorResponses,
+        },
+    },
+    billingPlan: {
+        method: 'GET',
+        path: 'billing/plan',
+        responses: {
+            200: resultWithHeaders(pymixType._response.billingPlan),
+            ...billingErrorResponses,
+        },
+    },
+    billingPortal: {
+        body: null,
+        method: 'POST',
+        path: 'billing/portal',
+        responses: {
+            200: resultWithHeaders(pymixType._response.billingUrl),
+            ...billingErrorResponses,
+        },
+    },
+    billingPreview: {
+        body: pymixType._parameters.billingSize,
+        method: 'POST',
+        path: 'billing/preview',
+        responses: {
+            200: resultWithHeaders(pymixType._response.billingPreview),
+            ...billingErrorResponses,
         },
     },
     countSiteEvent: {

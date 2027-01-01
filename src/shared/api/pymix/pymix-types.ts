@@ -225,6 +225,40 @@ const userPlan = z.object({
 });
 export type UserPlan = z.infer<typeof userPlan>;
 
+// Paid storage (pymix routers/billing.py). Sizes are in blocks, prices in pence.
+const billingPlan = z.union([
+    z.object({
+        // The largest size there is room to sell now.
+        available_blocks: z.number(),
+        block_bytes: z.number(),
+        block_price: z.number(),
+        // Paid for now; `next_blocks` is what the next renewal is for, 0 when it is ending.
+        blocks: z.number(),
+        currency: z.string(),
+        enabled: z.literal(true),
+        granted_library_size: z.number(),
+        max_blocks: z.number(),
+        max_library_size: z.number(),
+        min_blocks: z.number(),
+        next_blocks: z.number(),
+        period_end: z.number().nullable(),
+        status: z.string().nullable(),
+        used_bytes: z.number(),
+    }),
+    z.object({ enabled: z.literal(false) }),
+]);
+export type BillingPlan = Extract<z.infer<typeof billingPlan>, { enabled: true }>;
+const billingSize = z.object({ blocks: z.number() });
+const billingUrl = z.object({ url: z.string() });
+const billingChange = z.object({ pay_url: z.string().nullable() });
+const billingPreview = z.object({
+    applies_at: z.number().nullable(),
+    currency: z.string(),
+    due_now: z.number(),
+    monthly: z.number(),
+});
+export type BillingPreview = z.infer<typeof billingPreview>;
+
 const loginParameters = z.object({
     password: z.string(),
     username: z.string(),
@@ -1630,6 +1664,7 @@ export const pymixType = {
     _parameters: {
         applySuggestions: applySuggestionsParameters,
         artworkSearch: artworkSearchParameters,
+        billingSize,
         create: createParameters,
         createAgentToken: createAgentTokenParameters,
         createPlaylistFolder: createPlaylistFolderParameters,
@@ -1689,6 +1724,10 @@ export const pymixType = {
         artworkSearchStarted,
         artworkSuggestion,
         beetsImportProgress,
+        billingChange,
+        billingPlan,
+        billingPreview,
+        billingUrl,
         clientPolicy,
         create,
         deleteDuplicates,

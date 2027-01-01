@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 
 import { urlConfig } from '/@/renderer/config/url-config';
+import { canBuyStorage, useBillingPlan } from '/@/renderer/features/billing/hooks/use-billing';
+import { openStoragePlan } from '/@/renderer/features/billing/store/storage-plan-store';
 import { openInviteRequest } from '/@/renderer/features/invite/store/invite-request-store';
 import { storageLabel, useUserPlan } from '/@/renderer/features/signup/hooks/use-signup';
 import { Button, ButtonProps } from '/@/shared/components/button/button';
@@ -8,13 +10,21 @@ import { Group } from '/@/shared/components/group/group';
 import { Text } from '/@/shared/components/text/text';
 
 /**
- * The way to more storage from a full library: a self-service account asks for full access
- * (the beta list), anyone else asks on Discord.
+ * The way to more storage from a full library: a paid plan. Where there is none to sell, a
+ * self-service account asks for full access (the beta list) and anyone else on Discord.
  */
 export const MoreStorageButton = (props: Pick<ButtonProps, 'fullWidth' | 'size' | 'variant'>) => {
     const { t } = useTranslation();
     const { data: plan } = useUserPlan();
+    const { data: billing } = useBillingPlan();
 
+    if (billing && canBuyStorage(billing)) {
+        return (
+            <Button data-testid="get-more-storage" onClick={openStoragePlan} {...props}>
+                {t('page.billing.getMore', { defaultValue: 'Get more storage' })}
+            </Button>
+        );
+    }
     if (plan?.trial && plan.full_access_requested) {
         return (
             <Text c="dimmed" data-testid="full-access-requested" size="sm">

@@ -10,6 +10,7 @@ import isElectron from 'is-electron';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import i18n from '/@/i18n/i18n';
+import { StoragePlanModal } from '/@/renderer/features/billing/components/storage-plan-modal';
 import { RequestInviteModal } from '/@/renderer/features/invite/components/request-invite-modal';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
@@ -172,6 +173,7 @@ export const App = () => {
                 landing page and auth modal (logged out) and the demo banner and blocked
                 sync actions (logged in) live on opposite sides of the auth boundary. */}
             <RequestInviteModal />
+            <StoragePlanModal />
             <Suspense fallback={null}>
                 <UpdatePrompt />
             </Suspense>
