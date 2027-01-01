@@ -1,3 +1,4 @@
+import { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useGridCorrectionsAction } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
@@ -15,10 +16,22 @@ import { toast } from '/@/shared/components/toast/toast';
 // reviewed (subbox-workspace#119): what changed, in words, and Keep or Revert. The grid
 // it replaced is drawn in amber on the waveform, and the clicks play either one.
 
-export const GridReview = ({ canEdit, item }: { canEdit: boolean; item: GridCorrection }) => {
+export const GridReview = ({
+    canEdit,
+    item,
+    onDecided,
+}: {
+    canEdit: boolean;
+    item: GridCorrection;
+    /** Saved: the track, and what was chosen. */
+    onDecided?: (subboxId: string, what: 'keep' | 'revert') => void;
+}) => {
     const { t } = useTranslation();
     const action = useGridCorrectionsAction();
-    const act = (what: 'keep' | 'revert') =>
+    const act = (what: 'keep' | 'revert') => (event: MouseEvent) => {
+        // The next track's buttons land under the pointer: a double-click must not decide
+        // that one too, unheard.
+        if (event.detail > 1) return;
         action.mutate(
             { action: what, subboxIds: [item.subbox_id] },
             {
@@ -27,8 +40,10 @@ export const GridReview = ({ canEdit, item }: { canEdit: boolean; item: GridCorr
                         message: t('page.gridFixes.actionFailed'),
                         title: t('error.genericError', { postProcess: 'sentenceCase' }),
                     }),
+                onSuccess: () => onDecided?.(item.subbox_id, what),
             },
         );
+    };
 
     return (
         <Paper p="sm" withBorder>
@@ -64,7 +79,7 @@ export const GridReview = ({ canEdit, item }: { canEdit: boolean; item: GridCorr
                     <Group gap="xs">
                         <Button
                             disabled={action.isPending}
-                            onClick={() => act('keep')}
+                            onClick={act('keep')}
                             size="compact-sm"
                             variant="default"
                         >
@@ -72,7 +87,7 @@ export const GridReview = ({ canEdit, item }: { canEdit: boolean; item: GridCorr
                         </Button>
                         <Button
                             disabled={action.isPending}
-                            onClick={() => act('revert')}
+                            onClick={act('revert')}
                             size="compact-sm"
                             variant="subtle"
                         >

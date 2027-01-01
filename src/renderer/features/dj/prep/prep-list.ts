@@ -18,6 +18,8 @@ export interface PrepListEntry {
 /** Router state for the prep route: the list the user came from, so prev/next walk it. */
 export interface PrepLocationState {
     prepList?: PrepListEntry[];
+    /** From Grid fixes: Keep or Revert moves on to the next grid nobody has decided on. */
+    reviewing?: boolean;
 }
 
 export const prepPath = ({ songId, subboxId }: PrepListEntry) => {

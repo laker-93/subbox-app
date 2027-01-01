@@ -36,6 +36,11 @@ const loadPeaks = async (key: string, request: PeaksRequest): Promise<DjPeaks> =
     return pending;
 };
 
+/** Get a track's peaks into the cache before it's opened. */
+export const prefetchPeaks = async (request: PeaksRequest) => {
+    await loadPeaks(peaksCacheKey(request), request);
+};
+
 export type DjPeaksState =
     | { error: Error; peaks: null; status: 'error' }
     | { error: null; peaks: DjPeaks; status: 'ready' }

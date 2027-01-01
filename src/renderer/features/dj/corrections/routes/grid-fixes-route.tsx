@@ -1,7 +1,7 @@
-import { ReactNode, useCallback, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RiRulerLine } from 'react-icons/ri';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useIsDemoSession } from '/@/renderer/config/demo-config';
@@ -17,7 +17,7 @@ import {
     useGridCorrectionsAction,
 } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
 import { useGridFixSongs } from '/@/renderer/features/dj/corrections/hooks/use-grid-fix-songs';
-import { PrepListEntry, prepPath } from '/@/renderer/features/dj/prep/prep-list';
+import { PrepListEntry, PrepLocationState, prepPath } from '/@/renderer/features/dj/prep/prep-list';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
@@ -49,6 +49,37 @@ const FILTERS: Record<Filter, (i: GridCorrection) => boolean> = {
     all: () => true,
     check: (i) => i.needs_check,
     fixed: (i) => i.kind === 'corrected',
+};
+
+const SHOW_PARAM = 'show';
+
+/**
+ * The tab, kept in the URL so Review and back returns to it. Opens on To check when there is
+ * something to check, else on All. That is decided once: a To check the user has just emptied
+ * stays open and empty, rather than filling up with fixes they never decided on.
+ */
+const useFilter = (tracks: GridCorrection[] | undefined) => {
+    const [params, setParams] = useSearchParams();
+    const param = params.get(SHOW_PARAM);
+    const chosen = param && Object.hasOwn(FILTERS, param) ? (param as Filter) : null;
+    const filter: Filter = chosen ?? (tracks?.some(FILTERS.check) ? 'check' : 'all');
+    const setFilter = useCallback(
+        (next: Filter) =>
+            setParams(
+                (current) => {
+                    const updated = new URLSearchParams(current);
+                    updated.set(SHOW_PARAM, next);
+                    return updated;
+                },
+                { replace: true },
+            ),
+        [setParams],
+    );
+    const settle = !chosen && Boolean(tracks?.length);
+    useEffect(() => {
+        if (settle) setFilter(filter);
+    }, [filter, setFilter, settle]);
+    return [filter, setFilter] as const;
 };
 
 const Summary = ({ data }: { data: GridCorrections }) => {
@@ -95,6 +126,28 @@ const CheckCallout = ({ count }: { count: number }) => {
     );
 };
 
+// To check, emptied: the fixes nobody has decided on are in use already, so they're offered,
+// not asked for.
+const CheckDone = ({ onShow, undecided }: { onShow: () => void; undecided: number }) => {
+    const { t } = useTranslation();
+    return (
+        <Stack align="center" data-testid="grid-fixes-check-done" gap="xs" py="xl">
+            <Icon color="success" icon="check" size="lg" />
+            <Text fw={500}>{t('page.gridFixes.checkDone')}</Text>
+            {undecided > 0 && (
+                <>
+                    <Text isMuted maw={420} size="sm" ta="center">
+                        {t('page.gridFixes.checkDoneOthers', { count: undecided })}
+                    </Text>
+                    <Button onClick={onShow} size="xs" variant="outline">
+                        {t('page.gridFixes.checkDoneShow', { postProcess: 'sentenceCase' })}
+                    </Button>
+                </>
+            )}
+        </Stack>
+    );
+};
+
 const CenteredState = ({ children }: { children: ReactNode }) => (
     <Stack align="center" gap="xs" py="xl">
         {children}
@@ -108,15 +161,30 @@ const GridFixesRoute = () => {
     const corrections = useGridCorrections();
     const action = useGridCorrectionsAction();
     const data = corrections.data;
-    const [filter, setFilter] = useState<Filter>('check');
+    const [filter, setFilter] = useFilter(data?.tracks);
     // A Keep All or Revert All under way: how many it has got through.
     const [saving, setSaving] = useState<null | { done: number; total: number }>(null);
-    const items = useMemo(() => {
-        const all = data?.tracks ?? [];
-        // Nothing to check: show the fixes rather than an empty list.
-        const effective = filter === 'check' && !all.some(FILTERS.check) ? 'all' : filter;
-        return all.filter(FILTERS[effective]);
-    }, [data?.tracks, filter]);
+    const items = useMemo(
+        () => (data?.tracks ?? []).filter(FILTERS[filter]),
+        [data?.tracks, filter],
+    );
+    // Each tab says how many it lists: Keep All and Revert All decide one tab's fixes, not every one.
+    const tabs = useMemo(
+        () =>
+            (
+                [
+                    ['check', t('page.gridFixes.filterCheck')],
+                    ['fixed', t('page.gridFixes.filterFixed')],
+                    ['added', t('page.gridFixes.filterAdded')],
+                    ['all', t('page.gridFixes.filterAll')],
+                ] as [Filter, string][]
+            ).map(([value, label]) => ({
+                label: `${label} (${(data?.tracks ?? []).filter(FILTERS[value]).length})`,
+                value,
+            })),
+        [data?.tracks, t],
+    );
+    const undecided = (data?.tracks ?? []).filter((i) => i.state === 'pending').length;
     const pendingIds = items.filter((i) => i.state === 'pending').map((i) => i.subbox_id);
     const serverId = useCurrentServerId();
     const allIds = useMemo(() => (data?.tracks ?? []).map((i) => i.subbox_id), [data?.tracks]);
@@ -135,7 +203,7 @@ const GridFixesRoute = () => {
                 subboxId: r.id,
             }));
             navigate(prepPath({ songId: row.songId, subboxId: row.id }), {
-                state: { prepList },
+                state: { prepList, reviewing: true } satisfies PrepLocationState,
             });
         },
         [navigate, sorted],
@@ -207,6 +275,7 @@ const GridFixesRoute = () => {
                                 variant="default"
                             >
                                 {t('page.gridFixes.keepAll', { postProcess: 'titleCase' })}
+                                {pendingIds.length > 0 && ` (${pendingIds.length})`}
                             </Button>
                             <Button
                                 disabled={!pendingIds.length || action.isPending}
@@ -214,6 +283,7 @@ const GridFixesRoute = () => {
                                 variant="subtle"
                             >
                                 {t('page.gridFixes.revertAll', { postProcess: 'titleCase' })}
+                                {pendingIds.length > 0 && ` (${pendingIds.length})`}
                             </Button>
                         </Group>
                     )}
@@ -257,12 +327,7 @@ const GridFixesRoute = () => {
                 )}
                 {data && data.tracks.length > 0 && (
                     <SegmentedControl
-                        data={[
-                            { label: t('page.gridFixes.filterCheck'), value: 'check' },
-                            { label: t('page.gridFixes.filterFixed'), value: 'fixed' },
-                            { label: t('page.gridFixes.filterAdded'), value: 'added' },
-                            { label: t('page.gridFixes.filterAll'), value: 'all' },
-                        ]}
+                        data={tabs}
                         onChange={(value) => setFilter(value as Filter)}
                         style={{ alignSelf: 'flex-start' }}
                         value={filter}
@@ -288,11 +353,16 @@ const GridFixesRoute = () => {
                             </Text>
                         </CenteredState>
                     ))}
-                {data && data.tracks.length > 0 && items.length === 0 && (
-                    <Text isMuted size="sm">
-                        {t('page.gridFixes.filterEmpty')}
-                    </Text>
-                )}
+                {data &&
+                    data.tracks.length > 0 &&
+                    items.length === 0 &&
+                    (filter === 'check' ? (
+                        <CheckDone onShow={() => setFilter('all')} undecided={undecided} />
+                    ) : (
+                        <Text isMuted size="sm">
+                            {t('page.gridFixes.filterEmpty')}
+                        </Text>
+                    ))}
             </Stack>
             {sorted.length > 0 && (
                 <div

@@ -30,9 +30,7 @@ const CHUNK = DECODE_RATE * 2;
 export const clientDecodePeaks: PeaksSource = {
     load: async ({ song }, signal) => {
         const url = rawStreamUrl(song);
-        const response = await fetchRawInBackground(url, signal);
-        if (!response.ok) throw new Error(`Couldn't fetch the track (${response.status})`);
-        const encoded = await response.arrayBuffer();
+        const encoded = await fetchRawInBackground(url, signal);
         signal.throwIfAborted();
         // Before decoding: decodeAudioData detaches the buffer.
         const mp3Tag = codecOf(song.container) === 'mp3' ? sniffMp3Tag(encoded) : null;

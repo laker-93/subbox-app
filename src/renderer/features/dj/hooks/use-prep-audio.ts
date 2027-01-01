@@ -107,9 +107,7 @@ const exactSource = async (
     signal: AbortSignal,
     rate: null | number,
 ): Promise<Blob> => {
-    const response = await fetchRawInBackground(src, signal);
-    if (!response.ok) throw new Error(`Couldn't fetch the track (${response.status})`);
-    const encoded = await response.arrayBuffer();
+    const encoded = await fetchRawInBackground(src, signal);
     signal.throwIfAborted();
     // Before decoding: decodeAudioData detaches the buffer.
     const decodeRate = rate ?? sniffMp3Tag(encoded)?.sampleRate ?? 44_100;
