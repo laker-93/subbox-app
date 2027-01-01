@@ -99,7 +99,8 @@ export const previewTotals = (tracks: RecipePreviewTrack[]) => {
         if (track.changed) {
             totals.tracks += 1;
             totals.cues += track.placed.length;
-            totals.replaced += track.placed.filter((p) => p.replaces === 'other').length;
+            totals.replaced +=
+                track.replaced ?? track.placed.filter((p) => p.replaces === 'other').length;
         } else if (track.placed.length) {
             totals.unchanged += 1;
         }

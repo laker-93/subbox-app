@@ -1116,7 +1116,7 @@
             "existingHint": {
                 "fill": "Your cues stay where they are. If a pad is used, the recipe's cue goes on the next free one.",
                 "skip_track": "A track with any cue or loop of its own is left alone.",
-                "replace": "The pads this recipe uses are overwritten. Other pads stay."
+                "replace": "The pads this recipe uses are overwritten. If you already have a cue at the same spot on another pad, it moves to the recipe's pad. Your other cues stay."
             },
             "pad": "Pad",
             "type": "Type",
