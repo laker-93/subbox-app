@@ -94,6 +94,13 @@ Settled on 2026-10-02 (version 1.1 of the terms and the privacy notice):
   controller for its own fraud and compliance use. Billing records are kept six years
   after the tax year they relate to, overriding deletion-on-closure (§6).
 
+Settled on 2027-01-01 (version 1.3 of the terms):
+
+- **A plan's size can change.** Terms §9 says a larger plan is charged for the rest of the
+  period and starts once paid, and a smaller one starts at the next renewal. That is what
+  pymix's `services/billing.py` does; change them together. Plans are paid by card only, so
+  Checkout offers only cards.
+
 ### Dropped from the pages on 2026-08-12 — still owed
 
 These were removed so the PR could merge, on the instruction not to block it
