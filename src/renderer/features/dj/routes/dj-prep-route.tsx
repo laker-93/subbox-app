@@ -5,8 +5,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import styles from './dj-prep-route.module.css';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useIsDemoSession } from '/@/renderer/config/demo-config';
 import { DjWaveform, DjWaveformEditing } from '/@/renderer/features/dj/components/dj-waveform';
@@ -19,10 +17,12 @@ import {
 } from '/@/renderer/features/dj/components/prep-panels';
 import { GridReview } from '/@/renderer/features/dj/corrections/components/grid-review';
 import { useGridClicks } from '/@/renderer/features/dj/corrections/hooks/use-grid-clicks';
+import { useGridCorrections } from '/@/renderer/features/dj/corrections/hooks/use-grid-corrections';
 import { pendingCorrection } from '/@/renderer/features/dj/corrections/utils/pending-correction';
 import { useDjEdit } from '/@/renderer/features/dj/hooks/use-dj-edit';
 import { useDjMode } from '/@/renderer/features/dj/hooks/use-dj-mode';
 import { useDjPeaks } from '/@/renderer/features/dj/hooks/use-dj-peaks';
+import { prepSongQuery, usePrefetchPrep } from '/@/renderer/features/dj/hooks/use-prefetch-prep';
 import { usePrepAudio } from '/@/renderer/features/dj/hooks/use-prep-audio';
 import { useTrackDj } from '/@/renderer/features/dj/hooks/use-track-dj';
 import { useWaveformColors } from '/@/renderer/features/dj/hooks/use-waveform-colors';
@@ -141,13 +141,8 @@ const DjPrepRoute = () => {
     const active = djMode.enabled && Boolean(songId);
 
     const songQuery = useQuery({
+        ...prepSongQuery(serverId, songId ?? ''),
         enabled: active && Boolean(serverId),
-        queryFn: ({ signal }) =>
-            api.controller.getSongDetail({
-                apiClientProps: { serverId, signal },
-                query: { id: songId! },
-            }),
-        queryKey: queryKeys.songs.detail(serverId, { id: songId! }),
     });
     const song = songQuery.data ?? null;
     const djQuery = useTrackDj(subboxId, { enabled: active });
@@ -285,10 +280,8 @@ const DjPrepRoute = () => {
     useGridClicks(audio, clickBeats);
 
     // --- prev / next through the list the user came from ---
-    const prepList = useMemo(
-        () => (location.state as null | PrepLocationState)?.prepList ?? [],
-        [location.state],
-    );
+    const prepState = location.state as null | PrepLocationState;
+    const prepList = useMemo(() => prepState?.prepList ?? [], [prepState]);
     const index = prepList.findIndex((entry) => entry.subboxId === subboxId);
     const prev = index > 0 ? prepList[index - 1] : null;
     const next = index >= 0 && index < prepList.length - 1 ? prepList[index + 1] : null;
@@ -296,14 +289,43 @@ const DjPrepRoute = () => {
         (entry: null | PrepListEntry) => {
             if (!entry) return;
             // Replace, so Back leaves prep for the list rather than walking it backwards.
-            navigate(prepPath(entry), { replace: true, state: { prepList } });
+            navigate(prepPath(entry), { replace: true, state: prepState });
         },
-        [navigate, prepList],
+        [navigate, prepState],
     );
     const close = useCallback(() => {
         if (location.key !== 'default') navigate(-1);
         else navigate('/');
     }, [location.key, navigate]);
+
+    // Reviewing from Grid fixes: once a grid is decided on, the next one that isn't. After the
+    // last, back to the list, where any that were skipped are still waiting.
+    const reviewing = Boolean(prepState?.reviewing);
+    const corrections = useGridCorrections({ enabled: active && reviewing });
+    const nextReview = useMemo(() => {
+        if (!reviewing || index < 0) return null;
+        const tracks = corrections.data?.tracks;
+        const undecided =
+            tracks && new Set(tracks.filter((i) => i.state === 'pending').map((i) => i.subbox_id));
+        return (
+            prepList.slice(index + 1).find((e) => !undecided || undecided.has(e.subboxId)) ?? null
+        );
+    }, [corrections.data?.tracks, index, prepList, reviewing]);
+    usePrefetchPrep(nextReview, peaks.status === 'ready');
+    const openId = useRef(subboxId);
+    openId.current = subboxId;
+    const onDecided = (decidedId: string, what: 'keep' | 'revert') => {
+        // Already on another track: the user moved on while this one saved.
+        if (!reviewing || decidedId !== openId.current) return;
+        toast.success({
+            message: t(
+                what === 'keep' ? 'page.gridFixes.keptTrack' : 'page.gridFixes.revertedTrack',
+                { title: song?.name ?? '' },
+            ),
+        });
+        if (nextReview) go(nextReview);
+        else close();
+    };
 
     // The player bar drives this page's audio while it's open (prep-session.store.ts).
     const { pause, seek, toggle } = audio;
@@ -530,7 +552,7 @@ const DjPrepRoute = () => {
                         />
                     </Group>
                 )}
-                {review && <GridReview canEdit={canEdit} item={review} />}
+                {review && <GridReview canEdit={canEdit} item={review} onDecided={onDecided} />}
                 {dj && (
                     <div className={styles.panels}>
                         <Stack gap="md">
