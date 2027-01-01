@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import { Fragment } from 'react/jsx-runtime';
 
 import { AgentSettings } from '/@/renderer/features/agents/components/agent-settings';
+import { StorageSettings } from '/@/renderer/features/billing/components/storage-settings';
 import { DjModeSettings } from '/@/renderer/features/dj/components/dj-mode-settings';
 import { ApplicationSettings } from '/@/renderer/features/settings/components/general/application-settings';
 import { ControlSettings } from '/@/renderer/features/settings/components/general/control-settings';
@@ -35,6 +36,8 @@ export const GeneralTab = memo(() => {
             { component: SidebarSettings, key: 'sidebar' },
             { component: ScrobbleSettings, key: 'scrobble' },
             { component: LyricSettings, key: 'lyrics' },
+            // Subbox: paid storage.
+            { component: StorageSettings, key: 'storage' },
             // Subbox: the trash (#152).
             { component: TrashSettings, key: 'trash' },
         ];

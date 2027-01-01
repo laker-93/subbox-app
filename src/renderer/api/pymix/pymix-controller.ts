@@ -11,6 +11,8 @@ import {
     ArtworkSearchJob,
     ArtworkSearchSummary,
     ArtworkSuggestion,
+    BillingPlan,
+    BillingPreview,
     DjHistory,
     DjPatch,
     DjSummary,
@@ -271,6 +273,20 @@ const artworkFailure = (
     return new PymixArtworkError(detail || fallback, res.status);
 };
 
+/** pymix refused something about a paid plan. `code` is what the plan dialog words. */
+export class PymixBillingError extends Error {
+    readonly code: null | string;
+
+    constructor(code: null | string) {
+        super(code ?? 'A billing request failed');
+        this.name = 'PymixBillingError';
+        this.code = code;
+    }
+}
+
+const billingFailure = (res: { body: unknown }): PymixBillingError =>
+    new PymixBillingError(pymixErrorDetail((res.body as null | { data?: unknown })?.data));
+
 /** The multipart body for PUT /track/{id}/artwork and POST /tracks/artwork. */
 export const artworkFormData = (source: ArtworkSource, subboxIds?: string[]): FormData => {
     const form = new FormData();
@@ -346,6 +362,50 @@ export const PymixController = {
             body: { items },
         });
         if (res.status !== 200) throw artworkFailure(res, 'Failed to apply the artwork');
+        return res.body.data;
+    },
+
+    /** A page to finish paying on, when the card needs the user; the size changes then. */
+    billingChange: async (args: PymixClientArgs & { blocks: number }): Promise<null | string> => {
+        const { baseUrl, blocks, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).billingChange({
+            body: { blocks },
+        });
+        if (res.status !== 200) throw billingFailure(res);
+        return res.body.data.pay_url;
+    },
+
+    billingCheckout: async (args: PymixClientArgs & { blocks: number }): Promise<string> => {
+        const { baseUrl, blocks, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).billingCheckout({
+            body: { blocks },
+        });
+        if (res.status !== 200) throw billingFailure(res);
+        return res.body.data.url;
+    },
+
+    /** Null where there is nothing to buy: paid storage is switched off, or an older pymix. */
+    billingPlan: async (args: PymixClientArgs): Promise<BillingPlan | null> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).billingPlan();
+        if (res.status === 404) return null;
+        if (res.status !== 200) throw billingFailure(res);
+        return res.body.data.enabled ? res.body.data : null;
+    },
+
+    billingPortal: async (args: PymixClientArgs): Promise<string> => {
+        const { baseUrl, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).billingPortal();
+        if (res.status !== 200) throw billingFailure(res);
+        return res.body.data.url;
+    },
+
+    billingPreview: async (args: PymixClientArgs & { blocks: number }): Promise<BillingPreview> => {
+        const { baseUrl, blocks, signal, token } = args;
+        const res = await pymixApiClient({ baseUrl, signal, token }).billingPreview({
+            body: { blocks },
+        });
+        if (res.status !== 200) throw billingFailure(res);
         return res.body.data;
     },
 

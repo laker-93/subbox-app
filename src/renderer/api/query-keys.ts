@@ -268,6 +268,11 @@ export const queryKeys: Record<
         track: (serverId: string, subboxId: string) =>
             [serverId, 'artwork', 'track', subboxId] as const,
     },
+    billing: {
+        plan: (serverId: string) => [serverId, 'billing', 'plan'] as const,
+        preview: (serverId: string, blocks: number) =>
+            [serverId, 'billing', 'preview', blocks] as const,
+    },
     clientPolicy: {
         root: () => ['clientPolicy'] as const,
     },
