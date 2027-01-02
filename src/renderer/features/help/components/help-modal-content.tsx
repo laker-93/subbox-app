@@ -17,8 +17,7 @@ export const HelpModalContent = () => {
                 </TextTitle>
                 <Text c="dimmed" size="sm">
                     {t('page.help.contactDescription', {
-                        defaultValue:
-                            'Questions, problems or ideas go straight to Luke, who makes Sub-box.',
+                        defaultValue: 'Questions, problems or ideas are all welcome.',
                     })}
                 </Text>
                 <ContactButtons />

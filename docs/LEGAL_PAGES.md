@@ -60,9 +60,10 @@ Settled on 2026-08-11, and now filled in on the pages:
   first anonymous visitor, before any account exists.
 - **Google LLC (Gmail)** receives email correspondence. Also a US transfer.
 - **Server log and service-metric retention: 14 days** each.
-- **Contact address: `luke.a.purnell@gmail.com`, everywhere.** The pages previously
+- **Contact address: `subbox66@gmail.com`, everywhere** (since 2027-01-02: terms and
+  privacy notice 1.4, notice-and-action 1.1; before that, a personal address). The pages previously
   referenced four `@sub-box.net` mailboxes (`abuse`, `privacy`, `legal`, `hello`); none
-  of them exist, so every one was replaced with the personal address rather than
+  of them exist, so every one was replaced with a Gmail address rather than
   published as a route that bounces. If those mailboxes are ever created — Cloudflare
   Email Routing is free and the DNS is already there — swap them back, because a
   role address is what a rightsholder or regulator expects to write to.
@@ -125,7 +126,7 @@ now tracked only here:
   which is permitted by Article 13(2)(a) and avoids asserting a backup schedule that may
   not exist. Replace with real periods once they do.
 - **The four `@sub-box.net` role mailboxes still do not exist.** Everything points at
-  `luke.a.purnell@gmail.com`. Cloudflare Email Routing is free and the DNS is already
+  `subbox66@gmail.com`. Cloudflare Email Routing is free and the DNS is already
   there; a role address is what a rightsholder or regulator expects to write to.
 
 ### The ICO fee: no number on the page, but the fee is probably now owed

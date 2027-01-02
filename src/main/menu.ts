@@ -134,7 +134,7 @@ export default class MenuBuilder {
                     click() {
                         shell.openExternal(`mailto:${HELP_EMAIL}`);
                     },
-                    label: 'Email Luke',
+                    label: 'Email',
                 },
                 {
                     click() {
@@ -253,7 +253,7 @@ export default class MenuBuilder {
                         click() {
                             shell.openExternal(`mailto:${HELP_EMAIL}`);
                         },
-                        label: 'Email Luke',
+                        label: 'Email',
                     },
                     {
                         click() {
