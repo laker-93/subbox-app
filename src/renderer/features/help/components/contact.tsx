@@ -35,7 +35,7 @@ export const ContactButtons = () => {
                     variant="default"
                     {...NEW_WINDOW}
                 >
-                    {t('page.help.email', { defaultValue: 'Email Luke' })}
+                    {t('page.help.email', { defaultValue: 'Email' })}
                 </Button>
             </Group>
             {/* For anyone whose mail isn't in a mail app. */}
@@ -56,7 +56,7 @@ export const ContactLine = ({ about, ta }: { about?: string; ta?: 'center' }) =>
                     <Text component="a" href={helpMailto(about)} isLink size="sm" {...NEW_WINDOW} />
                 ),
             }}
-            defaults="Need help? <discord>Ask on Discord</discord> or <email>email Luke</email>."
+            defaults="Need help? <discord>Ask on Discord</discord> or <email>email</email>."
             i18nKey="page.help.line"
         />
     </Text>

@@ -5,7 +5,7 @@ import packageJson from '../../../../../package.json';
 import { useAuthStore } from '/@/renderer/store';
 import { HELP_EMAIL } from '/@/shared/constants/contact';
 
-/** An email to Luke, with what he always has to ask for already at the bottom of it. */
+/** An email to us, with what we always have to ask for already at the bottom of it. */
 export const helpMailto = (about?: string): string => {
     const username = useAuthStore.getState().currentServer?.username;
     const details = [

@@ -136,7 +136,7 @@ export const ModeToggle = ({ withAppMenu = true }: ModeToggleProps) => {
                     size="sm"
                     tooltip={{
                         label: t('page.help.tooltip', {
-                            defaultValue: 'Help: ask on Discord, or email Luke',
+                            defaultValue: 'Help: ask on Discord, or email',
                         }),
                     }}
                     variant="subtle"
